@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 import { createRng, dailySeed } from '../../core/seed';
 import { MAX_STEPS, MIN_STEPS, countShortestPaths, generate, normalize, shortestLength, solve, validateStep } from './logic';
+import { UNIQUENESS_DAYS, uniquenessDays } from '../../core/uniqueness-days';
 import { ACCEPTED } from './accepted';
 import { BANNED } from './banned';
 import { COMMON } from './common';
@@ -42,8 +43,8 @@ describe('dictionnaires', () => {
 });
 
 describe('generate / solve', () => {
-  it('100 graines : plus court chemin entre 4 et 6 étapes, et unique', () => {
-    for (const day of DAYS) {
+  it(`${UNIQUENESS_DAYS} graines : plus court chemin entre 4 et 6 étapes, et unique`, () => {
+    for (const day of uniquenessDays) {
       const puzzle = generate(createRng(dailySeed('relais', day)));
       expect(shortestLength(puzzle.start, puzzle.end)).toBe(puzzle.optimal);
       expect(puzzle.optimal).toBeGreaterThanOrEqual(MIN_STEPS);

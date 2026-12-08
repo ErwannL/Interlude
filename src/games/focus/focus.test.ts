@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createRng, dailySeed, dayKey } from '../../core/seed';
+import { UNIQUENESS_DAYS, uniquenessDays } from '../../core/uniqueness-days';
 import { focusGame } from './index';
 import { flip, initialState, isValidLayout, resolveMismatch } from './logic';
 import type { FocusPuzzle } from './logic';
@@ -8,8 +9,8 @@ const days = Array.from({ length: 100 }, (_, i) => dayKey(new Date(Date.UTC(2026
 const gen = (day: string): FocusPuzzle => focusGame.generate(createRng(dailySeed('focus', day)));
 
 describe('génération', () => {
-  it('100 jours consécutifs : disposition valide (solve = 1)', () => {
-    for (const day of days) expect(focusGame.solve?.(gen(day))).toBe(1);
+  it(`${UNIQUENESS_DAYS} jours consécutifs : disposition valide (solve = 1)`, () => {
+    for (const day of uniquenessDays) expect(focusGame.solve?.(gen(day))).toBe(1);
   });
   it('est déterministe', () => {
     for (const day of days.slice(0, 10)) expect(gen(day)).toEqual(gen(day));

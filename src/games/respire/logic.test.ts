@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createRng, dailySeed } from '../../core/seed';
+import { UNIQUENESS_DAYS, uniquenessDays } from '../../core/uniqueness-days';
 import { type RespirePuzzle, generate, isSolved, isValidPath, neighbors, randomHamiltonianPath, solve } from './logic';
 
 /** Énumération brute (sans élagage) pour recouper le solveur. */
@@ -29,17 +30,17 @@ const day = (i: number): string => new Date(Date.UTC(2026, 11, 8 + i)).toISOStri
 const puzzleFor = (i: number) => generate(createRng(dailySeed('respire', day(i))));
 
 describe('respire logique', () => {
-  it('100 graines quotidiennes : solution unique, confirmée par énumération sur 5x5', () => {
-    for (let i = 0; i < 100; i++) {
-      const p = puzzleFor(i);
+  it(`${UNIQUENESS_DAYS} graines quotidiennes : solution unique, confirmée par énumération sur 5x5`, () => {
+    for (const [i, dayStr] of uniquenessDays.entries()) {
+      const p = generate(createRng(dailySeed('respire', dayStr)));
       expect([5, 6]).toContain(p.size);
       expect(solve(p, 2)).toBe(1);
       if (p.size === 5 && i % 10 === 0) expect(bruteForce(p)).toHaveLength(1);
     }
   });
 
-  it('100 graines createRng(i) : solution unique et numéros 1..k cohérents', () => {
-    for (let i = 0; i < 100; i++) {
+  it(`${UNIQUENESS_DAYS} graines createRng(i) : solution unique et numéros 1..k cohérents`, () => {
+    for (let i = 0; i < UNIQUENESS_DAYS; i++) {
       const p = generate(createRng(i));
       expect(solve(p, 2)).toBe(1);
       const nums = p.numbers.filter((v) => v > 0).sort((a, b) => a - b);

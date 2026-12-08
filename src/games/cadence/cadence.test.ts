@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createRng, dailySeed } from '../../core/seed';
+import { UNIQUENESS_DAYS, uniquenessDays } from '../../core/uniqueness-days';
 import { cadenceGame } from './index';
 import {
   MAX_BEATS,
@@ -16,9 +17,9 @@ import {
 } from './logic';
 
 describe('génération Cadence', () => {
-  it('100 graines : calendrier valide, solution unique', () => {
-    for (let s = 1; s <= 100; s++) {
-      const p = generate(createRng(s * 7919));
+  it(`${UNIQUENESS_DAYS} graines quotidiennes : calendrier valide, solution unique`, () => {
+    for (const day of uniquenessDays) {
+      const p = generate(createRng(dailySeed('cadence', day)));
       expect(solve(p, 2)).toBe(1);
       expect(p.intervals.length + 1).toBeGreaterThanOrEqual(MIN_BEATS);
       expect(p.intervals.length + 1).toBeLessThanOrEqual(MAX_BEATS);
