@@ -89,7 +89,7 @@ Le serveur sert aussi `dist/` (résolution de chemin sûre, CSP `default-src 'se
 | `GET /api/leaderboard?game&date` | Classement d'équipe |
 | `GET /api/streaks` | `{ current, best }` |
 | `GET /api/feed`, `POST /api/feed` | Fil d'équipe (280 caractères, 50 derniers) |
-| `GET /api/challenges`, `POST /api/challenges`, `POST /api/challenges/:id/respond` | Défis d'équipe |
+| `GET /api/challenges?cursor&limit`, `POST /api/challenges`, `POST /api/challenges/:id/respond` | Défis d'équipe. Le `GET` est paginé : `limit` de 1 à 50 (20 par défaut), réponse `{ items, nextCursor }` triée par `createdAt` puis `id` décroissants ; `nextCursor` est opaque (`null` en fin de liste) et un curseur falsifié donne 400. Les pages restent limitées à l'équipe de la session. |
 | `GET /api/agents` | Proxy validé vers Orqea : `{ tasks, done }` |
 
 Les dates de résultats et de défis doivent être comprises entre J-30 et J+1 (UTC) ; `gameId` doit figurer dans `server/src/games.ts`.
@@ -109,6 +109,46 @@ curl http://127.0.0.1:8787/health   # {"ok":true}
 - La base SQLite vit dans le volume `interlude-data` (`/data`) : à sauvegarder.
 - L'image (multi-stage, Node 22, utilisateur non root, `HEALTHCHECK` sur `/health`) est construite et sondée par le job `docker` de la CI.
 - Il n'y a plus de déploiement statique : le workflow GitHub Pages (`deploy.yml`) est désactivé sur push.
+
+### Reverse proxy et en-têtes de sécurité
+
+L'application pose elle-même `Content-Security-Policy` (`default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors <FRAME_ANCESTORS>`), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` et `Permissions-Policy` sur toutes les réponses (HTML, assets, API). Le cookie de session est `HttpOnly; SameSite=Strict; Path=/; Max-Age=43200` (12 h), plus `Secure` tant que `COOKIE_SECURE` n'est pas désactivé (vrai par défaut).
+
+**HSTS reste au reverse proxy** (c'est lui qui termine TLS) : `Strict-Transport-Security: max-age=31536000; includeSubDomains`. Avec `TRUST_PROXY=true`, l'application lit la dernière adresse de `X-Forwarded-For` : le proxy doit donc l'écraser ou l'ajouter lui-même.
+
+Caddy (`Caddyfile`) :
+
+```caddy
+interlude.example.com {
+    header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    reverse_proxy 127.0.0.1:8787
+}
+```
+
+nginx (bloc `server` en `listen 443 ssl`, certificats non montrés) :
+
+```nginx
+server {
+    listen 443 ssl http2;
+    server_name interlude.example.com;
+    # ssl_certificate / ssl_certificate_key ...
+
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+
+    location / {
+        proxy_pass http://127.0.0.1:8787;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+    }
+}
+```
+
+N'ajoutez pas de second `Content-Security-Policy` au proxy : celui de l'application suffit et se règle avec `FRAME_ANCESTORS`.
+
+### Fuseau et bascule du puzzle du jour
+
+« Le puzzle du jour » est défini par la **date UTC** : graine = `dailySeed(gameId, YYYY-MM-DD en UTC)`, côté navigateur (`dayKey()`) comme côté serveur (fenêtre de dates J-30 / J+1, séries, classements). Tous les joueurs d'une équipe ont donc le même puzzle au même instant, quel que soit leur fuseau, et le puzzle change à **00:00 UTC**, soit **01:00 à Paris en hiver (UTC+1) et 02:00 en été (UTC+2)**. Le soir à Paris (entre minuit local et 01:00/02:00), on joue encore le puzzle de la veille. Ceci est couvert par `src/core/day-switch.test.ts` et `server/test/day-switch.test.ts`.
 
 ## Contrat Orqea (résumé)
 
