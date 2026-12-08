@@ -16,6 +16,8 @@ import { createTimer, formatDuration } from './core/timer';
 import { isSoundEnabled, playSound, setSoundEnabled } from './core/sound';
 import { gameIcon, logo } from './ui/icons';
 import { findLegal, legalPages } from './ui/legal';
+import { resultSocialBlock, showChallengeScreen, showTeamScreen, type SocialContext } from './social/ui';
+import { CHALLENGE_PREFIX } from './social/challenge';
 
 const root = document.getElementById('app');
 if (!root) throw new Error('#app introuvable');
@@ -74,6 +76,7 @@ function showHome(): void {
     el('p', { className: 'muted' }, `${today}${streak > 0 ? ` · 🔥 ${streak}` : ''}`),
     el('h2', {}, 'Les jeux du jour'),
     list,
+    el('p', {}, el('a', { href: '#/equipe', className: 'btn' }, 'Équipe')),
     footer(),
   );
 }
@@ -114,7 +117,19 @@ function showLegal(slug: string): void {
   );
 }
 
+const socialCtx: SocialContext = {
+  games,
+  today,
+  render,
+  setCleanup: (fn) => {
+    cleanup = fn;
+  },
+  showHome,
+};
+
 function route(): void {
+  if (location.hash.startsWith(CHALLENGE_PREFIX)) return showChallengeScreen(socialCtx);
+  if (location.hash === '#/equipe') return showTeamScreen(socialCtx);
   const m = /^#\/([\w-]+)$/.exec(location.hash);
   if (m && findLegal(m[1] as string)) showLegal(m[1] as string);
   else showHome();
@@ -227,6 +242,12 @@ function showResult(game: AnyGame, outcome?: { failed: boolean; timeMs: number }
     el('p', { className: 'result-text' }, text),
     el('div', { className: 'actions' }, copy, home),
     status,
+    resultSocialBlock(
+      socialCtx,
+      game,
+      { solved: !failed, timeMs: outcome ? outcome.timeMs : (progress?.timeMs ?? 0), moves: progress?.moves ?? 0 },
+      text,
+    ),
   );
 }
 

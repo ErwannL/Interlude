@@ -1,0 +1,82 @@
+/** Contrat du backend d'équipe. Le backend réel viendra plus tard ; l'adaptateur local est dans local.ts. */
+
+export interface Player {
+  id: string;
+  displayName: string;
+}
+
+export interface ResultSubmission {
+  gameId: string;
+  /** Jour du puzzle (YYYY-MM-DD). */
+  date: string;
+  timeMs: number;
+  moves: number;
+  solved: boolean;
+  player: Player;
+}
+
+export interface Entry {
+  player: Player;
+  timeMs: number;
+  moves: number;
+  solved: boolean;
+}
+
+export interface Streaks {
+  current: number;
+  best: number;
+}
+
+export interface FeedItem {
+  /** Horodatage ISO. */
+  at: string;
+  player: Player;
+  text: string;
+}
+
+/** Score à battre. */
+export interface Score {
+  timeMs: number;
+  moves: number;
+}
+
+export interface ChallengeInput {
+  gameId: string;
+  /** Jour de la graine (YYYY-MM-DD). */
+  date: string;
+  from: Player;
+  /** Pseudonyme du destinataire, facultatif. */
+  toName?: string;
+  target: Score;
+}
+
+export type ChallengeStatus = 'pending' | 'won' | 'lost' | 'draw';
+
+export interface ChallengeResponse {
+  timeMs: number;
+  moves: number;
+  solved: boolean;
+}
+
+export interface Challenge extends ChallengeInput {
+  id: string;
+  createdAt: string;
+  status: ChallengeStatus;
+  /** Résultat du destinataire une fois joué. */
+  response?: ChallengeResponse;
+}
+
+export interface TeamBackend {
+  submitResult(r: ResultSubmission): Promise<void>;
+  getLeaderboard(gameId: string, date: string): Promise<Entry[]>;
+  getStreaks(): Promise<Streaks>;
+  /** Publie un texte dans l'espace d'équipe. */
+  shareResult(text: string): Promise<void>;
+  sendChallenge(c: ChallengeInput): Promise<Challenge>;
+  listChallenges(): Promise<Challenge[]>;
+  /** Enregistre un défi reçu par lien (le backend réel le retrouvera par son identifiant). */
+  receiveChallenge(c: ChallengeInput): Promise<Challenge>;
+  respondChallenge(id: string, result: ChallengeResponse): Promise<Challenge>;
+  /** Fil de l'espace d'équipe, du plus récent au plus ancien. */
+  listFeed(): Promise<FeedItem[]>;
+}
