@@ -170,6 +170,39 @@ export function createApp(deps: AppDeps): App {
     return store.getSession(hashSessionId(sid), now());
   }
 
+  const inflight = new Map<string, Promise<boolean>>();
+
+  /**
+   * Revalide le jeton auprès d'Orqea si la dernière validation est plus vieille que ORQEA_REVALIDATE_SECONDS.
+   * 401/403 (ou identité différente) : session et jeton scellé supprimés, renvoie false.
+   * Erreur réseau, délai dépassé, 5xx ou réponse invalide : on continue de servir (disponibilité d'abord), avec un avertissement
+   * sans jeton. Les requêtes concurrentes d'une même session partagent un seul appel.
+   */
+  async function revalidate(session: SessionRow): Promise<SessionRow | null> {
+    if (now() - session.lastValidatedAt < config.orqeaRevalidateMs) return session;
+    let pending = inflight.get(session.idHash);
+    if (!pending) {
+      pending = (async (): Promise<boolean> => {
+        const token = unseal(key, session.sealedToken, session.idHash);
+        if (token === null) return false;
+        const r = await orqea.me(token);
+        if (r.ok) {
+          if (r.data.user.id !== session.userId || r.data.board.id !== session.teamId) return false;
+          const name = cleanText(r.data.user.displayName, MAX_NAME) || 'Joueur';
+          store.markSessionValidated(session.idHash, now(), name);
+          return true;
+        }
+        if (r.reason === 'unauthorized') return false;
+        log(`warn orqea_revalidation_failed reason=${r.reason} (session conservée)`);
+        return true;
+      })().finally(() => inflight.delete(session.idHash));
+      inflight.set(session.idHash, pending);
+    }
+    if (await pending) return store.getSession(session.idHash, now());
+    store.deleteSession(session.idHash);
+    return null;
+  }
+
   const playerOf = (s: SessionRow): Player => ({ id: s.userId, displayName: s.displayName });
 
   function checkDateWindow(date: string): void {
@@ -201,6 +234,7 @@ export function createApp(deps: AppDeps): App {
       teamName: me.data.board.name,
       sealedToken: seal(key, orqeaToken, idHash),
       expiresAt: t + config.sessionTtlMs,
+      lastValidatedAt: t,
     };
     store.createSession(row, t);
     sendJson(
@@ -233,8 +267,10 @@ export function createApp(deps: AppDeps): App {
       throw new HttpError(405, 'method_not_allowed', { Allow: 'POST, DELETE' });
     }
 
-    const session = authenticate(req);
-    if (!session) throw new HttpError(401, 'unauthenticated');
+    const first = authenticate(req);
+    if (!first) throw new HttpError(401, 'unauthenticated');
+    const session = await revalidate(first);
+    if (!session) throw new HttpError(401, 'session_expired');
     const wait = userLimiter.hit(`${session.teamId}:${session.userId}`, config.userRateLimitPerMin);
     if (wait !== null) throw new HttpError(429, 'rate_limited', { 'Retry-After': String(wait) });
     const me = playerOf(session);

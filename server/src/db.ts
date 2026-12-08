@@ -18,6 +18,8 @@ export interface SessionRow {
   teamName: string;
   sealedToken: string;
   expiresAt: number;
+  /** Dernière validation du jeton auprès d'Orqea (ms). */
+  lastValidatedAt: number;
 }
 
 export interface Entry {
@@ -58,7 +60,8 @@ CREATE TABLE IF NOT EXISTS sessions (
   team_name TEXT NOT NULL,
   sealed_token TEXT NOT NULL,
   created_at INTEGER NOT NULL,
-  expires_at INTEGER NOT NULL
+  expires_at INTEGER NOT NULL,
+  last_validated_at INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS sessions_user ON sessions (team_id, user_id);
 CREATE INDEX IF NOT EXISTS sessions_exp ON sessions (expires_at);
@@ -121,6 +124,11 @@ export class Store {
     this.db = new DatabaseSync(dbPath);
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;');
     this.db.exec(SCHEMA);
+    // Migration : les bases créées avant la revalidation n'ont pas la colonne (0 = à revalider à la prochaine requête).
+    const cols = this.all('PRAGMA table_info(sessions)').map((c) => str(c['name']));
+    if (!cols.includes('last_validated_at')) {
+      this.db.exec('ALTER TABLE sessions ADD COLUMN last_validated_at INTEGER NOT NULL DEFAULT 0');
+    }
   }
 
   close(): void {
@@ -143,8 +151,8 @@ export class Store {
 
   createSession(s: SessionRow, now: number): void {
     this.run(
-      'INSERT INTO sessions (id_hash, user_id, display_name, team_id, team_name, sealed_token, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      s.idHash, s.userId, s.displayName, s.teamId, s.teamName, s.sealedToken, now, s.expiresAt,
+      'INSERT INTO sessions (id_hash, user_id, display_name, team_id, team_name, sealed_token, created_at, expires_at, last_validated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      s.idHash, s.userId, s.displayName, s.teamId, s.teamName, s.sealedToken, now, s.expiresAt, s.lastValidatedAt,
     );
     // Le pseudonyme affiché suit celui d'Orqea.
     this.run('UPDATE results SET display_name = ? WHERE team_id = ? AND user_id = ?', s.displayName, s.teamId, s.userId);
@@ -161,7 +169,17 @@ export class Store {
       teamName: str(r['team_name']),
       sealedToken: str(r['sealed_token']),
       expiresAt: num(r['expires_at']),
+      lastValidatedAt: num(r['last_validated_at']),
     };
+  }
+
+  /** Enregistre une validation réussie du jeton et rafraîchit le pseudonyme (session et résultats). */
+  markSessionValidated(idHash: string, at: number, displayName: string): void {
+    const r = this.get('SELECT team_id, user_id FROM sessions WHERE id_hash = ?', idHash);
+    if (!r) return;
+    this.run('UPDATE sessions SET last_validated_at = ?, display_name = ? WHERE id_hash = ?', at, displayName, idHash);
+    this.run('UPDATE sessions SET display_name = ? WHERE team_id = ? AND user_id = ?', displayName, str(r['team_id']), str(r['user_id']));
+    this.run('UPDATE results SET display_name = ? WHERE team_id = ? AND user_id = ?', displayName, str(r['team_id']), str(r['user_id']));
   }
 
   deleteSession(idHash: string): void {

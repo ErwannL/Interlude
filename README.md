@@ -51,6 +51,7 @@ En CI, installer le navigateur avec `npx playwright install --with-deps chromium
 
 | Variable | Rôle |
 |---|---|
+| `ORQEA_REVALIDATE_SECONDS` | Défaut `300`. Âge maximal de la dernière validation du jeton auprès d'Orqea (`/api/apps/interlude/me`, délai 5 s) avant de servir une route authentifiée ; `0` = à chaque requête. `401`/`403` : session et jeton scellé supprimés, réponse 401 `session_expired`. Erreur réseau, délai ou 5xx : **fail-open** (la requête est servie, avertissement journalisé sans jeton) pour que une panne d'Orqea ne coupe pas les jeux ; un jeton révoqué reste donc utilisable tant qu'Orqea est injoignable (au plus jusqu'à l'expiration de session de 12 h). |
 | `ORQEA_API_URL` | URL de base de l'API Orqea (obligatoire ; HTTPS exigé, `http` toléré seulement vers localhost/127.0.0.1/[::1]). |
 | `SESSION_SECRET` | Secret de scellement du jeton Orqea (obligatoire, 32 caractères minimum, ex. `openssl rand -hex 32`). |
 | `PORT` | Port publié sur `127.0.0.1` par `compose.yaml` (défaut 8787). Le serveur écoute sur `LISTEN_PORT` (défaut 8787) dans le conteneur. |

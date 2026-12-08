@@ -60,6 +60,7 @@ export async function startHarness(overrides: Partial<Config> = {}): Promise<Har
     trustProxy: false,
     sessionTtlMs: 12 * 3_600_000,
     orqeaTimeoutMs: 5000,
+    orqeaRevalidateMs: 300_000,
     rateLimitPerMin: 1000,
     userRateLimitPerMin: 1000,
     sessionRateLimitPerMin: 1000,
