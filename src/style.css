@@ -68,3 +68,11 @@ h1 .icon { margin-right: var(--space-2); color: var(--accent); }
   .orqea-tasks progress { transition: all 0.4s ease; }
 }
 @keyframes orqea-in { from { opacity: 0; transform: translateY(-0.5rem); } to { opacity: 1; transform: none; } }
+.social-block { margin-top: var(--space-6); }
+.board { padding-left: 1.5rem; }
+.board .me { font-weight: 600; }
+.field label { display: inline-block; margin-right: 0.5rem; }
+.field input, .challenge-panel input, .data-section input { font: inherit; padding: 0.5rem; border: 2px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--fg); }
+.link-field { width: 100%; }
+.feed, .challenges { padding-left: 1.25rem; }
+.verdict { font-size: 1.25rem; font-weight: 600; }
