@@ -13,7 +13,7 @@ export const legalPages: readonly LegalPage[] = [
     sections: [
       {
         heading: 'Éditeur',
-        text: 'À compléter (nom ou raison sociale, adresse, contact et directeur de la publication). Ces informations seront renseignées avant l’ouverture publique du service.',
+        text: 'Éditeur : Erwann Laplante, à titre personnel. Directeur de la publication : Erwann Laplante. Adresse : À compléter. Contact : À compléter. Ces informations seront renseignées avant l’ouverture publique du service.',
       },
       {
         heading: 'Hébergement',
