@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config.js';
 import { startHarness, type Harness } from './harness.js';
+import { play } from './play.js';
 
 const DAY = '2026-12-09';
 const result = (over: Record<string, unknown> = {}) => ({ gameId: 'pausa', date: DAY, timeMs: 60_000, moves: 20, solved: true, ...over });
@@ -23,7 +24,7 @@ afterAll(async () => {
 
 describe('recette : cloisonnement par équipe (IDOR)', () => {
   it('ignore tout paramètre d\'équipe injecté en query, en corps ou en en-tête', async () => {
-    await h.req('POST', '/api/results', { cookie: alice, body: result({ gameId: 'focus' }) });
+    await play(h, alice, { gameId: 'focus' });
     await h.req('POST', '/api/feed', { cookie: alice, body: { text: 'secret équipe 1' } });
     await h.req('POST', '/api/challenges', { cookie: alice, body: chal({ gameId: 'focus' }) });
     for (const extra of ['&team=b1', '&teamId=b1', '&team_id=b1', '&team[]=b1', '&__proto__=b1']) {
@@ -82,8 +83,8 @@ describe('recette : RGPD multi-équipes', () => {
     h.orqea.addUser('tok-fay-2', { user: { id: 'u-fay', displayName: 'Fay' }, board: { id: 'b9', name: 'Équipe 9' } });
     const f1 = await h.login('tok-fay-1');
     const f2 = await h.login('tok-fay-2');
-    await h.req('POST', '/api/results', { cookie: f1, body: result({ gameId: 'sprint' }) });
-    await h.req('POST', '/api/results', { cookie: f2, body: result({ gameId: 'sprint' }) });
+    await play(h, f1, { gameId: 'sprint' });
+    await play(h, f2, { gameId: 'sprint' });
     await h.req('POST', '/api/feed', { cookie: f2, body: { text: 'équipe 9' } });
     await h.req('POST', '/api/challenges', { cookie: f2, body: chal() });
 

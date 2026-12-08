@@ -1,4 +1,4 @@
-import type { Rng } from '../../core/seed';
+import type { Rng } from '../../core/seed.js';
 
 export type ColumnId = 'bug' | 'feature' | 'doc';
 

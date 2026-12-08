@@ -1,4 +1,4 @@
-import type { Rng } from '../../core/seed';
+import type { Rng } from '../../core/seed.js';
 
 export interface RespirePuzzle {
   /** Côté de la grille (5 ou 6 par défaut). */

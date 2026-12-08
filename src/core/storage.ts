@@ -114,6 +114,30 @@ export function saveProgress(
   return writeJson(store, key, mergeProgress(parseProgress(readJson(store, key)), progress));
 }
 
+// --- Solution (classement vérifié) -------------------------------------------
+
+const solutionKey = (gameId: string, day: string): string => `${PREFIX}solution:${gameId}:${day}`;
+
+/**
+ * État final d'une partie résolue, conservé pour l'envoyer au serveur (qui le rejoue) même après un rechargement.
+ * Le premier état enregistré fait foi.
+ */
+export function saveSolution(
+  gameId: string,
+  day: string,
+  solution: unknown,
+  store: KeyValueStore = defaultStore(),
+): boolean {
+  if (solution === undefined) return false;
+  const key = solutionKey(gameId, day);
+  if (readJson(store, key) !== null) return true;
+  return writeJson(store, key, solution);
+}
+
+export function loadSolution(gameId: string, day: string, store: KeyValueStore = defaultStore()): unknown {
+  return readJson(store, solutionKey(gameId, day)) ?? undefined;
+}
+
 // --- Série de jours (streak) -------------------------------------------------
 
 /** Ancien format (v1 initial) : conservé en lecture pour migrer. */

@@ -9,6 +9,8 @@ type Outcome = 'solved' | 'failed';
 
 export interface CadenceState {
   outcome: Outcome;
+  /** Instants (ms depuis le premier tap) des taps joués : le serveur les rejuge contre le calendrier. */
+  taps?: number[];
 }
 
 function parseOutcome(raw: unknown): Outcome | null {
@@ -71,6 +73,7 @@ function mount(
   let hits = 0;
   let strays = 0;
   let used = new Set<number>();
+  let taps: number[] = [];
 
   const elapsed = (): number => performance.now() - startedAt;
 
@@ -107,7 +110,7 @@ function mount(
     status.textContent = win
       ? `Bravo ! ${hits} balises sur ${total} (${pct} %).`
       : `Raté : ${hits} balises sur ${total} (${pct} %). Il fallait 70 %.`;
-    callbacks.onState?.({ outcome: win ? 'solved' : 'failed' } satisfies CadenceState);
+    callbacks.onState?.({ outcome: win ? 'solved' : 'failed', taps } satisfies CadenceState);
     if (win) callbacks.onSolved();
     else callbacks.onFailed?.();
   };
@@ -116,6 +119,7 @@ function mount(
     hits = 0;
     strays = 0;
     used = new Set();
+    taps = [];
     running = true;
     startedAt = performance.now();
     pad.textContent = 'Taper !';
@@ -133,6 +137,7 @@ function mount(
       return;
     }
     const t = elapsed();
+    taps.push(Math.round(t));
     callbacks.onMove();
     const j = judge(t, times, TOLERANCE, used);
     if (j.hit) {

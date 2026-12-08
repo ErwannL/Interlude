@@ -22,4 +22,4 @@ Object.assign(process.env, {
   SESSION_RATE_LIMIT_PER_MIN: '100000',
 });
 
-await import('../dist-server/index.js');
+await import('../dist-server/server/src/index.js');

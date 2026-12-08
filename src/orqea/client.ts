@@ -31,6 +31,7 @@ export const challengeSchema = z.object({
   response: z.object({ timeMs, moves, solved: z.boolean() }).optional(),
 });
 export const challengesSchema = z.array(challengeSchema).max(500);
+export const puzzleStartSchema = z.object({ startedAt: z.string().max(40), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) });
 export const resultAckSchema = z.object({ accepted: z.boolean() });
 export const agentsSchema = z.object({
   tasks: z.array(z.object({ id, title: z.string().min(1).max(300), progress: z.number().min(0).max(1) })).max(50),
@@ -141,6 +142,13 @@ export class ApiClient {
 
   deleteAccount(): Promise<void> {
     return this.requestVoid('DELETE', '/api/me');
+  }
+
+  // --- Puzzle ------------------------------------------------------------------
+
+  /** Enregistre le départ du puzzle du jour (idempotent : le premier départ fait foi). */
+  startPuzzle(gameId: string): Promise<z.infer<typeof puzzleStartSchema>> {
+    return this.request('POST', `/api/puzzles/${encodeURIComponent(gameId)}/start`, puzzleStartSchema);
   }
 
   // --- Agents ------------------------------------------------------------------

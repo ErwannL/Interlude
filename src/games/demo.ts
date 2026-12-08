@@ -1,15 +1,14 @@
 import type { GameDefinition } from '../core/game';
+import { generate, type DemoPuzzle } from './demo-logic';
+
+export type { DemoPuzzle } from './demo-logic';
 
 /** Jeu trivial servant de gabarit et de support aux tests e2e. */
-export interface DemoPuzzle {
-  target: number;
-}
-
 export const demoGame: GameDefinition<DemoPuzzle> = {
   id: 'demo',
   name: 'Demo',
   icon: '🎲',
-  generate: (rng) => ({ target: rng.int(1, 9) }),
+  generate,
   solve: (puzzle) => (puzzle.target >= 1 && puzzle.target <= 9 ? 1 : 0),
   mount(container, puzzle, callbacks) {
     const hint = document.createElement('p');
@@ -27,6 +26,7 @@ export const demoGame: GameDefinition<DemoPuzzle> = {
       b.addEventListener('click', () => {
         callbacks.onMove();
         if (n === puzzle.target) {
+          callbacks.onState?.({ guess: n });
           status.textContent = 'Bravo !';
           grid.querySelectorAll('button').forEach((x) => (x.disabled = true));
           callbacks.onSolved();

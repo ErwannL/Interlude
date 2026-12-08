@@ -1,6 +1,6 @@
 /** Logique pure du jeu Cadence (réflexe et rythme) : aucune dépendance au DOM ni à l'horloge. */
 
-import type { Rng } from '../../core/seed';
+import type { Rng } from '../../core/seed.js';
 
 export interface CadencePuzzle {
   /** Intervalles (ms) entre balises successives ; le 1er est l'écart entre la balise 0 et la balise 1. */
@@ -118,4 +118,36 @@ export function markerPosition(t: number, times: readonly number[]): number {
     }
   }
   return 1;
+}
+
+/** Délai (ms) après la dernière balise pendant lequel la partie reste ouverte aux taps. */
+export const END_GRACE = TOLERANCE + 250;
+
+export interface TapEvaluation {
+  hits: number;
+  strays: number;
+  total: number;
+  passed: boolean;
+}
+
+/**
+ * Rejoue un journal de taps (ms depuis le premier tap, ordre chronologique) avec le même juge que le jeu :
+ * un tap avant la première balise n'est pas puni, un tap hors fenêtre ensuite compte comme parasite.
+ */
+export function evaluateTaps(puzzle: CadencePuzzle, taps: readonly number[]): TapEvaluation {
+  const times = beatTimes(puzzle);
+  const used = new Set<number>();
+  let hits = 0;
+  let strays = 0;
+  for (const t of taps) {
+    const j = judge(t, times, TOLERANCE, used);
+    if (j.hit) {
+      used.add(j.index);
+      hits++;
+    } else if (t >= LEAD_IN - TOLERANCE) {
+      strays++;
+    }
+  }
+  const total = times.length;
+  return { hits, strays, total, passed: passed(hits, strays, total) };
 }

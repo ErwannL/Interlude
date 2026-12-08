@@ -16,7 +16,7 @@
     "build": "tsc --noEmit && vite build",
     "check:size": "node scripts/check-size.mjs",
     "build:server": "tsc -p server/tsconfig.build.json",
-    "start": "node dist-server/index.js",
+    "start": "node dist-server/server/src/index.js",
     "preview": "vite preview"
   },
   "devDependencies": {

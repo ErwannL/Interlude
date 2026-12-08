@@ -11,6 +11,8 @@ export const GAME_IDS = [
   'cadence',
 ] as const;
 
+export type GameId = (typeof GAME_IDS)[number];
+
 export const MAX_TIME_MS = 24 * 3_600_000;
 export const MAX_MOVES = 100_000;
 export const MAX_TEXT = 280;

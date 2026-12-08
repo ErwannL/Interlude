@@ -1,5 +1,7 @@
 /** Logique pure du jeu Focus (mémoire) : aucune dépendance au DOM. */
 
+import type { Rng } from '../../core/seed.js';
+
 export interface FocusPuzzle {
   /** Symboles de chaque carte, dans l'ordre de la grille (4 × 4). */
   cards: string[];
@@ -79,4 +81,10 @@ export function isValidLayout(puzzle: FocusPuzzle): boolean {
   const counts = new Map<string, number>();
   for (const c of cards) counts.set(c, (counts.get(c) ?? 0) + 1);
   return counts.size === PAIRS && [...counts.values()].every((n) => n === 2);
+}
+
+/** Huit symboles tirés au sort, chacun en double, puis mélangés. */
+export function generate(rng: Rng): FocusPuzzle {
+  const chosen = rng.shuffle(SYMBOLS).slice(0, PAIRS);
+  return { cards: rng.shuffle([...chosen, ...chosen]) };
 }

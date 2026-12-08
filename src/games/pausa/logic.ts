@@ -1,4 +1,4 @@
-import type { Rng } from '../../core/seed';
+import type { Rng } from '../../core/seed.js';
 
 /** Puzzle Pausa : grille size×size, `zones[r*size+c]` = indice de zone (0..size-1). */
 export interface PausaPuzzle {

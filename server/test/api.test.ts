@@ -3,6 +3,7 @@ import { request } from 'node:http';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startHarness, type Harness } from './harness.js';
+import { play, solutionOf } from './play.js';
 
 const DAY = '2026-12-09';
 const result = (over: Record<string, unknown> = {}) => ({ gameId: 'pausa', date: DAY, timeMs: 60_000, moves: 20, solved: true, ...over });
@@ -267,10 +268,11 @@ describe('CSRF et entrées', () => {
 
 describe('résultats et classement', () => {
   it('classe résolus > temps > coups, par équipe', async () => {
-    await h.req('POST', '/api/results', { cookie: alice, body: result({ gameId: 'entracte', timeMs: 50_000, moves: 30 }) });
-    await h.req('POST', '/api/results', { cookie: bob, body: result({ gameId: 'entracte', timeMs: 50_000, moves: 20 }) });
+    // Même temps mesuré par le serveur : les coups départagent (Bob en a moins).
+    await play(h, alice, { gameId: 'entracte', elapsedMs: 50_000, moves: 300 });
+    await play(h, bob, { gameId: 'entracte', elapsedMs: 50_000, moves: 200 });
     // Carol est dans une autre équipe : invisible.
-    await h.req('POST', '/api/results', { cookie: carol, body: result({ gameId: 'entracte', timeMs: 1, moves: 1 }) });
+    await play(h, carol, { gameId: 'entracte', elapsedMs: 20_000 });
     const lb = await h.req('GET', `/api/leaderboard?game=entracte&date=${DAY}`, { cookie: alice });
     expect(lb.status).toBe(200);
     const entries = lb.body as { player: { id: string }; solved: boolean }[];
@@ -281,27 +283,28 @@ describe('résultats et classement', () => {
   });
 
   it('place les non résolus après les résolus, même plus rapides', async () => {
-    await h.req('POST', '/api/results', { cookie: alice, body: result({ gameId: 'focus', timeMs: 100, moves: 1, solved: false }) });
-    await h.req('POST', '/api/results', { cookie: bob, body: result({ gameId: 'focus', timeMs: 900_000, moves: 99, solved: true }) });
+    await play(h, alice, { gameId: 'focus', elapsedMs: 100, moves: 1, solved: false });
+    await play(h, bob, { gameId: 'focus', elapsedMs: 900_000, moves: 99, solved: true });
     const lb = await h.req('GET', `/api/leaderboard?game=focus&date=${DAY}`, { cookie: bob });
     expect((lb.body as { player: { id: string } }[]).map((e) => e.player.id)).toEqual(['u-bob', 'u-alice']);
   });
 
   it('un seul résultat par joueur, jeu et jour : le premier compte', async () => {
-    const first = await h.req('POST', '/api/results', { cookie: alice, body: result({ gameId: 'relais', timeMs: 80_000 }) });
+    const first = await play(h, alice, { gameId: 'relais', elapsedMs: 80_000 });
     expect(first.status).toBe(201);
     expect(first.body).toEqual({ accepted: true });
-    const second = await h.req('POST', '/api/results', { cookie: alice, body: result({ gameId: 'relais', timeMs: 1_000 }) });
+    const second = await play(h, alice, { gameId: 'relais', elapsedMs: 40_000 });
     expect(second.status).toBe(200);
     expect(second.body).toEqual({ accepted: false });
     const lb = await h.req('GET', `/api/leaderboard?game=relais&date=${DAY}`, { cookie: alice });
-    expect(lb.body).toEqual([{ player: { id: 'u-alice', displayName: 'Alice' }, timeMs: 80_000, moves: 20, solved: true }]);
+    const chain = (solutionOf('relais', DAY) as { chain: string[] }).chain;
+    expect(lb.body).toEqual([{ player: { id: 'u-alice', displayName: 'Alice' }, timeMs: 80_000, moves: chain.length - 1, solved: true }]);
   });
 
   it('calcule les séries', async () => {
     // Alice a résolu le 9 ; ajoute le 8 et le 7.
-    await h.req('POST', '/api/results', { cookie: alice, body: result({ gameId: 'sprint', date: '2026-12-08' }) });
-    await h.req('POST', '/api/results', { cookie: alice, body: result({ gameId: 'sprint', date: '2026-12-07' }) });
+    await play(h, alice, { gameId: 'sprint', date: '2026-12-08' });
+    await play(h, alice, { gameId: 'sprint', date: '2026-12-07' });
     const r = await h.req('GET', '/api/streaks', { cookie: alice });
     expect(r.body).toEqual({ current: 3, best: 3 });
   });
@@ -414,8 +417,8 @@ describe('RGPD', () => {
 
   it('exporte les données de l\'utilisateur seulement', async () => {
     const erin = await h.login('tok-erin');
-    await h.req('POST', '/api/results', { cookie: dave, body: result({ gameId: 'cadence' }) });
-    await h.req('POST', '/api/results', { cookie: erin, body: result({ gameId: 'cadence' }) });
+    await play(h, dave, { gameId: 'cadence' });
+    await play(h, erin, { gameId: 'cadence' });
     await h.req('POST', '/api/feed', { cookie: dave, body: { text: 'salut' } });
     const sent = (await h.req('POST', '/api/challenges', { cookie: dave, body: { gameId: 'cadence', date: DAY, target: { timeMs: 1, moves: 1 } } })).body as { id: string };
     const r = await h.req('GET', '/api/me/export', { cookie: dave });

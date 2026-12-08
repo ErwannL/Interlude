@@ -8,6 +8,7 @@ import type { OrqeaClient } from './orqea.js';
 import { RateLimiter } from './ratelimit.js';
 import { computeStreaks, judge } from './ranking.js';
 import { serveStatic } from './static.js';
+import { verifySolution } from './verify.js';
 
 export const MAX_BODY_BYTES = 16 * 1024;
 export const COOKIE_NAME = 'interlude_sid';
@@ -62,7 +63,8 @@ const timeMs = z.number().int().min(0).max(MAX_TIME_MS);
 const moves = z.number().int().min(0).max(MAX_MOVES);
 
 const sessionBody = z.strictObject({ orqeaToken: z.string().min(1).max(8192) });
-const resultBody = z.strictObject({ gameId, date: day, timeMs, moves, solved: z.boolean() });
+/** `timeMs` et `moves` du client sont acceptés (compatibilité) mais ne servent pas au classement : voir /api/results. */
+const resultBody = z.strictObject({ gameId, date: day, timeMs, moves, solved: z.boolean(), solution: z.unknown().optional() });
 const leaderboardQuery = z.object({ game: gameId, date: day });
 const feedBody = z.strictObject({
   text: z
@@ -308,7 +310,21 @@ export function createApp(deps: AppDeps): App {
         only('POST');
         const r = parse(resultBody, await readJsonBody(req));
         checkDateWindow(r.date);
-        const accepted = store.submitResult(me, session.teamId, r, nowIso);
+        // Rejeu : le premier résultat fait foi, sans rien vérifier ni modifier.
+        if (store.hasResult(session.teamId, session.userId, r.gameId, r.date)) return sendJson(res, 200, { accepted: false });
+        const startedAt = store.getStart(session.teamId, session.userId, r.gameId, r.date);
+        if (startedAt === null) throw new HttpError(422, 'no_start');
+        // Le temps du classement est mesuré par le serveur, jamais lu dans la requête.
+        let elapsed = Math.max(0, now() - startedAt);
+        let moves = r.moves;
+        if (r.solved) {
+          const v = verifySolution(r.gameId, r.date, r.solution, r.moves);
+          if (!v) throw new HttpError(422, 'invalid_solution');
+          if (elapsed < v.minMs) throw new HttpError(422, 'too_fast');
+          elapsed += v.penaltyMs;
+          moves = v.moves;
+        }
+        const accepted = store.submitResult(me, session.teamId, { ...r, timeMs: Math.min(MAX_TIME_MS, Math.round(elapsed)), moves }, nowIso);
         return sendJson(res, accepted ? 201 : 200, { accepted });
       }
 
@@ -358,6 +374,16 @@ export function createApp(deps: AppDeps): App {
         }
         return sendJson(res, 200, r.data);
       }
+    }
+
+    const start = /^\/api\/puzzles\/([^/]+)\/start$/.exec(pathname);
+    if (start) {
+      only('POST');
+      const id = gameId.safeParse(start[1]);
+      if (!id.success) throw new HttpError(404, 'not_found');
+      const date = dayKey(now());
+      const at = store.recordStart(session.teamId, session.userId, id.data, date, now());
+      return sendJson(res, 200, { startedAt: new Date(at).toISOString(), date });
     }
 
     const m = /^\/api\/challenges\/([^/]+)\/respond$/.exec(pathname);
@@ -419,6 +445,7 @@ export function createApp(deps: AppDeps): App {
     ipLimiter.sweep();
     userLimiter.sweep();
     store.purgeExpiredSessions(now());
+    store.purgeStartsBefore(dayKey(now() - (PAST_DAYS + 1) * DAY_MS));
   }, 60_000);
   sweeper.unref();
 
