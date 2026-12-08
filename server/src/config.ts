@@ -49,9 +49,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const orqeaApiUrl = (env['ORQEA_API_URL'] ?? '').replace(/\/+$/, '');
   try {
     const u = new URL(orqeaApiUrl);
-    if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error('protocole');
+    const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
+    // Le jeton Orqea part en Bearer : jamais en clair hors boucle locale.
+    if (u.protocol !== 'https:' && !(u.protocol === 'http:' && loopback)) throw new Error('protocole');
   } catch {
-    throw new Error('ORQEA_API_URL manquant ou invalide');
+    throw new Error('ORQEA_API_URL manquant ou invalide (HTTPS obligatoire hors boucle locale)');
   }
   return {
     // PORT (compose) désigne le port publié sur l'hôte ; le serveur écoute sur LISTEN_PORT dans le conteneur.

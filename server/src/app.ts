@@ -249,7 +249,7 @@ export function createApp(deps: AppDeps): App {
       case '/api/me':
         only('GET', 'DELETE');
         if (isGet) return sendJson(res, 200, { user: me, team: { id: session.teamId, name: session.teamName } });
-        store.deleteUser(session.teamId, session.userId);
+        store.deleteUser(session.userId);
         res.writeHead(204, { 'Set-Cookie': cookieHeader('', 0), 'Cache-Control': 'no-store' });
         res.end();
         return;
@@ -263,7 +263,7 @@ export function createApp(deps: AppDeps): App {
             exportedAt: nowIso,
             user: me,
             team: { id: session.teamId, name: session.teamName },
-            ...store.exportUser(session.teamId, session.userId),
+            ...store.exportUser(session.userId),
           },
           { 'Content-Disposition': 'attachment; filename="interlude-export.json"' },
         );

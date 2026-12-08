@@ -104,6 +104,9 @@ CREATE INDEX IF NOT EXISTS challenges_team ON challenges (team_id, created_at);
 `;
 
 const MAX_FEED_PER_TEAM = 200;
+/** Plafonds par joueur : un membre ne peut ni gonfler la base ni évincer les messages et défis des autres. */
+const MAX_FEED_PER_USER = 20;
+const MAX_CHALLENGES_PER_USER = 50;
 const MAX_LIST = 50;
 const MAX_BOARD = 200;
 
@@ -212,6 +215,10 @@ export class Store {
   addFeed(p: Player, teamId: string, text: string, at: string): void {
     this.run('INSERT INTO feed (team_id, user_id, display_name, text, at) VALUES (?, ?, ?, ?, ?)', teamId, p.id, p.displayName, text, at);
     this.run(
+      'DELETE FROM feed WHERE team_id = ? AND user_id = ? AND id NOT IN (SELECT id FROM feed WHERE team_id = ? AND user_id = ? ORDER BY id DESC LIMIT ?)',
+      teamId, p.id, teamId, p.id, MAX_FEED_PER_USER,
+    );
+    this.run(
       'DELETE FROM feed WHERE team_id = ? AND id NOT IN (SELECT id FROM feed WHERE team_id = ? ORDER BY id DESC LIMIT ?)',
       teamId, teamId, MAX_FEED_PER_TEAM,
     );
@@ -235,6 +242,10 @@ export class Store {
     this.run(
       "INSERT INTO challenges (id, team_id, from_user_id, from_name, game_id, date, to_name, target_time_ms, target_moves, created_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')",
       id, teamId, p.id, p.displayName, c.gameId, c.date, c.toName ?? null, c.target.timeMs, c.target.moves, nowIso,
+    );
+    this.run(
+      'DELETE FROM challenges WHERE team_id = ? AND from_user_id = ? AND id NOT IN (SELECT id FROM challenges WHERE team_id = ? AND from_user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?)',
+      teamId, p.id, teamId, p.id, MAX_CHALLENGES_PER_USER,
     );
     const created = this.getChallenge(teamId, id);
     if (!created) throw new Error('challenge insert failed');
@@ -287,34 +298,37 @@ export class Store {
 
   // --- RGPD -----------------------------------------------------------------
 
-  exportUser(teamId: string, userId: string): { results: Row[]; feed: Row[]; challengesSent: Row[]; challengesAnswered: Row[] } {
+  /** Toutes les données du joueur, dans toutes les équipes où il a joué (l'identifiant Orqea est unique). */
+  exportUser(userId: string): { results: Row[]; feed: Row[]; challengesSent: Row[]; challengesAnswered: Row[] } {
     return {
       results: this.all(
-        'SELECT game_id AS gameId, date, time_ms AS timeMs, moves, solved, created_at AS createdAt FROM results WHERE team_id = ? AND user_id = ? ORDER BY date, game_id',
-        teamId, userId,
+        'SELECT team_id AS teamId, game_id AS gameId, date, time_ms AS timeMs, moves, solved, created_at AS createdAt FROM results WHERE user_id = ? ORDER BY date, game_id, team_id',
+        userId,
       ).map((r) => ({ ...r, solved: num(r['solved']) === 1 })),
-      feed: this.all('SELECT text, at FROM feed WHERE team_id = ? AND user_id = ? ORDER BY id', teamId, userId),
-      challengesSent: this.all('SELECT * FROM challenges WHERE team_id = ? AND from_user_id = ? ORDER BY created_at', teamId, userId).map((r) => ({
+      feed: this.all('SELECT team_id AS teamId, text, at FROM feed WHERE user_id = ? ORDER BY id', userId),
+      challengesSent: this.all('SELECT * FROM challenges WHERE from_user_id = ? ORDER BY created_at', userId).map((r) => ({
+        teamId: str(r['team_id']),
         ...this.toChallenge(r),
       })),
-      challengesAnswered: this.all('SELECT * FROM challenges WHERE team_id = ? AND resp_user_id = ? ORDER BY created_at', teamId, userId).map(
-        (r) => ({ ...this.toChallenge(r) }),
-      ),
+      challengesAnswered: this.all('SELECT * FROM challenges WHERE resp_user_id = ? ORDER BY created_at', userId).map((r) => ({
+        teamId: str(r['team_id']),
+        ...this.toChallenge(r),
+      })),
     };
   }
 
-  /** Supprime toutes les données de l'utilisateur et ses sessions. Les réponses à des défis tiers sont effacées (défi remis en attente). */
-  deleteUser(teamId: string, userId: string): void {
+  /** Supprime toutes les données de l'utilisateur (toutes équipes) et ses sessions. Les réponses à des défis tiers sont effacées (défi remis en attente). */
+  deleteUser(userId: string): void {
     this.db.exec('BEGIN');
     try {
-      this.run('DELETE FROM results WHERE team_id = ? AND user_id = ?', teamId, userId);
-      this.run('DELETE FROM feed WHERE team_id = ? AND user_id = ?', teamId, userId);
-      this.run('DELETE FROM challenges WHERE team_id = ? AND from_user_id = ?', teamId, userId);
+      this.run('DELETE FROM results WHERE user_id = ?', userId);
+      this.run('DELETE FROM feed WHERE user_id = ?', userId);
+      this.run('DELETE FROM challenges WHERE from_user_id = ?', userId);
       this.run(
-        "UPDATE challenges SET status = 'pending', resp_user_id = NULL, resp_time_ms = NULL, resp_moves = NULL, resp_solved = NULL WHERE team_id = ? AND resp_user_id = ?",
-        teamId, userId,
+        "UPDATE challenges SET status = 'pending', resp_user_id = NULL, resp_time_ms = NULL, resp_moves = NULL, resp_solved = NULL WHERE resp_user_id = ?",
+        userId,
       );
-      this.run('DELETE FROM sessions WHERE team_id = ? AND user_id = ?', teamId, userId);
+      this.run('DELETE FROM sessions WHERE user_id = ?', userId);
       this.db.exec('COMMIT');
     } catch (e) {
       this.db.exec('ROLLBACK');

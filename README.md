@@ -51,7 +51,7 @@ En CI, installer le navigateur avec `npx playwright install --with-deps chromium
 
 | Variable | Rôle |
 |---|---|
-| `ORQEA_API_URL` | URL de base de l'API Orqea (obligatoire, HTTPS en production). |
+| `ORQEA_API_URL` | URL de base de l'API Orqea (obligatoire ; HTTPS exigé, `http` toléré seulement vers localhost/127.0.0.1/[::1]). |
 | `SESSION_SECRET` | Secret de scellement du jeton Orqea (obligatoire, 32 caractères minimum, ex. `openssl rand -hex 32`). |
 | `PORT` | Port publié sur `127.0.0.1` par `compose.yaml` (défaut 8787). Le serveur écoute sur `LISTEN_PORT` (défaut 8787) dans le conteneur. |
 | `HOST` | Adresse d'écoute (défaut `0.0.0.0`). |
