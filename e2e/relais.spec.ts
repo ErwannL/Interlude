@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { differsByOneLetter } from '../src/games/relais/logic';
-import { WORDS } from '../src/games/relais/words';
+import { ACCEPTED } from '../src/games/relais/accepted';
 
 test('Relais : saisie d’un mot valide puis d’un mot invalide', async ({ page }) => {
   await page.goto('/');
@@ -18,7 +18,7 @@ test('Relais : saisie d’un mot valide puis d’un mot invalide', async ({ page
   await expect(page.locator('[aria-live="polite"]')).toContainText(/Changez exactement une lettre/);
 
   // Mot valide : un voisin du mot de départ (hors arrivée ou non, peu importe).
-  const next = WORDS.find((w) => differsByOneLetter(start, w)) as string;
+  const next = ACCEPTED.find((w) => differsByOneLetter(start, w)) as string;
   await input.fill(next.toLowerCase());
   await input.press('Enter');
   await expect(page.locator('[aria-live="polite"]')).toContainText(`« ${next} » ajouté`);

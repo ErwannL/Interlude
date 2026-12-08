@@ -1,5 +1,6 @@
 import type { Rng } from '../../core/seed';
-import { WORDS } from './words';
+import { ACCEPTED } from './accepted';
+import { COMMON } from './common';
 
 export interface RelaisPuzzle {
   start: string;
@@ -12,7 +13,9 @@ export const MIN_STEPS = 4;
 export const MAX_STEPS = 6;
 const MAX_ATTEMPTS = 200;
 
-const WORD_SET: ReadonlySet<string> = new Set(WORDS);
+/** Mots acceptés en saisie (et sommets du graphe) ; les mots courants servent seuls de puzzle. */
+const WORD_SET: ReadonlySet<string> = new Set(ACCEPTED);
+const COMMON_SET: ReadonlySet<string> = new Set(COMMON);
 
 export function isKnownWord(word: string): boolean {
   return WORD_SET.has(word);
@@ -48,7 +51,7 @@ let neighborsCache: Map<string, string[]> | null = null;
 function neighbors(): Map<string, string[]> {
   if (neighborsCache) return neighborsCache;
   const buckets = new Map<string, string[]>();
-  for (const w of WORDS) {
+  for (const w of ACCEPTED) {
     for (let i = 0; i < 4; i++) {
       const key = `${w.slice(0, i)}_${w.slice(i + 1)}`;
       const list = buckets.get(key);
@@ -57,7 +60,7 @@ function neighbors(): Map<string, string[]> {
     }
   }
   const map = new Map<string, string[]>();
-  for (const w of WORDS) {
+  for (const w of ACCEPTED) {
     const out: string[] = [];
     for (let i = 0; i < 4; i++) {
       for (const n of buckets.get(`${w.slice(0, i)}_${w.slice(i + 1)}`) ?? []) {
@@ -111,19 +114,33 @@ export function countShortestPaths(start: string, end: string, limit = 2): numbe
   return bfs(start, limit).count.get(end) ?? 0;
 }
 
+/** Reconstruit l'unique plus court chemin (start → end) à partir des distances d'un BFS. */
+function uniquePath(end: string, dist: Map<string, number>): string[] {
+  const graph = neighbors();
+  const path = [end];
+  let node = end;
+  for (let d = dist.get(end) as number; d > 0; d--) {
+    node = (graph.get(node) ?? []).find((n) => dist.get(n) === d - 1) as string;
+    path.push(node);
+  }
+  return path.reverse();
+}
+
+/** Arrivées possibles depuis `start` : chemin unique de 4 à 6 étapes, entièrement en mots courants. */
 function candidatesFrom(start: string): string[] {
   const { dist, count } = bfs(start, 2);
   const out: string[] = [];
   for (const [w, d] of dist) {
-    if (d >= MIN_STEPS && d <= MAX_STEPS && count.get(w) === 1) out.push(w);
+    if (d < MIN_STEPS || d > MAX_STEPS || count.get(w) !== 1 || !COMMON_SET.has(w)) continue;
+    if (uniquePath(w, dist).every((x) => COMMON_SET.has(x))) out.push(w);
   }
   return out.sort();
 }
 
-/** Génère un couple départ/arrivée dont le plus court chemin (4 à 6 étapes) est unique. */
+/** Génère un couple départ/arrivée dont le plus court chemin (4 à 6 étapes) est unique et courant. */
 export function generate(rng: Rng): RelaisPuzzle {
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-    const start = rng.pick(WORDS);
+    const start = rng.pick(COMMON);
     const candidates = candidatesFrom(start);
     if (candidates.length > 0) {
       const end = rng.pick(candidates);
@@ -131,9 +148,9 @@ export function generate(rng: Rng): RelaisPuzzle {
     }
   }
   // Repli déterministe (jamais atteint avec le dictionnaire actuel) : parcours depuis un point aléatoire.
-  const offset = rng.int(0, WORDS.length - 1);
-  for (let k = 0; k < WORDS.length; k++) {
-    const start = WORDS[(offset + k) % WORDS.length] as string;
+  const offset = rng.int(0, COMMON.length - 1);
+  for (let k = 0; k < COMMON.length; k++) {
+    const start = COMMON[(offset + k) % COMMON.length] as string;
     const candidates = candidatesFrom(start);
     if (candidates.length > 0) {
       const end = candidates[0] as string;

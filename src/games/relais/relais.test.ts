@@ -2,7 +2,9 @@ import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 import { createRng, dailySeed } from '../../core/seed';
 import { MAX_STEPS, MIN_STEPS, countShortestPaths, generate, normalize, shortestLength, solve, validateStep } from './logic';
-import { WORDS } from './words';
+import { ACCEPTED } from './accepted';
+import { BANNED } from './banned';
+import { COMMON } from './common';
 
 const DAYS = Array.from({ length: 100 }, (_, i) => {
   const d = new Date(Date.UTC(2026, 11, 8 + i));
@@ -15,26 +17,27 @@ const strip = (w: string): string => w.normalize('NFD').replace(/[\u0300-\u036f]
 const REFERENCE = new Set((require('an-array-of-french-words') as string[]).map(strip));
 const unknownWords = (words: readonly string[]): string[] => words.filter((w) => !REFERENCE.has(w));
 
-// Mots anglais, noms propres et formes vulgaires ou douteuses à ne jamais réintroduire.
-const BANNED = [
-  'HOME', 'GIRL', 'WEEK', 'HAIR', 'LIST', 'SIDE', 'CASH', 'CARD', 'ROCK', 'DAVE', 'CAIN', 'INCA',
-  'ANCE', 'BELE', 'PIST', 'PEIN', 'PRIA', 'BAIS', 'BITE', 'PUTE', 'CINE', 'INFO', 'EXPO', 'FACS', 'DECO',
-];
-
-describe('dictionnaire', () => {
-  it('tous les mots existent dans la liste française de référence (sans accents)', () => {
-    expect(unknownWords(WORDS)).toEqual([]);
+describe('dictionnaires', () => {
+  it('ACCEPTED : [A-Z]{4}, sans doublon, présents dans la référence française', () => {
+    for (const w of ACCEPTED) expect(w).toMatch(/^[A-Z]{4}$/);
+    expect(new Set(ACCEPTED).size).toBe(ACCEPTED.length);
+    expect(unknownWords(ACCEPTED)).toEqual([]);
   });
-  it('le contrôle échoue sur un mot anglais', () => {
+  it('COMMON : [A-Z]{4}, sans doublon, inclus dans ACCEPTED', () => {
+    for (const w of COMMON) expect(w).toMatch(/^[A-Z]{4}$/);
+    expect(new Set(COMMON).size).toBe(COMMON.length);
+    expect(COMMON.length).toBeGreaterThan(600);
+    const accepted = new Set(ACCEPTED);
+    expect(COMMON.filter((w) => !accepted.has(w))).toEqual([]);
+  });
+  it('le contrôle de référence échoue sur un mot anglais', () => {
     expect(unknownWords(['WEEK', 'LIST', 'SIDE', 'CARD'])).toHaveLength(4);
   });
-  it('ne contient aucun mot interdit', () => {
-    expect(WORDS.filter((w) => BANNED.includes(w))).toEqual([]);
-  });
-  it('contient des mots [A-Z]{4} uniquement, sans doublon', () => {
-    for (const w of WORDS) expect(w).toMatch(/^[A-Z]{4}$/);
-    expect(new Set(WORDS).size).toBe(WORDS.length);
-    expect(WORDS.length).toBeGreaterThan(600);
+  it('aucun mot interdit (anglais, noms propres, vulgaires) dans ACCEPTED ni COMMON', () => {
+    for (const w of ['HOME', 'GIRL', 'HAIR', 'CASH', 'ROCK', 'INCA', 'BAIS', 'BITE', 'PUTE']) expect(BANNED).toContain(w);
+    const banned = new Set(BANNED);
+    expect(ACCEPTED.filter((w) => banned.has(w))).toEqual([]);
+    expect(COMMON.filter((w) => banned.has(w))).toEqual([]);
   });
 });
 
@@ -47,6 +50,8 @@ describe('generate / solve', () => {
       expect(puzzle.optimal).toBeLessThanOrEqual(MAX_STEPS);
       expect(solve(puzzle)).toBe(1);
       expect(solve(puzzle, 5)).toBe(1);
+      expect(COMMON).toContain(puzzle.start);
+      expect(COMMON).toContain(puzzle.end);
     }
   });
 
@@ -68,8 +73,8 @@ describe('generate / solve', () => {
   it('solve compte plusieurs chemins et respecte le plafond', () => {
     // Cherche une paire à chemins multiples pour vérifier le plafond.
     let found = false;
-    for (const start of WORDS.slice(0, 80)) {
-      for (const end of WORDS.slice(0, 80)) {
+    for (const start of ACCEPTED.slice(0, 80)) {
+      for (const end of ACCEPTED.slice(0, 80)) {
         const n = countShortestPaths(start, end, 10);
         if (n >= 3) {
           expect(countShortestPaths(start, end, 2)).toBe(2);
@@ -99,6 +104,7 @@ describe('validateStep', () => {
     expect(validateStep('PAIN', 'MAIL')).not.toBeNull(); // deux lettres
     expect(validateStep('PAIN', 'PAIX')).toBeNull();
     expect(validateStep('PAIN', 'PAIZ')).toContain('dictionnaire');
+    expect(validateStep('PAIN', 'PAIS')).toBeNull(); // mot accepté mais peu courant
     expect(validateStep('PAIN', 'pain')).not.toBeNull();
   });
   it('normalize retire accents, espaces et casse', () => {

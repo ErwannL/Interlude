@@ -1,4 +1,4 @@
-/** Dictionnaire de mots français courants de 4 lettres (majuscules, sans accents). */
+/** Mots COURANTS (utilisables comme départ, arrivée et chemin solution) de 4 lettres (majuscules, sans accents). */
 const RAW =
   "ABAT ABRI ABUS ACNE ACRE ACTE ADOS AFIN AGES AGIR AGIT AIDE " +
   "AIES AIGU AILE AIME AINE AIRE AIRS AISE ALLE ALPE ALTO AMAS " +
@@ -57,4 +57,4 @@ const RAW =
   "VOIR VOIS VOIX VOLE VOLS VOTE VOUS VRAC VRAI VUES YEUX YOGA " +
   "YOGI ZEBU ZERO ZINC ZONE ZOOM ";
 
-export const WORDS: readonly string[] = RAW.trim().split(/\s+/);
+export const COMMON: readonly string[] = RAW.trim().split(/\s+/);
