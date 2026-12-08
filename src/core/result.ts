@@ -1,0 +1,55 @@
+/** Texte de résultat partageable et copie presse-papier. */
+
+import { formatDuration } from './timer';
+
+export interface ResultInfo {
+  gameName: string;
+  day: string;
+  timeMs: number;
+  streak?: number;
+}
+
+export function formatResult({ gameName, day, timeMs, streak }: ResultInfo): string {
+  const parts = ['Interlude', gameName, day, formatDuration(timeMs)];
+  if (streak !== undefined && streak > 0) parts.push(`🔥${streak}`);
+  return parts.join(' · ');
+}
+
+export interface ClipboardLike {
+  writeText(text: string): Promise<void>;
+}
+
+export type CopyMethod = 'clipboard' | 'execCommand' | 'failed';
+
+/** Copie via l'API Clipboard, puis execCommand en repli. */
+export async function copyText(
+  text: string,
+  clipboard: ClipboardLike | undefined = globalThis.navigator?.clipboard,
+  doc: Document | undefined = globalThis.document,
+): Promise<CopyMethod> {
+  try {
+    if (clipboard) {
+      await clipboard.writeText(text);
+      return 'clipboard';
+    }
+  } catch {
+    /* repli ci-dessous */
+  }
+  if (doc?.body) {
+    const area = doc.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    doc.body.appendChild(area);
+    area.select();
+    try {
+      if (doc.execCommand('copy')) return 'execCommand';
+    } catch {
+      /* échec */
+    } finally {
+      area.remove();
+    }
+  }
+  return 'failed';
+}

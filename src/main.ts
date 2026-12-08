@@ -1,0 +1,154 @@
+import './style.css';
+import type { AnyGame, GameInstance } from './core/game';
+import { games } from './games';
+import { copyText, formatResult } from './core/result';
+import { dailySeed, createRng, dayKey } from './core/seed';
+import {
+  defaultStore,
+  getStreak,
+  loadProgress,
+  recordSolvedDay,
+  saveProgress,
+} from './core/storage';
+import { createTimer, formatDuration } from './core/timer';
+
+const root = document.getElementById('app');
+if (!root) throw new Error('#app introuvable');
+const app: HTMLElement = root;
+
+const store = defaultStore();
+const today = dayKey();
+let cleanup: (() => void) | null = null;
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  props: Partial<HTMLElementTagNameMap[K]> = {},
+  ...children: (Node | string)[]
+): HTMLElementTagNameMap[K] {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+function render(...nodes: Node[]): void {
+  cleanup?.();
+  cleanup = null;
+  app.replaceChildren(...nodes);
+  app.focus();
+}
+
+function showHome(): void {
+  const streak = getStreak(today, store);
+  const list = el('ul', { className: 'game-list' });
+  for (const game of games) {
+    const progress = loadProgress(game.id, today, store);
+    const card = el(
+      'button',
+      { type: 'button', className: 'btn game-card' },
+      el('span', { className: 'icon', ariaHidden: 'true' }, game.icon),
+      el('span', {}, game.name),
+    );
+    if (progress?.solved) {
+      card.append(el('span', { className: 'done' }, `✓ ${formatDuration(progress.timeMs)}`));
+    }
+    card.addEventListener('click', () => (progress?.solved ? showResult(game) : startGame(game)));
+    list.append(el('li', {}, card));
+  }
+  render(
+    el('h1', {}, 'Interlude'),
+    el('p', { className: 'tagline' }, 'Détendez-vous pendant que vos agents traitent vos tâches.'),
+    el('p', { className: 'muted' }, `${today}${streak > 0 ? ` · 🔥 ${streak}` : ''}`),
+    list,
+  );
+}
+
+function startGame(game: AnyGame): void {
+  const saved = loadProgress(game.id, today, store);
+  const puzzle: unknown = game.generate(createRng(dailySeed(game.id, today)));
+  let moves = saved?.moves ?? 0;
+  const timer = createTimer(undefined, saved?.timeMs ?? 0);
+  timer.start();
+
+  const timerEl = el('span', { className: 'timer', role: 'timer' }, formatDuration(timer.elapsed()));
+  const back = el('button', { type: 'button', className: 'btn' }, '← Accueil');
+  const stage = el('div', { className: 'stage' });
+  const persist = (state?: unknown, solved = false): void => {
+    saveProgress(game.id, today, { solved, timeMs: timer.elapsed(), moves, state }, store);
+  };
+
+  let instance: GameInstance | null = null;
+  const tick = window.setInterval(() => {
+    timerEl.textContent = formatDuration(timer.elapsed());
+  }, 500);
+  const onVisibility = (): void => {
+    if (document.hidden) {
+      timer.pause();
+      persist();
+    } else if (!timer.isRunning()) timer.resume();
+  };
+  document.addEventListener('visibilitychange', onVisibility);
+  const stop = (): void => {
+    window.clearInterval(tick);
+    document.removeEventListener('visibilitychange', onVisibility);
+    instance?.destroy();
+  };
+
+  back.addEventListener('click', () => {
+    timer.pause();
+    persist();
+    showHome();
+  });
+
+  render(
+    el('div', { className: 'bar' }, back, timerEl),
+    el('h1', {}, `${game.icon} ${game.name}`),
+    stage,
+  );
+  cleanup = stop;
+
+  instance = game.mount(
+    stage,
+    puzzle,
+    {
+      onMove: () => {
+        moves += 1;
+      },
+      onState: (state) => persist(state),
+      onSolved: () => {
+        const timeMs = timer.stop();
+        timerEl.textContent = formatDuration(timeMs);
+        persist(undefined, true);
+        recordSolvedDay(today, store);
+        window.setTimeout(() => showResult(game), 600);
+      },
+    },
+    saved?.state === undefined ? undefined : { resume: saved.state },
+  );
+}
+
+function showResult(game: AnyGame): void {
+  const progress = loadProgress(game.id, today, store);
+  const text = formatResult({
+    gameName: game.name,
+    day: today,
+    timeMs: progress?.timeMs ?? 0,
+    streak: getStreak(today, store),
+  });
+  const status = el('p', { role: 'status' });
+  const copy = el('button', { type: 'button', className: 'btn primary' }, 'Copier le résultat');
+  copy.addEventListener('click', () => {
+    void copyText(text).then((method) => {
+      status.textContent = method === 'failed' ? 'Copie impossible, sélectionnez le texte.' : 'Résultat copié !';
+    });
+  });
+  const home = el('button', { type: 'button', className: 'btn' }, 'Retour à l’accueil');
+  home.addEventListener('click', showHome);
+  render(
+    el('h1', {}, `${game.icon} Bravo !`),
+    el('p', { className: 'result-text' }, text),
+    el('div', { className: 'actions' }, copy, home),
+    status,
+  );
+}
+
+showHome();
