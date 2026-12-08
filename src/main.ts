@@ -10,6 +10,7 @@ import {
   recordSolvedDay,
   saveProgress,
 } from './core/storage';
+import { createProgressSession } from './core/session';
 import { createTimer, formatDuration } from './core/timer';
 
 const root = document.getElementById('app');
@@ -72,8 +73,9 @@ function startGame(game: AnyGame): void {
   const timerEl = el('span', { className: 'timer', role: 'timer' }, formatDuration(timer.elapsed()));
   const back = el('button', { type: 'button', className: 'btn' }, '← Accueil');
   const stage = el('div', { className: 'stage' });
-  const persist = (state?: unknown, solved = false): void => {
-    saveProgress(game.id, today, { solved, timeMs: timer.elapsed(), moves, state }, store);
+  const session = createProgressSession(saved);
+  const persist = (solved = false): void => {
+    saveProgress(game.id, today, session.snapshot(timer.elapsed(), moves, solved), store);
   };
 
   let instance: GameInstance | null = null;
@@ -113,11 +115,14 @@ function startGame(game: AnyGame): void {
       onMove: () => {
         moves += 1;
       },
-      onState: (state) => persist(state),
+      onState: (state) => {
+        session.setState(state);
+        persist();
+      },
       onSolved: () => {
         const timeMs = timer.stop();
         timerEl.textContent = formatDuration(timeMs);
-        persist(undefined, true);
+        persist(true);
         recordSolvedDay(today, store);
         window.setTimeout(() => showResult(game), 600);
       },

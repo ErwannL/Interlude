@@ -25,12 +25,21 @@ npm run dev
 E2E : en CI, installez le navigateur avec `npx playwright install --with-deps chromium`.
 Pour utiliser un Chromium existant, définissez `PW_CHROMIUM_PATH` (hors CI, `/opt/pw-browsers/chromium` est détecté automatiquement).
 
+## Variables d'environnement
+
+Aucune pour l'instant.
+
+## Déploiement
+
+Build statique : `npm run build` produit `dist/` (chemins relatifs), servable par n'importe quel hébergeur de fichiers statiques. Hébergeur à confirmer par Fable.
+
 ## Structure
 
 ```
 src/core/seed.ts      date UTC, hash cyrb53, PRNG mulberry32 (int, pick, shuffle)
 src/core/timer.ts     chrono start/pause/resume/stop, horloge injectable
 src/core/storage.ts   progression par jeu/jour, série de jours (localStorage validé)
+src/core/session.ts   dernier état de reprise conservé à chaque sauvegarde
 src/core/result.ts    texte de résultat partageable + copie presse-papier
 src/core/game.ts      interface GameDefinition<Puzzle, State>
 src/games/            jeux (registre dans index.ts, `demo` sert de gabarit)
