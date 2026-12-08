@@ -32,7 +32,6 @@ export const focusGame: GameDefinition<FocusPuzzle, FocusState> = {
     let state = initialState(puzzle, save?.matched, save?.moves);
     let timeout: number | undefined;
 
-    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
     const grid = document.createElement('div');
     grid.className = 'focus-grid';
     grid.setAttribute('role', 'group');
@@ -85,30 +84,36 @@ export const focusGame: GameDefinition<FocusPuzzle, FocusState> = {
     }
 
     function hideMismatch(): void {
+      if (timeout !== undefined) window.clearTimeout(timeout);
       timeout = undefined;
       state = resolveMismatch(state);
       paint();
     }
 
     function onFlip(i: number): void {
+      // Pendant l'affichage d'un échec, un clic recache la paire sans retourner de 3e carte.
+      if (state.status === 'mismatch') {
+        hideMismatch();
+        return;
+      }
       const res = flip(state, i);
       if (res.event === 'ignored') return;
       state = res.state;
       paint();
       if (res.event === 'first') return;
       callbacks.onMove();
+      callbacks.onState?.({ matched: [...state.matched], moves: state.moves } satisfies FocusSave);
       if (res.event === 'match') {
         const pairs = state.matched.length / 2;
         live.textContent = `Paire trouvée : ${puzzle.cards[i]}. ${pairs} sur ${puzzle.cards.length / 2}.`;
-        callbacks.onState?.({ matched: [...state.matched], moves: state.moves } satisfies FocusSave);
         if (state.status === 'won') {
           live.textContent += ' Bravo, toutes les paires sont trouvées !';
           callbacks.onSolved();
         }
       } else {
         live.textContent = 'Pas de paire.';
-        if (reduced) hideMismatch();
-        else timeout = window.setTimeout(hideMismatch, MISMATCH_DELAY_MS);
+        // Le délai est conservé même avec prefers-reduced-motion : seules les animations sont retirées.
+        timeout = window.setTimeout(hideMismatch, MISMATCH_DELAY_MS);
       }
     }
 
