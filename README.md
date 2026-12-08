@@ -24,7 +24,7 @@ Pour tester la connexion Orqea en local, construire puis lancer le serveur (voir
 | `npm run test:e2e` | Tests e2e (Playwright), voir ci-dessous |
 | `npm run build` | Typecheck puis build du front dans `dist/` |
 | `npm run build:server` | Compile le serveur dans `dist-server/` |
-| `npm start` | Lance `node dist-server/index.js` (sert aussi `dist/`) |
+| `npm start` | Lance `node dist-server/server/src/index.js` (sert aussi `dist/`) |
 | `npm run check:size` | Échoue si `dist/` dépasse 5 Mo |
 
 ### Tests e2e
@@ -95,6 +95,31 @@ Le serveur sert aussi `dist/` (résolution de chemin sûre, CSP `default-src 'se
 Les dates de résultats et de défis doivent être comprises entre J-30 et J+1 (UTC) ; `gameId` doit figurer dans `server/src/games.ts`.
 
 Lancement local : `npm run build && npm run build:server`, puis `SESSION_SECRET=$(openssl rand -hex 32) ORQEA_API_URL=http://127.0.0.1:4177 COOKIE_SECURE=false npm start` (le faux Orqea de `e2e/fake-orqea-server.mjs` fournit l'API Orqea en local).
+
+### Classement vérifié
+
+Le classement ne repose plus sur le temps déclaré par le navigateur (le tableau des routes ci-dessus décrit le corps historique de `POST /api/results`).
+
+1. **Départ** : à l'ouverture d'un jeu en mode connecté, le front appelle `POST /api/puzzles/:gameId/start` (session + `X-Interlude: 1`). Le serveur enregistre l'instant pour (joueur, équipe, jeu, jour UTC), **le premier départ fait foi**, et répond `{ startedAt, date }`. Les départs de plus de 31 jours sont purgés ; ils figurent dans l'export RGPD et sont supprimés avec le compte.
+2. **Résultat** : `POST /api/results` exige, pour `solved: true`, `solution` = l'état final du jeu tel qu'émis par `onState` (Entracte : tableau de cases ; Pausa `{ marks }` ; Respire `{ path }` ; Sidequest `{ guesses }` ; Relais `{ chain }` ; Focus `{ matched, moves }` ; Sprint `{ placed, errors }` ; Cadence `{ outcome, taps }` ; Demo `{ guess }`). Le serveur régénère le puzzle du jour avec la même graine (`server/src/verify.ts` réutilise `src/core/seed.ts` et les `logic.ts` de chaque jeu, sans DOM) et rejoue la solution : grille ou tracé correct, essais et chaîne valides dans les limites, journal de taps rejugé contre le calendrier (même juge que le jeu), toutes les cartes de Sprint rangées.
+3. **Temps** : `timeMs` du classement = soumission - départ, mesuré par le serveur (+ 5 s par erreur Sprint, plafonné à 24 h). Le `timeMs` du client est ignoré. Les coups sont déduits de l'état (Sidequest, Relais, Sprint, Cadence) ou, sinon, le coup déclaré est remonté à un plancher plausible.
+4. **Refus** (422) : `no_start` (aucun départ pour ce jeu et ce jour), `invalid_solution`, `too_fast` (temps mesuré inférieur au plancher ci-dessous). Rejeu : une seconde soumission du même joueur pour le même jeu et jour répond `200 { accepted: false }` sans rien modifier ; renvoyer le corps d'un autre joueur ne change rien pour lui (chaque joueur est classé avec son propre départ). Une partie « ratée » (`solved: false`) n'a pas d'état final à vérifier mais exige un départ.
+
+Planchers de plausibilité (`MIN_SOLVE_MS` dans `server/src/verify.ts`) :
+
+| Jeu | Plancher |
+|---|---|
+| Demo | 0 s (jeu gabarit) |
+| Entracte | 10 s |
+| Pausa | 8 s |
+| Respire | 6 s |
+| Sidequest | 4 s par essai |
+| Relais | 3 s par étape |
+| Focus | 6 s |
+| Sprint | 1 s par carte (12 s) |
+| Cadence | durée de la séquence (≈ 14 s, jusqu'à la dernière balise + délai de grâce), au moins 10 s |
+
+Limites assumées : le serveur ne peut pas prouver qu'un humain a joué. Les puzzles sont publics (graine du jour) : un script qui appelle `start`, résout avec le solveur, attend le plancher puis soumet sera accepté ; les erreurs Sprint et les coups de Pausa, Respire, Focus et Demo sont déclaratifs ; le temps inclut les pauses (onglet masqué) et se compte depuis la première ouverture du jeu ce jour-là. Le mode invité reste local et inchangé.
 
 ## Mise en service (Docker Compose)
 

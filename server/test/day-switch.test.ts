@@ -1,6 +1,7 @@
 /** Le serveur calcule le jour comme le client : horloge UTC. Bascule à minuit UTC, quel que soit le fuseau du processus. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { dayKey } from '../../src/core/seed.js';
+import { play } from './play.js';
 import { startHarness, type Harness } from './harness.js';
 
 let h: Harness;
@@ -53,7 +54,8 @@ describe('jour du serveur = jour UTC du client', () => {
 
   it('les séries se comptent depuis le jour UTC du serveur', async () => {
     await setClock(Date.UTC(2027, 0, 5, 23, 59, 59));
-    await h.req('POST', '/api/results', { cookie: alice, body: { gameId: 'pausa', date: '2027-01-05', timeMs: 5000, moves: 5, solved: true } });
+    const r = await play(h, alice, { gameId: 'pausa', date: '2027-01-05' });
+    expect(r.status).toBe(201);
     const streak = async (): Promise<number> => ((await h.req('GET', '/api/streaks', { cookie: alice })).body as { current: number }).current;
     expect(await streak()).toBe(1);
     await setClock(Date.UTC(2027, 0, 6, 0, 0, 0)); // nouveau jour : la série tient (hier résolu)

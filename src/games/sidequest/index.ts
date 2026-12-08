@@ -1,13 +1,11 @@
 import type { GameDefinition, GameInstance } from '../../core/game';
-import { MAX_TRIES, WORD_LENGTH, score, type Clue } from './logic';
+import { MAX_TRIES, WORD_LENGTH, generate, score, type Clue, type SidequestPuzzle } from './logic';
 import { SOLUTIONS, isAccepted, normalize } from './words';
 
 export { score } from './logic';
 export type { Clue } from './logic';
 
-export interface SidequestPuzzle {
-  target: string;
-}
+export type { SidequestPuzzle } from './logic';
 
 interface SidequestState {
   guesses: string[];
@@ -70,7 +68,7 @@ export const sidequestGame: GameDefinition<SidequestPuzzle, SidequestState> = {
   id: 'sidequest',
   name: 'Sidequest',
   icon: '🔎',
-  generate: (rng) => ({ target: rng.pick(SOLUTIONS) }),
+  generate,
   // Le mot caché est l'unique solution : valide s'il appartient aux solutions.
   solve: (puzzle) => (SOLUTIONS.includes(puzzle.target) ? 1 : 0),
   mount(container, puzzle, callbacks, options): GameInstance {

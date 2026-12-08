@@ -1,5 +1,8 @@
 /** Logique pure de Sidequest (sans DOM). */
 
+import type { Rng } from '../../core/seed.js';
+import { SOLUTIONS } from './words.js';
+
 export type Clue = 'place' | 'ailleurs' | 'absente';
 
 export const WORD_LENGTH = 5;
@@ -31,4 +34,13 @@ export function score(guess: string, target: string): Clue[] {
     }
   }
   return result;
+}
+
+export interface SidequestPuzzle {
+  target: string;
+}
+
+/** Mot caché du jour : un mot-solution tiré avec le PRNG fourni. */
+export function generate(rng: Rng): SidequestPuzzle {
+  return { target: rng.pick(SOLUTIONS) };
 }

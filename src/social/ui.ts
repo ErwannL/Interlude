@@ -90,6 +90,8 @@ export interface ResultSummary {
   solved: boolean;
   timeMs: number;
   moves: number;
+  /** État final du jeu, joint au résultat envoyé au serveur (classement vérifié). */
+  solution?: unknown;
 }
 
 export function resultSocialBlock(

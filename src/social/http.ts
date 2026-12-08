@@ -22,6 +22,7 @@ import type {
   TeamBackend,
 } from './backend';
 import { CHALLENGE_PAGE_MAX } from './backend';
+import { awaitPuzzleStart } from '../orqea/puzzle-start';
 import { cleanText, MAX_TEXT } from './validate';
 
 /** Garde-fou : un défi reçu par lien se cherche sur au plus 10 pages de 50. */
@@ -31,10 +32,18 @@ export class HttpTeamBackend implements TeamBackend {
   constructor(private readonly api: ApiClient) {}
 
   async submitResult(r: ResultSubmission): Promise<void> {
+    // Le départ doit être enregistré avant le résultat : le serveur mesure lui-même le temps (timeMs n'est qu'indicatif).
+    await awaitPuzzleStart(r.gameId);
     // Le joueur est celui de la session serveur : il n'est jamais envoyé par le navigateur.
-    await this.api.request('POST', '/api/results', resultAckSchema, {
-      body: { gameId: r.gameId, date: r.date, timeMs: Math.round(r.timeMs), moves: r.moves, solved: r.solved },
-    });
+    const body: Record<string, unknown> = {
+      gameId: r.gameId,
+      date: r.date,
+      timeMs: Math.round(r.timeMs),
+      moves: r.moves,
+      solved: r.solved,
+    };
+    if (r.solved && r.solution !== undefined) body['solution'] = r.solution;
+    await this.api.request('POST', '/api/results', resultAckSchema, { body });
   }
 
   getLeaderboard(gameId: string, date: string): Promise<Entry[]> {

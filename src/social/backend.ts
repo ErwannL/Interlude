@@ -12,6 +12,8 @@ export interface ResultSubmission {
   timeMs: number;
   moves: number;
   solved: boolean;
+  /** État final du jeu (tel qu'émis par `onState`) : le serveur le rejoue pour valider un résultat « résolu ». */
+  solution?: unknown;
   player: Player;
 }
 

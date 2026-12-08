@@ -8,7 +8,9 @@ import {
   defaultStore,
   getStreak,
   loadProgress,
+  loadSolution,
   recordSolvedDay,
+  saveSolution,
   saveProgress,
 } from './core/storage';
 import { watchGameFinished } from './core/crosstab';
@@ -20,6 +22,7 @@ import { gameIcon, logo } from './ui/icons';
 import { findLegal, legalPages } from './ui/legal';
 import { startAgentsPoller, type AgentsPoller } from './orqea/agents';
 import { api } from './orqea/api';
+import { beginPuzzle } from './orqea/puzzle-start';
 import { getParentWindow, parseAllowedOrigins, startBridge } from './orqea/bridge';
 import { type Connection, onConnectionChange, setConnection } from './orqea/connection';
 import { parseMode, parsePollMs } from './orqea/mode';
@@ -37,6 +40,8 @@ const store = defaultStore();
 const today = dayKey();
 let cleanup: (() => void) | null = null;
 let homeShown = false;
+/** Jeu actuellement ouvert : son départ est (re)déclaré au serveur dès qu'une session serveur apparaît. */
+let playingGameId: string | null = null;
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -163,6 +168,10 @@ function startGame(game: AnyGame): void {
   const back = el('button', { type: 'button', className: 'btn' }, '← Accueil');
   const stage = el('div', { className: 'stage' });
   const session = createProgressSession(saved);
+  // Dernier état émis par le jeu : à la victoire, il devient la solution envoyée au serveur.
+  let lastState: unknown = saved?.state;
+  playingGameId = game.id;
+  beginPuzzle(game.id);
   const persist = (solved = false, failed = false): void => {
     saveProgress(game.id, today, session.snapshot(timer.elapsed(), moves, solved, failed), store);
   };
@@ -185,6 +194,7 @@ function startGame(game: AnyGame): void {
     showResult(game, { failed: !outcome.solved, timeMs: outcome.timeMs });
   });
   const stop = (): void => {
+    if (playingGameId === game.id) playingGameId = null;
     stopWatching();
     window.clearInterval(tick);
     window.clearTimeout(resultTimer);
@@ -214,12 +224,14 @@ function startGame(game: AnyGame): void {
       },
       onPenalty: (ms) => timer.addPenalty(ms),
       onState: (state) => {
+        lastState = state;
         session.setState(state);
         persist();
       },
       onSolved: () => {
         const timeMs = timer.stop();
         timerEl.textContent = formatDuration(timeMs);
+        saveSolution(game.id, today, lastState, store);
         persist(true);
         playSound('success', store);
         recordSolvedDay(today, store);
@@ -265,7 +277,12 @@ function showResult(game: AnyGame, outcome?: { failed: boolean; timeMs: number }
     resultSocialBlock(
       socialCtx,
       game,
-      { solved: !failed, timeMs: outcome ? outcome.timeMs : (progress?.timeMs ?? 0), moves: progress?.moves ?? 0 },
+      {
+        solved: !failed,
+        timeMs: outcome ? outcome.timeMs : (progress?.timeMs ?? 0),
+        moves: progress?.moves ?? 0,
+        solution: failed ? undefined : loadSolution(game.id, today, store),
+      },
       text,
     ),
   );
@@ -293,6 +310,7 @@ onConnectionChange((c: Connection | null) => {
     orqeaUi.destroy();
     orqeaUi = null;
   }
+  if (c?.kind === 'server' && playingGameId) beginPuzzle(playingGameId);
   if (c?.kind === 'server' && !poller) {
     poller = startAgentsPoller({
       fetchAgents: () => api.agents(),

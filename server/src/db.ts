@@ -77,6 +77,14 @@ CREATE TABLE IF NOT EXISTS results (
   created_at TEXT NOT NULL,
   PRIMARY KEY (team_id, user_id, game_id, date)
 );
+CREATE TABLE IF NOT EXISTS starts (
+  team_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  game_id TEXT NOT NULL,
+  date TEXT NOT NULL,
+  started_at INTEGER NOT NULL,
+  PRIMARY KEY (team_id, user_id, game_id, date)
+);
 CREATE TABLE IF NOT EXISTS feed (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   team_id TEXT NOT NULL,
@@ -200,6 +208,27 @@ export class Store {
       teamId, p.id, p.displayName, r.gameId, r.date, r.timeMs, r.moves, r.solved ? 1 : 0, nowIso,
     );
     return changes === 1;
+  }
+
+  /** Vrai si le joueur a déjà un résultat pour ce jeu et ce jour. */
+  hasResult(teamId: string, userId: string, gameId: string, date: string): boolean {
+    return this.get('SELECT 1 AS x FROM results WHERE team_id = ? AND user_id = ? AND game_id = ? AND date = ?', teamId, userId, gameId, date) !== undefined;
+  }
+
+  /** Enregistre le départ (ms) d'un puzzle ; le premier départ fait foi. Renvoie l'instant retenu. */
+  recordStart(teamId: string, userId: string, gameId: string, date: string, at: number): number {
+    this.run('INSERT OR IGNORE INTO starts (team_id, user_id, game_id, date, started_at) VALUES (?, ?, ?, ?, ?)', teamId, userId, gameId, date, at);
+    return this.getStart(teamId, userId, gameId, date) ?? at;
+  }
+
+  getStart(teamId: string, userId: string, gameId: string, date: string): number | null {
+    const r = this.get('SELECT started_at FROM starts WHERE team_id = ? AND user_id = ? AND game_id = ? AND date = ?', teamId, userId, gameId, date);
+    return r ? num(r['started_at']) : null;
+  }
+
+  /** Supprime les départs antérieurs à `date` (YYYY-MM-DD) : ils ne servent plus une fois la fenêtre de dates dépassée. */
+  purgeStartsBefore(date: string): void {
+    this.run('DELETE FROM starts WHERE date < ?', date);
   }
 
   leaderboard(teamId: string, gameId: string, date: string): Entry[] {
@@ -326,12 +355,16 @@ export class Store {
   // --- RGPD -----------------------------------------------------------------
 
   /** Toutes les données du joueur, dans toutes les équipes où il a joué (l'identifiant Orqea est unique). */
-  exportUser(userId: string): { results: Row[]; feed: Row[]; challengesSent: Row[]; challengesAnswered: Row[] } {
+  exportUser(userId: string): { results: Row[]; starts: Row[]; feed: Row[]; challengesSent: Row[]; challengesAnswered: Row[] } {
     return {
       results: this.all(
         'SELECT team_id AS teamId, game_id AS gameId, date, time_ms AS timeMs, moves, solved, created_at AS createdAt FROM results WHERE user_id = ? ORDER BY date, game_id, team_id',
         userId,
       ).map((r) => ({ ...r, solved: num(r['solved']) === 1 })),
+      starts: this.all(
+        'SELECT team_id AS teamId, game_id AS gameId, date, started_at AS startedAt FROM starts WHERE user_id = ? ORDER BY date, game_id, team_id',
+        userId,
+      ).map((r) => ({ ...r, startedAt: new Date(num(r['startedAt'])).toISOString() })),
       feed: this.all('SELECT team_id AS teamId, text, at FROM feed WHERE user_id = ? ORDER BY id', userId),
       challengesSent: this.all('SELECT * FROM challenges WHERE from_user_id = ? ORDER BY created_at', userId).map((r) => ({
         teamId: str(r['team_id']),
@@ -349,6 +382,7 @@ export class Store {
     this.db.exec('BEGIN');
     try {
       this.run('DELETE FROM results WHERE user_id = ?', userId);
+      this.run('DELETE FROM starts WHERE user_id = ?', userId);
       this.run('DELETE FROM feed WHERE user_id = ?', userId);
       this.run('DELETE FROM challenges WHERE from_user_id = ?', userId);
       this.run(

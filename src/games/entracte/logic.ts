@@ -1,4 +1,4 @@
-import type { Rng } from '../../core/seed';
+import type { Rng } from '../../core/seed.js';
 
 /** Valeur d'une case : -1 vide, 0 = ☀, 1 = ☾. */
 export type Cell = -1 | 0 | 1;

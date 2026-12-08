@@ -1,6 +1,6 @@
-import type { Rng } from '../../core/seed';
-import { ACCEPTED } from './accepted';
-import { COMMON } from './common';
+import type { Rng } from '../../core/seed.js';
+import { ACCEPTED } from './accepted.js';
+import { COMMON } from './common.js';
 
 export interface RelaisPuzzle {
   start: string;

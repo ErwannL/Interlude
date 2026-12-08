@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRng } from '../../core/seed';
 import { cadenceGame } from './index';
-import { beatTimes } from './logic';
+import { beatTimes, evaluateTaps } from './logic';
 
 const puzzle = cadenceGame.generate(createRng(42));
 const times = beatTimes(puzzle);
@@ -44,7 +44,9 @@ describe('mount Cadence', () => {
     expect(cb.onMove).toHaveBeenCalledTimes(times.length);
     expect(cb.onSolved).toHaveBeenCalledTimes(1);
     expect(cb.onFailed).not.toHaveBeenCalled();
-    expect(cb.onState).toHaveBeenLastCalledWith({ outcome: 'solved' });
+    expect(cb.onState).toHaveBeenLastCalledWith({ outcome: 'solved', taps: times });
+    // Le journal émis est ce que le serveur rejuge : même verdict que le jeu.
+    expect(evaluateTaps(puzzle, times).passed).toBe(true);
   });
 
   it('aucun tap : onFailed', () => {
@@ -53,7 +55,7 @@ describe('mount Cadence', () => {
     vi.advanceTimersByTime(60000);
     expect(cb.onFailed).toHaveBeenCalledTimes(1);
     expect(cb.onSolved).not.toHaveBeenCalled();
-    expect(cb.onState).toHaveBeenLastCalledWith({ outcome: 'failed' });
+    expect(cb.onState).toHaveBeenLastCalledWith({ outcome: 'failed', taps: [] });
   });
 
   it('reprise : résolu → onSolved ; échoué → onFailed ; partielle → repart', () => {

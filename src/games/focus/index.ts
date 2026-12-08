@@ -1,5 +1,5 @@
 import type { GameDefinition } from '../../core/game';
-import { GRID, SYMBOLS, flip, initialState, isValidLayout, resolveMismatch } from './logic';
+import { GRID, flip, generate, initialState, isValidLayout, resolveMismatch } from './logic';
 import type { FocusPuzzle, FocusState } from './logic';
 
 export type { FocusPuzzle } from './logic';
@@ -22,10 +22,7 @@ export const focusGame: GameDefinition<FocusPuzzle, FocusState> = {
   id: 'focus',
   name: 'Focus',
   icon: '🎯',
-  generate(rng) {
-    const chosen = rng.shuffle(SYMBOLS).slice(0, 8);
-    return { cards: rng.shuffle([...chosen, ...chosen]) };
-  },
+  generate,
   solve: (puzzle) => (isValidLayout(puzzle) ? 1 : 0),
   mount(container, puzzle, callbacks, options) {
     const save = parseSave(options?.resume);
