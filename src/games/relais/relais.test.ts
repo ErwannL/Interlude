@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 import { createRng, dailySeed } from '../../core/seed';
 import { MAX_STEPS, MIN_STEPS, countShortestPaths, generate, normalize, shortestLength, solve, validateStep } from './logic';
@@ -8,11 +9,32 @@ const DAYS = Array.from({ length: 100 }, (_, i) => {
   return d.toISOString().slice(0, 10);
 });
 
+// Liste de référence (devDependency, tests uniquement) : jamais importée par le code du jeu.
+const require = createRequire(import.meta.url);
+const strip = (w: string): string => w.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+const REFERENCE = new Set((require('an-array-of-french-words') as string[]).map(strip));
+const unknownWords = (words: readonly string[]): string[] => words.filter((w) => !REFERENCE.has(w));
+
+// Mots anglais, noms propres et formes vulgaires ou douteuses à ne jamais réintroduire.
+const BANNED = [
+  'HOME', 'GIRL', 'WEEK', 'HAIR', 'LIST', 'SIDE', 'CASH', 'CARD', 'ROCK', 'DAVE', 'CAIN', 'INCA',
+  'ANCE', 'BELE', 'PIST', 'PEIN', 'PRIA', 'BAIS', 'BITE', 'PUTE', 'CINE', 'INFO', 'EXPO', 'FACS', 'DECO',
+];
+
 describe('dictionnaire', () => {
+  it('tous les mots existent dans la liste française de référence (sans accents)', () => {
+    expect(unknownWords(WORDS)).toEqual([]);
+  });
+  it('le contrôle échoue sur un mot anglais', () => {
+    expect(unknownWords(['WEEK', 'LIST', 'SIDE', 'CARD'])).toHaveLength(4);
+  });
+  it('ne contient aucun mot interdit', () => {
+    expect(WORDS.filter((w) => BANNED.includes(w))).toEqual([]);
+  });
   it('contient des mots [A-Z]{4} uniquement, sans doublon', () => {
     for (const w of WORDS) expect(w).toMatch(/^[A-Z]{4}$/);
     expect(new Set(WORDS).size).toBe(WORDS.length);
-    expect(WORDS.length).toBeGreaterThan(500);
+    expect(WORDS.length).toBeGreaterThan(600);
   });
 });
 
