@@ -1,4 +1,4 @@
-/** Pages légales statiques (contenu provisoire mais honnête : tout reste dans le navigateur). */
+/** Pages légales statiques (contenu provisoire mais honnête : invité local, ou connecté via Orqea). */
 
 export interface LegalPage {
   slug: string;
@@ -30,16 +30,28 @@ export const legalPages: readonly LegalPage[] = [
     title: 'Confidentialité',
     sections: [
       {
-        heading: 'Vos données restent chez vous',
-        text: 'Interlude enregistre votre progression, vos séries de jours et votre choix de son dans le stockage local de votre navigateur (localStorage). Rien n’est envoyé à un serveur.',
+        heading: 'Mode invité : tout reste dans votre navigateur',
+        text: 'Sans connexion Orqea, Interlude enregistre votre progression, vos séries de jours, votre équipe locale et votre choix de son dans le stockage local de votre navigateur (localStorage). Aucun cookie n’est déposé et rien n’est envoyé à un serveur.',
+      },
+      {
+        heading: 'Connecté via Orqea : données sur le serveur d’Interlude',
+        text: 'Quand vous ouvrez Interlude depuis Orqea, le serveur d’Interlude crée une session identifiée par un cookie technique (interlude_sid, HttpOnly, valable 12 h) et conserve : votre identifiant Orqea et votre nom affiché, l’identifiant de votre équipe, vos résultats de jeux, vos messages du fil d’équipe et vos défis. Le jeton Orqea reçu à l’ouverture est conservé chiffré (scellé) côté serveur, n’est jamais renvoyé au navigateur ni journalisé, et ne sert qu’à interroger Orqea, dont à revérifier périodiquement (toutes les 5 minutes environ) que votre identité Orqea est toujours valide. Aucun résultat de jeu n’est transmis à Orqea.',
+      },
+      {
+        heading: 'Finalité et durée de conservation',
+        text: 'Ces données servent uniquement au classement d’équipe, aux séries de jours, au fil d’équipe, aux défis et à l’overlay de progression des agents. Elles sont conservées jusqu’à la suppression de votre compte Interlude.',
       },
       {
         heading: 'Aucun suivi',
-        text: 'Pas de cookie, pas de traceur, pas de statistiques d’audience, pas de publicité.',
+        text: 'Pas de traceur, pas de statistiques d’audience, pas de publicité, et aucune utilisation de vos données pour entraîner un modèle.',
       },
       {
         heading: 'Vos droits',
-        text: 'Vous pouvez tout effacer à tout moment en vidant les données du site dans votre navigateur. Aucun compte n’est nécessaire pour l’instant.',
+        text: 'Connecté, l’écran Équipe permet d’exporter vos données au format JSON et de supprimer votre compte Interlude et ses données. En mode invité, videz les données du site dans votre navigateur pour tout effacer.',
+      },
+      {
+        heading: 'Hébergement des données',
+        text: 'Hébergeur : À compléter (voir les mentions légales).',
       },
     ],
   },
@@ -57,7 +69,7 @@ export const legalPages: readonly LegalPage[] = [
       },
       {
         heading: 'Évolution',
-        text: 'Ces conditions sont provisoires et seront complétées lors de l’intégration à Orqea.',
+        text: 'Ces conditions sont provisoires et seront complétées avant l’ouverture publique du service.',
       },
     ],
   },

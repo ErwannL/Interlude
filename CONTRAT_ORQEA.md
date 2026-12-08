@@ -41,6 +41,8 @@ Base : `ORQEA_API_URL` (sans slash final). Authentification : `Authorization: Be
 
 Codes : `200` succès ; `401` ou `403` jeton invalide, révoqué ou de mauvaise portée (`403 TOKEN_SCOPE`) (Interlude termine alors la session) ; tout autre statut ou une réponse hors schéma est traité comme « Orqea indisponible » (Interlude répond 502 à son navigateur). Tout champ supplémentaire est ignoré.
 
+Revalidation : Interlude rappelle `/me` avec le jeton au plus toutes les 5 min (`ORQEA_REVALIDATE_SECONDS`, défaut 300) tant que la session est utilisée. `401`/`403` termine immédiatement la session Interlude. Erreur réseau, délai de 5 s ou `5xx` : Interlude continue de servir (disponibilité d'abord) et journalise un avertissement sans jeton. Charge : environ un appel `/me` par session active toutes les 5 min.
+
 ### `GET /api/apps/interlude/me`
 
 ```json
@@ -84,6 +86,7 @@ Orqea n'a pas de notion d'équipe. Le plus proche est le tableau et ses membres 
 - **Portée dédiée `interlude`** (à ajouter dans `backend/src/auth/tokenScopes.js`, avec les clés i18n `settings.api_tokens.scope.*`) : comme la portée de Filon donne `/api/filon` + `/api/v1/me`, celle d'Interlude donne **uniquement** `/api/apps/interlude/*` (+ `/api/v1/me`). Toute autre route répond `403 TOKEN_SCOPE`. Lecture seule.
 - **Durée de vie** : le PAT est **longue durée** (pas d'expiration à 12 h) ; il vit jusqu'à révocation. Il est révoqué quand `users.token_version` change (changement de mot de passe, déconnexion globale), quand l'utilisateur le supprime dans ses réglages, ou quand une nouvelle liaison est créée (`mintLink` révoque le PAT précédent de même nom : ouvrir Interlude depuis un second appareil invalide le premier).
 - **Conséquence pour Interlude** : un `401` peut survenir à tout moment, pas seulement après 12 h. Le serveur traite tout `401`/`403` d'Orqea comme une fin de session : il supprime le jeton scellé et la session, répond `401` au navigateur, qui passe en mode invité et invite à rouvrir Interlude depuis Orqea (nouvelle liaison, nouveau PAT). Les 12 h sont uniquement la durée de la **session Interlude** (cookie), pas celle du jeton ; passé ce délai, la session expire même si le PAT est encore valide, et l'utilisateur relie à nouveau.
+- **Révocation effective** : la révocation d'un jeton côté Orqea est effective dans Interlude sous `ORQEA_REVALIDATE_SECONDS` (5 min par défaut), sauf si Orqea est injoignable ; `/me` doit donc répondre `401`/`403` de façon fiable pour un jeton révoqué.
 - **Usage multiple** : le PAT est présenté plusieurs fois (une fois pour `/me`, puis à chaque appel `/agents`) ; il n'est pas à usage unique.
 - Interlude ne demande jamais de rafraîchissement ; il ne stocke le jeton que scellé et le supprime à la déconnexion, à l'expiration de session, à la suppression du compte, ou à un `401`/`403` d'Orqea.
 
