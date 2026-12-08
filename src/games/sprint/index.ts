@@ -1,0 +1,186 @@
+import type { GameCallbacks, GameDefinition, GameInstance, MountOptions } from '../../core/game';
+import { COLUMNS, PENALTY_SECONDS, generate, isCorrect, solve } from './logic';
+import type { ColumnId, SprintPuzzle } from './logic';
+import './sprint.css';
+
+export type { SprintPuzzle };
+
+interface SprintState {
+  /** Identifiants des cartes déjà rangées, dans l'ordre. */
+  placed: number[];
+  errors: number;
+}
+
+function restore(puzzle: SprintPuzzle, resume: unknown): SprintState {
+  const raw = resume as Partial<SprintState> | null | undefined;
+  const ids = new Set(puzzle.cards.map((c) => c.id));
+  const placed = Array.isArray(raw?.placed)
+    ? [...new Set((raw.placed as unknown[]).filter((v): v is number => typeof v === 'number' && ids.has(v)))]
+    : [];
+  const errors = typeof raw?.errors === 'number' && raw.errors >= 0 ? Math.floor(raw.errors) : 0;
+  return { placed, errors };
+}
+
+function mount(
+  container: HTMLElement,
+  puzzle: SprintPuzzle,
+  callbacks: GameCallbacks,
+  options?: MountOptions,
+): GameInstance {
+  const state = restore(puzzle, options?.resume);
+  let selectedId: number | null = null;
+
+  const root = document.createElement('div');
+  root.className = 'sprint';
+  const intro = document.createElement('p');
+  intro.textContent = `Rangez chaque carte dans la bonne colonne : cliquez une carte puis une colonne, glissez-la, ou utilisez les touches 1, 2, 3 pour la carte en cours. Chaque erreur coûte ${PENALTY_SECONDS} s.`;
+  const queue = document.createElement('ul');
+  queue.className = 'sprint-queue';
+  queue.setAttribute('aria-label', 'Cartes à ranger');
+  const columnsEl = document.createElement('div');
+  columnsEl.className = 'sprint-columns';
+  const message = document.createElement('p');
+  message.className = 'sprint-message';
+  message.setAttribute('aria-live', 'polite');
+  root.append(intro, queue, columnsEl, message);
+  container.append(root);
+
+  const columnLists = new Map<ColumnId, HTMLElement>();
+  COLUMNS.forEach((col, i) => {
+    const btn = document.createElement('div');
+    btn.className = 'sprint-col';
+    btn.setAttribute('role', 'button');
+    btn.tabIndex = 0;
+    btn.setAttribute('aria-label', `Colonne ${col.label} (touche ${i + 1})`);
+    const title = document.createElement('span');
+    title.className = 'sprint-col-title';
+    title.textContent = `${i + 1}. ${col.label}`;
+    const list = document.createElement('ul');
+    btn.append(title, list);
+    columnsEl.append(btn);
+    columnLists.set(col.id, list);
+    btn.addEventListener('click', () => place(col.id));
+    btn.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        place(col.id);
+      }
+    });
+    btn.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      btn.classList.add('is-over');
+    });
+    btn.addEventListener('dragleave', () => btn.classList.remove('is-over'));
+    btn.addEventListener('drop', (e) => {
+      e.preventDefault();
+      btn.classList.remove('is-over');
+      const id = Number(e.dataTransfer?.getData('text/plain'));
+      if (Number.isInteger(id)) selectedId = id;
+      place(col.id);
+    });
+  });
+
+  const remaining = () => puzzle.cards.filter((c) => !state.placed.includes(c.id));
+  const isSolved = (): boolean => remaining().length === 0;
+
+  function target() {
+    const rest = remaining();
+    return rest.find((c) => c.id === selectedId) ?? rest[0];
+  }
+
+  function render(): void {
+    const current = target();
+    queue.replaceChildren(
+      ...remaining().map((card) => {
+        const li = document.createElement('li');
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'sprint-card';
+        b.draggable = true;
+        b.dataset.id = String(card.id);
+        if (card === current) b.classList.add('is-current');
+        if (card.id === selectedId) b.classList.add('is-selected');
+        b.textContent = card.text;
+        b.addEventListener('click', () => {
+          selectedId = card.id;
+          render();
+        });
+        b.addEventListener('dragstart', (e) => e.dataTransfer?.setData('text/plain', String(card.id)));
+        li.append(b);
+        return li;
+      }),
+    );
+    for (const col of COLUMNS) {
+      columnLists.get(col.id)?.replaceChildren(
+        ...puzzle.cards
+          .filter((c) => c.column === col.id && state.placed.includes(c.id))
+          .map((c) => {
+            const li = document.createElement('li');
+            li.textContent = c.text;
+            return li;
+          }),
+      );
+    }
+  }
+
+  function emitState(): void {
+    callbacks.onState?.({ placed: [...state.placed], errors: state.errors } satisfies SprintState);
+  }
+
+  function place(columnId: ColumnId): void {
+    if (isSolved()) return;
+    const card = target();
+    if (!card) return;
+    callbacks.onMove();
+    if (!isCorrect(card, columnId)) {
+      state.errors++;
+      const col = COLUMNS.find((c) => c.id === columnId);
+      message.textContent = `Raté : ce n’est pas « ${col?.label} ». +${PENALTY_SECONDS} s (${state.errors} erreur${state.errors > 1 ? 's' : ''}).`;
+      message.classList.add('is-error');
+      render();
+      queue.querySelector(`[data-id="${card.id}"]`)?.classList.add('is-bounce');
+      emitState();
+      return;
+    }
+    state.placed.push(card.id);
+    selectedId = null;
+    message.classList.remove('is-error');
+    const left = remaining().length;
+    message.textContent =
+      left === 0
+        ? `Bravo ! Tout est rangé avec ${state.errors} erreur${state.errors > 1 ? 's' : ''}.`
+        : `Bien rangé. Il reste ${left} carte${left > 1 ? 's' : ''}.`;
+    render();
+    emitState();
+    if (left === 0) callbacks.onSolved();
+  }
+
+  const onKey = (e: KeyboardEvent): void => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const col = /^[1-9]$/.test(e.key) ? COLUMNS[Number(e.key) - 1] : undefined;
+    if (col) place(col.id);
+  };
+  document.addEventListener('keydown', onKey);
+
+  render();
+  if (isSolved()) {
+    message.textContent = 'Toutes les cartes sont déjà rangées.';
+    callbacks.onSolved();
+  }
+
+  return {
+    destroy: () => {
+      document.removeEventListener('keydown', onKey);
+      container.replaceChildren();
+    },
+  };
+}
+
+export const sprintGame: GameDefinition<SprintPuzzle, SprintState> = {
+  id: 'sprint',
+  name: 'Sprint',
+  icon: '🗂️',
+  generate,
+  solve,
+  mount,
+};
