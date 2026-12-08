@@ -49,10 +49,13 @@ function showHome(): void {
       el('span', { className: 'icon', ariaHidden: 'true' }, game.icon),
       el('span', {}, game.name),
     );
+    const finished = progress?.solved === true || progress?.failed === true;
     if (progress?.solved) {
       card.append(el('span', { className: 'done' }, `✓ ${formatDuration(progress.timeMs)}`));
+    } else if (progress?.failed) {
+      card.append(el('span', { className: 'done' }, '✕'));
     }
-    card.addEventListener('click', () => (progress?.solved ? showResult(game) : startGame(game)));
+    card.addEventListener('click', () => (finished ? showResult(game) : startGame(game)));
     list.append(el('li', {}, card));
   }
   render(
@@ -65,6 +68,10 @@ function showHome(): void {
 
 function startGame(game: AnyGame): void {
   const saved = loadProgress(game.id, today, store);
+  if (saved?.solved || saved?.failed) {
+    showResult(game);
+    return;
+  }
   const puzzle: unknown = game.generate(createRng(dailySeed(game.id, today)));
   let moves = saved?.moves ?? 0;
   const timer = createTimer(undefined, saved?.timeMs ?? 0);
@@ -74,8 +81,8 @@ function startGame(game: AnyGame): void {
   const back = el('button', { type: 'button', className: 'btn' }, '← Accueil');
   const stage = el('div', { className: 'stage' });
   const session = createProgressSession(saved);
-  const persist = (solved = false): void => {
-    saveProgress(game.id, today, session.snapshot(timer.elapsed(), moves, solved), store);
+  const persist = (solved = false, failed = false): void => {
+    saveProgress(game.id, today, session.snapshot(timer.elapsed(), moves, solved, failed), store);
   };
 
   let instance: GameInstance | null = null;
@@ -126,20 +133,29 @@ function startGame(game: AnyGame): void {
         timerEl.textContent = formatDuration(timeMs);
         persist(true);
         recordSolvedDay(today, store);
-        resultTimer = window.setTimeout(() => showResult(game), 600);
+        resultTimer = window.setTimeout(() => showResult(game, { failed: false, timeMs }), 600);
+      },
+      onFailed: () => {
+        const timeMs = timer.stop();
+        timerEl.textContent = formatDuration(timeMs);
+        persist(false, true);
+        resultTimer = window.setTimeout(() => showResult(game, { failed: true, timeMs }), 2500);
       },
     },
     saved?.state === undefined ? undefined : { resume: saved.state },
   );
 }
 
-function showResult(game: AnyGame): void {
+/** `outcome` : issue courante connue de l'appelant ; à défaut, relue depuis le stockage. */
+function showResult(game: AnyGame, outcome?: { failed: boolean; timeMs: number }): void {
   const progress = loadProgress(game.id, today, store);
+  const failed = outcome ? outcome.failed : progress?.failed === true && !progress.solved;
   const text = formatResult({
     gameName: game.name,
     day: today,
-    timeMs: progress?.timeMs ?? 0,
+    timeMs: outcome ? outcome.timeMs : (progress?.timeMs ?? 0),
     streak: getStreak(today, store),
+    failed,
   });
   const status = el('p', { role: 'status' });
   const copy = el('button', { type: 'button', className: 'btn primary' }, 'Copier le résultat');
@@ -151,7 +167,7 @@ function showResult(game: AnyGame): void {
   const home = el('button', { type: 'button', className: 'btn' }, 'Retour à l’accueil');
   home.addEventListener('click', showHome);
   render(
-    el('h1', {}, `${game.icon} Bravo !`),
+    el('h1', {}, failed ? `${game.icon} Raté…` : `${game.icon} Bravo !`),
     el('p', { className: 'result-text' }, text),
     el('div', { className: 'actions' }, copy, home),
     status,

@@ -7,9 +7,12 @@ export interface ResultInfo {
   day: string;
   timeMs: number;
   streak?: number;
+  /** Partie ratée : ✕ à la place du temps, pas de série. */
+  failed?: boolean;
 }
 
-export function formatResult({ gameName, day, timeMs, streak }: ResultInfo): string {
+export function formatResult({ gameName, day, timeMs, streak, failed }: ResultInfo): string {
+  if (failed) return ['Interlude', gameName, day, '✕'].join(' · ');
   const parts = ['Interlude', gameName, day, formatDuration(timeMs)];
   if (streak !== undefined && streak > 0) parts.push(`🔥${streak}`);
   return parts.join(' · ');
