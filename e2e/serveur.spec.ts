@@ -136,3 +136,24 @@ test('RGPD connecté : export serveur, puis suppression du compte', async ({ pag
   await expect(page.getByText(/Connecté via Orqea/)).toBeHidden();
   expect((await page.request.get('/api/me')).status()).toBe(401);
 });
+
+test('défis paginés : 20 affichés, « Voir plus » charge la suite (serveur réel)', async ({ page, request }) => {
+  const { token } = await registerUser(request, 'Eli Vasseur');
+  await page.goto(`/#orqea_token=${token}`);
+  await expect(page.getByRole('heading', { name: 'Interlude' }).first()).toBeVisible();
+  const date = new Date().toISOString().slice(0, 10);
+  for (let i = 0; i < 25; i++) {
+    const r = await page.request.post('/api/challenges', {
+      headers: { 'X-Interlude': '1' },
+      data: { gameId: 'focus', date, target: { timeMs: 10_000 + i, moves: 5 } },
+    });
+    expect(r.status()).toBe(201);
+  }
+  await page.goto('/#/equipe');
+  const items = page.locator('.challenges > li');
+  await expect(items).toHaveCount(20);
+  const more = page.getByRole('button', { name: 'Voir plus' });
+  await more.click();
+  await expect(items).toHaveCount(25);
+  await expect(more).toBeHidden();
+});

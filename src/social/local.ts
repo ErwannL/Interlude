@@ -5,6 +5,8 @@ import { getStreak } from '../core/storage';
 import type {
   Challenge,
   ChallengeInput,
+  ChallengePage,
+  ChallengePageRequest,
   ChallengeResponse,
   ChallengeStatus,
   Entry,
@@ -14,6 +16,7 @@ import type {
   Streaks,
   TeamBackend,
 } from './backend';
+import { CHALLENGE_PAGE_DEFAULT, CHALLENGE_PAGE_MAX } from './backend';
 import { encodeChallenge } from './challenge';
 import { judge, rankEntries } from './ranking';
 import { NAMESPACE, type FullStore } from './store';
@@ -44,6 +47,23 @@ const resultsKey = (gameId: string, date: string): string => `${TEAM}results:${d
 export const MAX_ENTRIES_PER_BOARD = 200;
 export const MAX_FEED = 50;
 export const MAX_CHALLENGES = 50;
+
+function encodePageCursor(c: { createdAt: string; id: string }): string {
+  const b64 = btoa(JSON.stringify({ createdAt: c.createdAt, id: c.id }));
+  return b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function decodePageCursor(raw: string): { createdAt: string; id: string } | null {
+  if (!/^[A-Za-z0-9_-]{1,300}$/.test(raw)) return null;
+  try {
+    const v: unknown = JSON.parse(atob(raw.replace(/-/g, '+').replace(/_/g, '/')));
+    if (typeof v !== 'object' || v === null) return null;
+    const { createdAt, id } = v as Record<string, unknown>;
+    return typeof createdAt === 'string' && typeof id === 'string' ? { createdAt, id } : null;
+  } catch {
+    return null;
+  }
+}
 
 function readJson(store: FullStore, key: string): unknown {
   try {
@@ -209,14 +229,32 @@ export class LocalTeamBackend implements TeamBackend {
     return this.sendChallenge(c);
   }
 
-  async listChallenges(): Promise<Challenge[]> {
+  private readAll(): Challenge[] {
     return parseList(readJson(this.store, CHALLENGES_KEY), parseChallenge, MAX_CHALLENGES);
+  }
+
+  /** Pagination en mémoire, même contrat que le serveur : (createdAt, id) décroissants, curseur opaque. */
+  async listChallenges(page: ChallengePageRequest = {}): Promise<ChallengePage> {
+    const limit = page.limit ?? CHALLENGE_PAGE_DEFAULT;
+    if (!Number.isInteger(limit) || limit < 1 || limit > CHALLENGE_PAGE_MAX) throw new RangeError('Limite invalide');
+    const sorted = this.readAll().sort((a, b) => (a.createdAt === b.createdAt ? (a.id < b.id ? 1 : -1) : a.createdAt < b.createdAt ? 1 : -1));
+    let start = 0;
+    if (page.cursor !== undefined) {
+      const after = decodePageCursor(page.cursor);
+      if (!after) throw new RangeError('Curseur invalide');
+      start = sorted.findIndex((c) => c.createdAt < after.createdAt || (c.createdAt === after.createdAt && c.id < after.id));
+      if (start < 0) start = sorted.length;
+    }
+    const items = sorted.slice(start, start + limit);
+    const last = items[items.length - 1];
+    const more = start + limit < sorted.length;
+    return { items, nextCursor: more && last ? encodePageCursor(last) : null };
   }
 
   async respondChallenge(id: string, result: ChallengeResponse): Promise<Challenge> {
     const response = parseResponse(result);
     if (!response) throw new RangeError('Résultat invalide');
-    const all = await this.listChallenges();
+    const all = this.readAll();
     const found = all.find((x) => x.id === id);
     if (!found) throw new RangeError('Défi introuvable');
     found.response = response;
@@ -227,7 +265,7 @@ export class LocalTeamBackend implements TeamBackend {
 
   private async saveChallenge(input: ChallengeInput): Promise<Challenge> {
     const id = `c${cyrb53(encodeChallenge(input)).toString(36)}`;
-    const all = await this.listChallenges();
+    const all = this.readAll();
     const existing = all.find((x) => x.id === id);
     if (existing) return existing;
     const challenge: Challenge = { ...input, id, createdAt: this.now().toISOString(), status: 'pending' };

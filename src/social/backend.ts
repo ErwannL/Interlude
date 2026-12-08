@@ -66,6 +66,21 @@ export interface Challenge extends ChallengeInput {
   response?: ChallengeResponse;
 }
 
+/** Page de défis (du plus récent au plus ancien) ; `nextCursor` opaque, null s'il n'y a plus rien. */
+export interface ChallengePage {
+  items: Challenge[];
+  nextCursor: string | null;
+}
+
+export interface ChallengePageRequest {
+  cursor?: string;
+  /** 1 à 50, 20 par défaut. */
+  limit?: number;
+}
+
+export const CHALLENGE_PAGE_DEFAULT = 20;
+export const CHALLENGE_PAGE_MAX = 50;
+
 export interface TeamBackend {
   submitResult(r: ResultSubmission): Promise<void>;
   getLeaderboard(gameId: string, date: string): Promise<Entry[]>;
@@ -73,7 +88,7 @@ export interface TeamBackend {
   /** Publie un texte dans l'espace d'équipe. */
   shareResult(text: string): Promise<void>;
   sendChallenge(c: ChallengeInput): Promise<Challenge>;
-  listChallenges(): Promise<Challenge[]>;
+  listChallenges(page?: ChallengePageRequest): Promise<ChallengePage>;
   /** Enregistre un défi reçu par lien (le backend réel le retrouvera par son identifiant). */
   receiveChallenge(c: ChallengeInput): Promise<Challenge>;
   respondChallenge(id: string, result: ChallengeResponse): Promise<Challenge>;

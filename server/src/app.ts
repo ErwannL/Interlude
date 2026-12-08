@@ -83,6 +83,38 @@ const challengeBody = z.strictObject({
   target: z.strictObject({ timeMs, moves }),
 });
 const respondBody = z.strictObject({ timeMs, moves, solved: z.boolean() });
+export const CHALLENGE_PAGE_DEFAULT = 20;
+export const CHALLENGE_PAGE_MAX = 50;
+const cursorPayload = z.strictObject({
+  createdAt: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/),
+  id: z.string().regex(/^[0-9a-f-]{36}$/),
+});
+/** Curseur opaque : base64url de {createdAt,id}, revalidé strictement à chaque requête. */
+const cursorParam = z
+  .string()
+  .regex(/^[A-Za-z0-9_-]{1,300}$/)
+  .transform((raw, ctx) => {
+    try {
+      const r = cursorPayload.safeParse(JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')));
+      if (r.success) return r.data;
+    } catch {
+      // JSON illisible : refus ci-dessous
+    }
+    ctx.addIssue({ code: 'custom', message: 'invalid_cursor' });
+    return z.NEVER;
+  });
+/** Paramètres inconnus ignorés (comme ailleurs) : jamais d'équipe lue depuis la requête. */
+const challengesQuery = z.object({
+  cursor: cursorParam.optional(),
+  limit: z
+    .string()
+    .regex(/^\d{1,3}$/)
+    .transform(Number)
+    .pipe(z.number().int().min(1).max(CHALLENGE_PAGE_MAX))
+    .optional(),
+});
+export const encodeCursor = (c: { createdAt: string; id: string }): string =>
+  Buffer.from(JSON.stringify({ createdAt: c.createdAt, id: c.id }), 'utf8').toString('base64url');
 const challengeId = z.string().regex(/^[0-9a-f-]{36}$/);
 
 // --- Utilitaires HTTP --------------------------------------------------------
@@ -339,7 +371,12 @@ export function createApp(deps: AppDeps): App {
           checkDateWindow(c.date);
           return sendJson(res, 201, store.createChallenge(me, session.teamId, c, nowIso));
         }
-        return sendJson(res, 200, store.listChallenges(session.teamId));
+        {
+          const q = parse(challengesQuery, Object.fromEntries(url.searchParams));
+          const page = store.listChallenges(session.teamId, q.limit ?? CHALLENGE_PAGE_DEFAULT, q.cursor);
+          const last = page.items[page.items.length - 1];
+          return sendJson(res, 200, { items: page.items, nextCursor: page.hasMore && last ? encodeCursor({ createdAt: last.createdAt, id: last.id }) : null });
+        }
 
       case '/api/agents': {
         only('GET');

@@ -332,8 +332,8 @@ describe('défis', () => {
     expect(c.from.id).toBe('u-alice');
 
     const list = await h.req('GET', '/api/challenges', { cookie: bob });
-    expect((list.body as { id: string }[]).some((x) => x.id === c.id)).toBe(true);
-    expect(((await h.req('GET', '/api/challenges', { cookie: carol })).body as unknown[]).length).toBe(0);
+    expect((list.body as { items: { id: string }[] }).items.some((x) => x.id === c.id)).toBe(true);
+    expect(((await h.req('GET', '/api/challenges', { cookie: carol })).body as { items: unknown[] }).items.length).toBe(0);
 
     expect((await h.req('POST', `/api/challenges/${c.id}/respond`, { cookie: alice, body: { timeMs: 1, moves: 1, solved: true } })).status).toBe(403);
     expect((await h.req('POST', `/api/challenges/${c.id}/respond`, { cookie: carol, body: { timeMs: 1, moves: 1, solved: true } })).status).toBe(404);
@@ -445,7 +445,7 @@ describe('RGPD', () => {
     const lb = await h.req('GET', `/api/leaderboard?game=cadence&date=${DAY}`, { cookie: erin });
     expect((lb.body as { player: { id: string } }[]).map((e) => e.player.id)).toEqual(['u-erin']);
     expect(((await h.req('GET', '/api/feed', { cookie: erin })).body as unknown[]).length).toBe(0);
-    const challenges = (await h.req('GET', '/api/challenges', { cookie: erin })).body as { id: string; status: string; response?: unknown }[];
+    const challenges = ((await h.req('GET', '/api/challenges', { cookie: erin })).body as { items: { id: string; status: string; response?: unknown }[] }).items;
     expect(challenges.find((c) => c.id === challenge.id)).toMatchObject({ status: 'pending' });
     expect(challenges.find((c) => c.id === challenge.id)?.response).toBeUndefined();
 

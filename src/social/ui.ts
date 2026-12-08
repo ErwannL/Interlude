@@ -215,6 +215,9 @@ export function showTeamScreen(ctx: SocialContext): void {
   const boards = el('div', {});
   const feed = el('ul', { className: 'feed' });
   const challenges = el('ul', { className: 'challenges' });
+  const more = button('Voir plus');
+  more.hidden = true;
+  const challengesBox = el('div', {}, challenges, more);
 
   void (async () => {
     const streaks = await backend.getStreaks();
@@ -227,12 +230,30 @@ export function showTeamScreen(ctx: SocialContext): void {
     const items = await backend.listFeed();
     if (items.length === 0) feed.append(el('li', { className: 'muted' }, 'Rien pour le moment.'));
     for (const it of items) feed.append(el('li', {}, el('strong', {}, it.player.displayName), ` : ${it.text}`));
-    const list = await backend.listChallenges();
-    if (list.length === 0) challenges.append(el('li', { className: 'muted' }, 'Aucun défi.'));
-    for (const c of list) challenges.append(el('li', {}, challengeLabel(ctx, c)));
+    let cursor: string | null = null;
+    const loadPage = async (): Promise<void> => {
+      const page = await backend.listChallenges(cursor === null ? {} : { cursor });
+      if (cursor === null && page.items.length === 0) challenges.append(el('li', { className: 'muted' }, 'Aucun défi.'));
+      for (const c of page.items) challenges.append(el('li', {}, challengeLabel(ctx, c)));
+      cursor = page.nextCursor;
+      more.hidden = cursor === null;
+    };
+    more.addEventListener('click', () => {
+      more.disabled = true;
+      loadPage().then(
+        () => {
+          more.disabled = false;
+        },
+        () => {
+          more.disabled = false;
+          challenges.append(el('li', { className: 'muted' }, 'Chargement impossible, réessayez.'));
+        },
+      );
+    });
+    await loadPage();
   })();
 
-  render(ctx, home, name, save, nameStatus, streakEl, boards, feed, challenges, dataSection(ctx, store), connected);
+  render(ctx, home, name, save, nameStatus, streakEl, boards, feed, challengesBox, dataSection(ctx, store), connected);
 }
 
 function challengeLabel(ctx: SocialContext, c: Challenge): string {

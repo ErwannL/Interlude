@@ -51,7 +51,7 @@ describe('recette : cloisonnement par équipe (IDOR)', () => {
     const c = (await h.req('POST', '/api/challenges', { cookie: alice, body: chal() })).body as { id: string };
     const r = await h.req('POST', `/api/challenges/${c.id}/respond`, { cookie: carol, body: { timeMs: 1, moves: 1, solved: true } });
     expect(r.status).toBe(404);
-    const list = (await h.req('GET', '/api/challenges', { cookie: bob })).body as { id: string; status: string }[];
+    const list = ((await h.req('GET', '/api/challenges', { cookie: bob })).body as { items: { id: string; status: string }[] }).items;
     expect(list.find((x) => x.id === c.id)?.status).toBe('pending');
     expect((await h.req('GET', '/api/challenges', { cookie: carol })).text).not.toContain(c.id);
   });

@@ -104,6 +104,7 @@ CREATE TABLE IF NOT EXISTS challenges (
   resp_solved INTEGER
 );
 CREATE INDEX IF NOT EXISTS challenges_team ON challenges (team_id, created_at);
+CREATE INDEX IF NOT EXISTS challenges_team_page ON challenges (team_id, created_at, id);
 `;
 
 const MAX_FEED_PER_TEAM = 200;
@@ -292,10 +293,18 @@ export class Store {
     return r ? this.toChallenge(r) : null;
   }
 
-  listChallenges(teamId: string): ChallengeOut[] {
-    return this.all('SELECT * FROM challenges WHERE team_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?', teamId, MAX_LIST).map((r) =>
-      this.toChallenge(r),
-    );
+  /**
+   * Page de défis de l'équipe, ordre stable (created_at décroissant, id décroissant).
+   * `after` est la position (createdAt, id) du dernier élément déjà reçu ; la requête reste bornée à `teamId`.
+   */
+  listChallenges(teamId: string, limit: number, after?: { createdAt: string; id: string }): { items: ChallengeOut[]; hasMore: boolean } {
+    const rows = after
+      ? this.all(
+          'SELECT * FROM challenges WHERE team_id = ? AND (created_at < ? OR (created_at = ? AND id < ?)) ORDER BY created_at DESC, id DESC LIMIT ?',
+          teamId, after.createdAt, after.createdAt, after.id, limit + 1,
+        )
+      : this.all('SELECT * FROM challenges WHERE team_id = ? ORDER BY created_at DESC, id DESC LIMIT ?', teamId, limit + 1);
+    return { items: rows.slice(0, limit).map((r) => this.toChallenge(r)), hasMore: rows.length > limit };
   }
 
   /** Enregistre la réponse si le défi est encore en attente. Renvoie false sinon. */

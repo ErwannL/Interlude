@@ -104,7 +104,7 @@ describe('LocalTeamBackend : défis', () => {
     const c2 = await backend.sendChallenge({ ...input, toName: 'Bob' });
     expect(c2.id).toBe(c1.id);
     expect(c1.status).toBe('pending');
-    expect(await backend.listChallenges()).toHaveLength(1);
+    expect((await backend.listChallenges()).items).toHaveLength(1);
   });
 
   it('répond : gagné, perdu, égalité, non résolu', async () => {
@@ -113,7 +113,7 @@ describe('LocalTeamBackend : défis', () => {
     expect((await backend.respondChallenge(c.id, { solved: true, timeMs: 70_000, moves: 1 })).status).toBe('lost');
     expect((await backend.respondChallenge(c.id, { solved: true, timeMs: 60_000, moves: 12 })).status).toBe('draw');
     expect((await backend.respondChallenge(c.id, { solved: false, timeMs: 1, moves: 1 })).status).toBe('lost');
-    expect((await backend.listChallenges())[0]?.response?.solved).toBe(false);
+    expect((await backend.listChallenges()).items[0]?.response?.solved).toBe(false);
   });
 
   it('rejette un défi inconnu ou invalide', async () => {
@@ -128,7 +128,29 @@ describe('LocalTeamBackend : défis', () => {
     for (let i = 0; i < MAX_CHALLENGES + 10; i++) {
       await backend.sendChallenge({ ...input, target: { timeMs: 1000 + i, moves: 1 } });
     }
-    expect((await backend.listChallenges()).length).toBe(MAX_CHALLENGES);
+    expect((await backend.listChallenges({ limit: MAX_CHALLENGES })).items.length).toBe(MAX_CHALLENGES);
+  });
+
+  it('pagine : 20 par défaut, ordre stable, curseur opaque, sans doublon', async () => {
+    for (let i = 0; i < 45; i++) await backend.sendChallenge({ ...input, target: { timeMs: 1000 + i, moves: 1 } });
+    const p1 = await backend.listChallenges();
+    expect(p1.items).toHaveLength(20);
+    expect(p1.nextCursor).toMatch(/^[A-Za-z0-9_-]+$/);
+    const p2 = await backend.listChallenges({ cursor: p1.nextCursor as string });
+    const p3 = await backend.listChallenges({ cursor: p2.nextCursor as string, limit: 50 });
+    expect(p2.items).toHaveLength(20);
+    expect(p3.items).toHaveLength(5);
+    expect(p3.nextCursor).toBeNull();
+    const ids = [...p1.items, ...p2.items, ...p3.items].map((c) => c.id);
+    expect(new Set(ids).size).toBe(45);
+    const keys = [...p1.items, ...p2.items, ...p3.items].map((c) => `${c.createdAt}|${c.id}`);
+    expect(keys).toEqual([...keys].sort().reverse());
+  });
+
+  it('refuse un curseur ou une limite invalides', async () => {
+    await expect(backend.listChallenges({ cursor: '!!!' })).rejects.toThrow();
+    await expect(backend.listChallenges({ limit: 0 })).rejects.toThrow();
+    await expect(backend.listChallenges({ limit: 51 })).rejects.toThrow();
   });
 });
 

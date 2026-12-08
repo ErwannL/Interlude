@@ -31,6 +31,10 @@ export const challengeSchema = z.object({
   response: z.object({ timeMs, moves, solved: z.boolean() }).optional(),
 });
 export const challengesSchema = z.array(challengeSchema).max(500);
+export const challengePageSchema = z.object({
+  items: z.array(challengeSchema).max(50),
+  nextCursor: z.string().min(1).max(300).nullable(),
+});
 export const resultAckSchema = z.object({ accepted: z.boolean() });
 export const agentsSchema = z.object({
   tasks: z.array(z.object({ id, title: z.string().min(1).max(300), progress: z.number().min(0).max(1) })).max(50),
