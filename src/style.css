@@ -1,0 +1,54 @@
+:root {
+  --bg: #ffffff;
+  --fg: #1b1f2a;
+  --muted: #4a5163;
+  --card: #f2f4f9;
+  --border: #b7bdcc;
+  --accent: #3a3fc4;
+  --accent-fg: #ffffff;
+  --ok: #17692d;
+  color-scheme: light dark;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12141c;
+    --fg: #eef0f6;
+    --muted: #b4bacb;
+    --card: #1e2230;
+    --border: #5a6279;
+    --accent: #aab0ff;
+    --accent-fg: #12141c;
+    --ok: #7fe39a;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); line-height: 1.5; }
+main { max-width: 36rem; margin: 0 auto; padding: 1rem; outline: none; }
+h1, h2 { line-height: 1.2; }
+.skip { position: absolute; left: -999px; }
+.skip:focus { left: 0.5rem; top: 0.5rem; background: var(--bg); padding: 0.5rem; z-index: 1; }
+.tagline, .muted { color: var(--muted); }
+.game-list { list-style: none; padding: 0; display: grid; gap: 0.75rem; }
+.btn {
+  font: inherit; cursor: pointer; color: var(--fg); background: var(--card);
+  border: 2px solid var(--border); border-radius: 0.75rem; padding: 0.75rem 1rem;
+  min-height: 2.75rem; transition: transform 0.15s ease;
+}
+.btn:hover { border-color: var(--accent); }
+.btn:active { transform: scale(0.98); }
+.btn:disabled { cursor: default; opacity: 0.7; }
+.btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.game-card { display: flex; width: 100%; align-items: center; gap: 0.75rem; text-align: left; }
+.game-card .icon { font-size: 1.75rem; }
+.game-card .done { margin-left: auto; color: var(--ok); font-weight: 600; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.timer { font-variant-numeric: tabular-nums; font-size: 1.25rem; font-weight: 600; }
+.demo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; margin: 1rem 0; }
+.demo-cell { font-size: 1.5rem; }
+.result-text { background: var(--card); border: 2px solid var(--border); border-radius: 0.75rem; padding: 1rem; font-size: 1.1rem; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1rem; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
