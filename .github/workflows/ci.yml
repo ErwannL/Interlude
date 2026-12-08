@@ -30,3 +30,34 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 7
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build de l'image
+        run: docker build -t interlude:ci .
+      - name: Démarrage du conteneur et sonde /health
+        run: |
+          # Secret jetable, généré pour ce job uniquement.
+          SESSION_SECRET="$(openssl rand -hex 32)"
+          docker run -d --name interlude-ci -p 8787:8787 \
+            -e SESSION_SECRET="$SESSION_SECRET" \
+            -e ORQEA_API_URL=https://orqea.invalid \
+            -e COOKIE_SECURE=false \
+            interlude:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8787/health | grep -q '"ok":true'; then
+              echo "health OK"
+              curl -fsS -D - -o /dev/null http://127.0.0.1:8787/ | grep -i 'content-security-policy'
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Le conteneur n'a pas répondu sur /health" >&2
+          docker logs interlude-ci >&2
+          exit 1
+      - name: Nettoyage
+        if: always()
+        run: docker rm -f interlude-ci || true

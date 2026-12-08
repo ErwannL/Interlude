@@ -1,0 +1,324 @@
+/** Stockage SQLite (node:sqlite). Toutes les requêtes sont paramétrées. */
+import { mkdirSync } from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import { randomUUID } from 'node:crypto';
+import { compareResults } from './ranking.js';
+
+export interface Player {
+  id: string;
+  displayName: string;
+}
+
+export interface SessionRow {
+  idHash: string;
+  userId: string;
+  displayName: string;
+  teamId: string;
+  teamName: string;
+  sealedToken: string;
+  expiresAt: number;
+}
+
+export interface Entry {
+  player: Player;
+  timeMs: number;
+  moves: number;
+  solved: boolean;
+}
+
+export type ChallengeStatus = 'pending' | 'won' | 'lost' | 'draw';
+
+export interface ChallengeOut {
+  id: string;
+  gameId: string;
+  date: string;
+  from: Player;
+  toName?: string;
+  target: { timeMs: number; moves: number };
+  createdAt: string;
+  status: ChallengeStatus;
+  response?: { timeMs: number; moves: number; solved: boolean };
+}
+
+export interface FeedItem {
+  at: string;
+  player: Player;
+  text: string;
+}
+
+type Row = Record<string, unknown>;
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS sessions (
+  id_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  display_name TEXT NOT NULL,
+  team_id TEXT NOT NULL,
+  team_name TEXT NOT NULL,
+  sealed_token TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sessions_user ON sessions (team_id, user_id);
+CREATE INDEX IF NOT EXISTS sessions_exp ON sessions (expires_at);
+CREATE TABLE IF NOT EXISTS results (
+  team_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  display_name TEXT NOT NULL,
+  game_id TEXT NOT NULL,
+  date TEXT NOT NULL,
+  time_ms INTEGER NOT NULL,
+  moves INTEGER NOT NULL,
+  solved INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (team_id, user_id, game_id, date)
+);
+CREATE TABLE IF NOT EXISTS feed (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  team_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  display_name TEXT NOT NULL,
+  text TEXT NOT NULL,
+  at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS feed_team ON feed (team_id, id);
+CREATE TABLE IF NOT EXISTS challenges (
+  id TEXT PRIMARY KEY,
+  team_id TEXT NOT NULL,
+  from_user_id TEXT NOT NULL,
+  from_name TEXT NOT NULL,
+  game_id TEXT NOT NULL,
+  date TEXT NOT NULL,
+  to_name TEXT,
+  target_time_ms INTEGER NOT NULL,
+  target_moves INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  status TEXT NOT NULL,
+  resp_user_id TEXT,
+  resp_time_ms INTEGER,
+  resp_moves INTEGER,
+  resp_solved INTEGER
+);
+CREATE INDEX IF NOT EXISTS challenges_team ON challenges (team_id, created_at);
+`;
+
+const MAX_FEED_PER_TEAM = 200;
+const MAX_LIST = 50;
+const MAX_BOARD = 200;
+
+const str = (v: unknown): string => String(v);
+const num = (v: unknown): number => Number(v);
+
+export class Store {
+  private readonly db: DatabaseSync;
+
+  constructor(dbPath: string) {
+    if (dbPath !== ':memory:') mkdirSync(path.dirname(dbPath), { recursive: true });
+    this.db = new DatabaseSync(dbPath);
+    this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;');
+    this.db.exec(SCHEMA);
+  }
+
+  close(): void {
+    this.db.close();
+  }
+
+  private all(sql: string, ...params: SQLInputValue[]): Row[] {
+    return this.db.prepare(sql).all(...params) as Row[];
+  }
+
+  private get(sql: string, ...params: SQLInputValue[]): Row | undefined {
+    return this.db.prepare(sql).get(...params) as Row | undefined;
+  }
+
+  private run(sql: string, ...params: SQLInputValue[]): number {
+    return Number(this.db.prepare(sql).run(...params).changes);
+  }
+
+  // --- Sessions -------------------------------------------------------------
+
+  createSession(s: SessionRow, now: number): void {
+    this.run(
+      'INSERT INTO sessions (id_hash, user_id, display_name, team_id, team_name, sealed_token, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      s.idHash, s.userId, s.displayName, s.teamId, s.teamName, s.sealedToken, now, s.expiresAt,
+    );
+    // Le pseudonyme affiché suit celui d'Orqea.
+    this.run('UPDATE results SET display_name = ? WHERE team_id = ? AND user_id = ?', s.displayName, s.teamId, s.userId);
+  }
+
+  getSession(idHash: string, now: number): SessionRow | null {
+    const r = this.get('SELECT * FROM sessions WHERE id_hash = ? AND expires_at > ?', idHash, now);
+    if (!r) return null;
+    return {
+      idHash: str(r['id_hash']),
+      userId: str(r['user_id']),
+      displayName: str(r['display_name']),
+      teamId: str(r['team_id']),
+      teamName: str(r['team_name']),
+      sealedToken: str(r['sealed_token']),
+      expiresAt: num(r['expires_at']),
+    };
+  }
+
+  deleteSession(idHash: string): void {
+    this.run('DELETE FROM sessions WHERE id_hash = ?', idHash);
+  }
+
+  purgeExpiredSessions(now: number): void {
+    this.run('DELETE FROM sessions WHERE expires_at <= ?', now);
+  }
+
+  // --- Résultats ------------------------------------------------------------
+
+  /** Insère un résultat ; renvoie false si le joueur en a déjà un pour ce jeu et ce jour (le premier compte). */
+  submitResult(p: Player, teamId: string, r: { gameId: string; date: string; timeMs: number; moves: number; solved: boolean }, nowIso: string): boolean {
+    const changes = this.run(
+      'INSERT OR IGNORE INTO results (team_id, user_id, display_name, game_id, date, time_ms, moves, solved, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      teamId, p.id, p.displayName, r.gameId, r.date, r.timeMs, r.moves, r.solved ? 1 : 0, nowIso,
+    );
+    return changes === 1;
+  }
+
+  leaderboard(teamId: string, gameId: string, date: string): Entry[] {
+    const rows = this.all(
+      'SELECT user_id, display_name, time_ms, moves, solved FROM results WHERE team_id = ? AND game_id = ? AND date = ? LIMIT ?',
+      teamId, gameId, date, MAX_BOARD,
+    );
+    const entries: Entry[] = rows.map((r) => ({
+      player: { id: str(r['user_id']), displayName: str(r['display_name']) },
+      timeMs: num(r['time_ms']),
+      moves: num(r['moves']),
+      solved: num(r['solved']) === 1,
+    }));
+    return entries.sort(
+      (a, b) =>
+        compareResults(a, b) ||
+        a.player.displayName.localeCompare(b.player.displayName, 'en') ||
+        (a.player.id < b.player.id ? -1 : a.player.id > b.player.id ? 1 : 0),
+    );
+  }
+
+  /** Jours (YYYY-MM-DD) où l'utilisateur a résolu au moins un jeu, croissants. */
+  solvedDays(teamId: string, userId: string): string[] {
+    return this.all(
+      'SELECT DISTINCT date FROM results WHERE team_id = ? AND user_id = ? AND solved = 1 ORDER BY date',
+      teamId, userId,
+    ).map((r) => str(r['date']));
+  }
+
+  // --- Fil d'équipe ---------------------------------------------------------
+
+  addFeed(p: Player, teamId: string, text: string, at: string): void {
+    this.run('INSERT INTO feed (team_id, user_id, display_name, text, at) VALUES (?, ?, ?, ?, ?)', teamId, p.id, p.displayName, text, at);
+    this.run(
+      'DELETE FROM feed WHERE team_id = ? AND id NOT IN (SELECT id FROM feed WHERE team_id = ? ORDER BY id DESC LIMIT ?)',
+      teamId, teamId, MAX_FEED_PER_TEAM,
+    );
+  }
+
+  listFeed(teamId: string): FeedItem[] {
+    return this.all('SELECT user_id, display_name, text, at FROM feed WHERE team_id = ? ORDER BY id DESC LIMIT ?', teamId, MAX_LIST).map(
+      (r) => ({ at: str(r['at']), player: { id: str(r['user_id']), displayName: str(r['display_name']) }, text: str(r['text']) }),
+    );
+  }
+
+  // --- Défis ----------------------------------------------------------------
+
+  createChallenge(
+    p: Player,
+    teamId: string,
+    c: { gameId: string; date: string; toName?: string; target: { timeMs: number; moves: number } },
+    nowIso: string,
+  ): ChallengeOut {
+    const id = randomUUID();
+    this.run(
+      "INSERT INTO challenges (id, team_id, from_user_id, from_name, game_id, date, to_name, target_time_ms, target_moves, created_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')",
+      id, teamId, p.id, p.displayName, c.gameId, c.date, c.toName ?? null, c.target.timeMs, c.target.moves, nowIso,
+    );
+    const created = this.getChallenge(teamId, id);
+    if (!created) throw new Error('challenge insert failed');
+    return created;
+  }
+
+  private toChallenge(r: Row): ChallengeOut {
+    const out: ChallengeOut = {
+      id: str(r['id']),
+      gameId: str(r['game_id']),
+      date: str(r['date']),
+      from: { id: str(r['from_user_id']), displayName: str(r['from_name']) },
+      target: { timeMs: num(r['target_time_ms']), moves: num(r['target_moves']) },
+      createdAt: str(r['created_at']),
+      status: str(r['status']) as ChallengeStatus,
+    };
+    if (r['to_name'] !== null && r['to_name'] !== undefined) out.toName = str(r['to_name']);
+    if (r['resp_time_ms'] !== null && r['resp_time_ms'] !== undefined) {
+      out.response = { timeMs: num(r['resp_time_ms']), moves: num(r['resp_moves']), solved: num(r['resp_solved']) === 1 };
+    }
+    return out;
+  }
+
+  getChallenge(teamId: string, id: string): ChallengeOut | null {
+    const r = this.get('SELECT * FROM challenges WHERE team_id = ? AND id = ?', teamId, id);
+    return r ? this.toChallenge(r) : null;
+  }
+
+  listChallenges(teamId: string): ChallengeOut[] {
+    return this.all('SELECT * FROM challenges WHERE team_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?', teamId, MAX_LIST).map((r) =>
+      this.toChallenge(r),
+    );
+  }
+
+  /** Enregistre la réponse si le défi est encore en attente. Renvoie false sinon. */
+  respondChallenge(
+    teamId: string,
+    id: string,
+    responder: Player,
+    resp: { timeMs: number; moves: number; solved: boolean },
+    status: ChallengeStatus,
+  ): boolean {
+    return (
+      this.run(
+        "UPDATE challenges SET status = ?, resp_user_id = ?, resp_time_ms = ?, resp_moves = ?, resp_solved = ? WHERE team_id = ? AND id = ? AND status = 'pending'",
+        status, responder.id, resp.timeMs, resp.moves, resp.solved ? 1 : 0, teamId, id,
+      ) === 1
+    );
+  }
+
+  // --- RGPD -----------------------------------------------------------------
+
+  exportUser(teamId: string, userId: string): { results: Row[]; feed: Row[]; challengesSent: Row[]; challengesAnswered: Row[] } {
+    return {
+      results: this.all(
+        'SELECT game_id AS gameId, date, time_ms AS timeMs, moves, solved, created_at AS createdAt FROM results WHERE team_id = ? AND user_id = ? ORDER BY date, game_id',
+        teamId, userId,
+      ).map((r) => ({ ...r, solved: num(r['solved']) === 1 })),
+      feed: this.all('SELECT text, at FROM feed WHERE team_id = ? AND user_id = ? ORDER BY id', teamId, userId),
+      challengesSent: this.all('SELECT * FROM challenges WHERE team_id = ? AND from_user_id = ? ORDER BY created_at', teamId, userId).map((r) => ({
+        ...this.toChallenge(r),
+      })),
+      challengesAnswered: this.all('SELECT * FROM challenges WHERE team_id = ? AND resp_user_id = ? ORDER BY created_at', teamId, userId).map(
+        (r) => ({ ...this.toChallenge(r) }),
+      ),
+    };
+  }
+
+  /** Supprime toutes les données de l'utilisateur et ses sessions. Les réponses à des défis tiers sont effacées (défi remis en attente). */
+  deleteUser(teamId: string, userId: string): void {
+    this.db.exec('BEGIN');
+    try {
+      this.run('DELETE FROM results WHERE team_id = ? AND user_id = ?', teamId, userId);
+      this.run('DELETE FROM feed WHERE team_id = ? AND user_id = ?', teamId, userId);
+      this.run('DELETE FROM challenges WHERE team_id = ? AND from_user_id = ?', teamId, userId);
+      this.run(
+        "UPDATE challenges SET status = 'pending', resp_user_id = NULL, resp_time_ms = NULL, resp_moves = NULL, resp_solved = NULL WHERE team_id = ? AND resp_user_id = ?",
+        teamId, userId,
+      );
+      this.run('DELETE FROM sessions WHERE team_id = ? AND user_id = ?', teamId, userId);
+      this.db.exec('COMMIT');
+    } catch (e) {
+      this.db.exec('ROLLBACK');
+      throw e;
+    }
+  }
+}

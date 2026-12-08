@@ -1,0 +1,501 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { request } from 'node:http';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { startHarness, type Harness } from './harness.js';
+
+const DAY = '2026-12-09';
+const result = (over: Record<string, unknown> = {}) => ({ gameId: 'pausa', date: DAY, timeMs: 60_000, moves: 20, solved: true, ...over });
+
+let h: Harness;
+let alice: string;
+let bob: string;
+let carol: string;
+
+beforeAll(async () => {
+  h = await startHarness();
+  alice = await h.login('tok-alice');
+  bob = await h.login('tok-bob');
+  carol = await h.login('tok-carol');
+});
+afterAll(async () => {
+  await h.close();
+});
+
+/** Concatène tous les fichiers de la base (db, wal, shm) : le jeton Orqea ne doit apparaître nulle part. */
+function dbBytes(): string {
+  const dir = path.dirname(h.dbPath);
+  return readdirSync(dir)
+    .map((f) => readFileSync(path.join(dir, f)).toString('latin1'))
+    .join('');
+}
+
+describe('santé, en-têtes et statique', () => {
+  it('GET /health', async () => {
+    const r = await h.req('GET', '/health');
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ ok: true });
+  });
+
+  it('pose les en-têtes de sécurité', async () => {
+    const r = await h.req('GET', '/');
+    expect(r.status).toBe(200);
+    expect(r.text).toContain('Interlude');
+    const csp = r.headers.get('content-security-policy') ?? '';
+    expect(csp).toContain("default-src 'self'");
+    expect(csp).toContain("frame-ancestors 'self' https://app.orqea.example");
+    expect(r.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(r.headers.get('referrer-policy')).toBe('no-referrer');
+    const api = await h.req('GET', '/api/me');
+    expect(api.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(api.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('sert les assets avec le bon type et un cache long', async () => {
+    const r = await h.req('GET', '/assets/app-abcdef12.js');
+    expect(r.status).toBe(200);
+    expect(r.headers.get('content-type')).toContain('text/javascript');
+    expect(r.headers.get('cache-control')).toContain('immutable');
+    expect((await h.req('GET', '/nope.js')).status).toBe(404);
+    expect((await h.req('POST', '/', { body: {} })).status).toBe(405);
+  });
+
+  function raw(p: string): Promise<{ status: number; body: string }> {
+    return new Promise((resolve, reject) => {
+      const u = new URL(h.base);
+      const r = request({ host: u.hostname, port: u.port, path: p, method: 'GET' }, (res) => {
+        let body = '';
+        res.on('data', (c: Buffer) => (body += c.toString()));
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, body }));
+      });
+      r.on('error', reject);
+      r.end();
+    });
+  }
+
+  it.each([
+    '/../secret.txt',
+    '/..%2fsecret.txt',
+    '/%2e%2e/secret.txt',
+    '/%2e%2e%2fsecret.txt',
+    '/assets/..%2f..%2fsecret.txt',
+    '/assets/../../secret.txt',
+    '/..\\secret.txt',
+    '/%00',
+    '/.env',
+    '/%2eenv',
+  ])('bloque la traversée de chemin %s', async (p) => {
+    const r = await raw(p);
+    expect(r.status).toBe(404);
+    expect(r.body).not.toContain('TOP-SECRET');
+    expect(r.body).not.toContain('HIDDEN');
+  });
+});
+
+describe('session', () => {
+  it('crée une session : cookie durci, jeton absent de la réponse', async () => {
+    const r = await h.req('POST', '/api/session', { body: { orqeaToken: 'tok-alice' } });
+    expect(r.status).toBe(201);
+    expect(r.body).toEqual({ user: { id: 'u-alice', displayName: 'Alice' }, team: { id: 'b1', name: 'Équipe 1' } });
+    const cookie = r.headers.get('set-cookie') ?? '';
+    expect(cookie).toMatch(/^interlude_sid=[A-Za-z0-9_-]{43};/);
+    expect(cookie).toContain('HttpOnly');
+    expect(cookie).toContain('SameSite=Strict');
+    expect(cookie).toContain('Path=/');
+    expect(cookie).not.toContain('Secure'); // COOKIE_SECURE=false dans ce harnais
+    expect(r.text).not.toContain('tok-alice');
+    expect(cookie).not.toContain('tok-alice');
+  });
+
+  it('ajoute Secure par défaut', async () => {
+    const secure = await startHarness({ cookieSecure: true });
+    try {
+      const r = await secure.req('POST', '/api/session', { body: { orqeaToken: 'tok-alice' } });
+      expect(r.headers.get('set-cookie')).toContain('; Secure');
+    } finally {
+      await secure.close();
+    }
+  });
+
+  it('appelle Orqea avec le jeton en Bearer', async () => {
+    const last = h.orqea.calls.filter((c) => c.route === '/api/apps/interlude/me').pop();
+    expect(last?.auth).toMatch(/^Bearer tok-/);
+  });
+
+  it('refuse un mauvais jeton (401) sans créer de session', async () => {
+    const r = await h.req('POST', '/api/session', { body: { orqeaToken: 'tok-inconnu' } });
+    expect(r.status).toBe(401);
+    expect(r.headers.get('set-cookie')).toBeNull();
+    expect(r.text).not.toContain('tok-inconnu');
+  });
+
+  it('renvoie 502 si Orqea est en panne ou répond n\'importe quoi', async () => {
+    h.orqea.forceStatus(500);
+    expect((await h.req('POST', '/api/session', { body: { orqeaToken: 'tok-alice' } })).status).toBe(502);
+    h.orqea.forceStatus(null);
+    h.orqea.addUser('tok-bad', { user: { id: '', displayName: 'x' }, board: { id: 'b', name: 'n' } });
+    expect((await h.req('POST', '/api/session', { body: { orqeaToken: 'tok-bad' } })).status).toBe(502);
+  });
+
+  it('coupe l\'appel Orqea après le délai', async () => {
+    const slow = await startHarness({ orqeaTimeoutMs: 150 });
+    try {
+      slow.orqea.setDelay(1500);
+      const t = Date.now();
+      const r = await slow.req('POST', '/api/session', { body: { orqeaToken: 'tok-alice' } });
+      expect(r.status).toBe(502);
+      expect(Date.now() - t).toBeLessThan(1200);
+    } finally {
+      await slow.close();
+    }
+  });
+
+  it('GET /api/me : 401 sans cookie, user et team avec', async () => {
+    expect((await h.req('GET', '/api/me')).status).toBe(401);
+    expect((await h.req('GET', '/api/me', { cookie: 'interlude_sid=' + 'a'.repeat(43) })).status).toBe(401);
+    const r = await h.req('GET', '/api/me', { cookie: alice });
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ user: { id: 'u-alice', displayName: 'Alice' }, team: { id: 'b1', name: 'Équipe 1' } });
+  });
+
+  it('DELETE /api/session déconnecte', async () => {
+    const c = await h.login('tok-alice');
+    expect((await h.req('GET', '/api/me', { cookie: c })).status).toBe(200);
+    const out = await h.req('DELETE', '/api/session', { cookie: c });
+    expect(out.status).toBe(204);
+    expect(out.headers.get('set-cookie')).toContain('Max-Age=0');
+    expect((await h.req('GET', '/api/me', { cookie: c })).status).toBe(401);
+  });
+
+  it('expire après 12 h', async () => {
+    const c = await h.login('tok-alice');
+    h.clock.t += 12 * 3_600_000 + 1;
+    expect((await h.req('GET', '/api/me', { cookie: c })).status).toBe(401);
+    h.clock.t -= 12 * 3_600_000 + 1;
+  });
+
+  it('le jeton Orqea n\'est ni dans la base, ni dans les journaux, ni dans une réponse', async () => {
+    h.orqea.setAgents({ tasks: [], done: [] });
+    await h.req('GET', '/api/agents', { cookie: alice });
+    await h.req('GET', '/api/me/export', { cookie: alice });
+    const bytes = dbBytes();
+    expect(bytes).not.toContain('tok-alice');
+    expect(bytes).not.toContain('tok-bob');
+    expect(h.logs.join('\n')).not.toContain('tok-');
+    expect(h.logs.join('\n')).not.toContain('interlude_sid');
+    expect(h.logs.length).toBeGreaterThan(0);
+    // L'identifiant de session brut n'est pas en base non plus (haché).
+    expect(bytes).not.toContain(alice.split('=')[1] ?? 'x');
+  });
+});
+
+describe('CSRF et entrées', () => {
+  it('exige X-Interlude: 1 sur les requêtes mutantes', async () => {
+    expect((await h.req('POST', '/api/session', { body: { orqeaToken: 'tok-alice' }, csrf: false })).status).toBe(403);
+    expect((await h.req('POST', '/api/results', { cookie: alice, body: result(), csrf: false })).status).toBe(403);
+    expect((await h.req('DELETE', '/api/session', { cookie: alice, csrf: false })).status).toBe(403);
+  });
+
+  it('exige du JSON et borne la taille du corps à 16 Ko', async () => {
+    const wrongType = await h.req('POST', '/api/feed', { cookie: alice, raw: '{"text":"x"}', headers: { 'Content-Type': 'text/plain' } });
+    expect(wrongType.status).toBe(415);
+    const big = await h.req('POST', '/api/feed', { cookie: alice, body: { text: 'a'.repeat(20_000) } });
+    expect(big.status).toBe(413);
+    expect((await h.req('POST', '/api/feed', { cookie: alice, raw: '{nope' })).status).toBe(400);
+    expect((await h.req('POST', '/api/feed', { cookie: alice, raw: '' })).status).toBe(400);
+  });
+
+  it('rejette les résultats invalides', async () => {
+    const bad: Record<string, unknown>[] = [
+      result({ gameId: 'inconnu' }),
+      result({ gameId: '../x' }),
+      result({ date: '2026-13-01' }),
+      result({ date: '2026-12-9' }),
+      result({ date: '2020-01-01' }), // trop ancien
+      result({ date: '2027-01-01' }), // trop dans le futur
+      result({ timeMs: -1 }),
+      result({ timeMs: 24 * 3_600_000 + 1 }),
+      result({ timeMs: 1.5 }),
+      result({ moves: 100_001 }),
+      result({ moves: '3' }),
+      result({ solved: 'oui' }),
+      { ...result(), player: { id: 'u-bob', displayName: 'Bob' } }, // champ inconnu (usurpation)
+      { gameId: 'pausa' },
+    ];
+    for (const b of bad) {
+      const r = await h.req('POST', '/api/results', { cookie: alice, body: b });
+      expect(r.status, JSON.stringify(b)).toBe(400);
+    }
+    expect((await h.req('POST', '/api/results', { cookie: alice, body: [1] })).status).toBe(400);
+  });
+
+  it('rejette les paramètres de classement invalides', async () => {
+    expect((await h.req('GET', '/api/leaderboard?game=zzz&date=' + DAY, { cookie: alice })).status).toBe(400);
+    expect((await h.req('GET', '/api/leaderboard?game=pausa&date=demain', { cookie: alice })).status).toBe(400);
+    expect((await h.req('GET', '/api/leaderboard', { cookie: alice })).status).toBe(400);
+    expect((await h.req('GET', '/api/leaderboard?game=pausa%27%20OR%201=1&date=' + DAY, { cookie: alice })).status).toBe(400);
+  });
+
+  it('requiert une session sur toutes les routes de données', async () => {
+    for (const [m, p] of [
+      ['GET', '/api/leaderboard?game=pausa&date=' + DAY],
+      ['GET', '/api/streaks'],
+      ['GET', '/api/feed'],
+      ['GET', '/api/challenges'],
+      ['GET', '/api/agents'],
+      ['GET', '/api/me/export'],
+      ['DELETE', '/api/me'],
+    ] as const) {
+      expect((await h.req(m, p)).status, `${m} ${p}`).toBe(401);
+    }
+    expect((await h.req('GET', '/api/inconnu', { cookie: alice })).status).toBe(404);
+  });
+});
+
+describe('résultats et classement', () => {
+  it('classe résolus > temps > coups, par équipe', async () => {
+    await h.req('POST', '/api/results', { cookie: alice, body: result({ gameId: 'entracte', timeMs: 50_000, moves: 30 }) });
+    await h.req('POST', '/api/results', { cookie: bob, body: result({ gameId: 'entracte', timeMs: 50_000, moves: 20 }) });
+    // Carol est dans une autre équipe : invisible.
+    await h.req('POST', '/api/results', { cookie: carol, body: result({ gameId: 'entracte', timeMs: 1, moves: 1 }) });
+    const lb = await h.req('GET', `/api/leaderboard?game=entracte&date=${DAY}`, { cookie: alice });
+    expect(lb.status).toBe(200);
+    const entries = lb.body as { player: { id: string }; solved: boolean }[];
+    expect(entries.map((e) => e.player.id)).toEqual(['u-bob', 'u-alice']);
+
+    const carolBoard = await h.req('GET', `/api/leaderboard?game=entracte&date=${DAY}`, { cookie: carol });
+    expect((carolBoard.body as unknown[]).length).toBe(1);
+  });
+
+  it('place les non résolus après les résolus, même plus rapides', async () => {
+    await h.req('POST', '/api/results', { cookie: alice, body: result({ gameId: 'focus', timeMs: 100, moves: 1, solved: false }) });
+    await h.req('POST', '/api/results', { cookie: bob, body: result({ gameId: 'focus', timeMs: 900_000, moves: 99, solved: true }) });
+    const lb = await h.req('GET', `/api/leaderboard?game=focus&date=${DAY}`, { cookie: bob });
+    expect((lb.body as { player: { id: string } }[]).map((e) => e.player.id)).toEqual(['u-bob', 'u-alice']);
+  });
+
+  it('un seul résultat par joueur, jeu et jour : le premier compte', async () => {
+    const first = await h.req('POST', '/api/results', { cookie: alice, body: result({ gameId: 'relais', timeMs: 80_000 }) });
+    expect(first.status).toBe(201);
+    expect(first.body).toEqual({ accepted: true });
+    const second = await h.req('POST', '/api/results', { cookie: alice, body: result({ gameId: 'relais', timeMs: 1_000 }) });
+    expect(second.status).toBe(200);
+    expect(second.body).toEqual({ accepted: false });
+    const lb = await h.req('GET', `/api/leaderboard?game=relais&date=${DAY}`, { cookie: alice });
+    expect(lb.body).toEqual([{ player: { id: 'u-alice', displayName: 'Alice' }, timeMs: 80_000, moves: 20, solved: true }]);
+  });
+
+  it('calcule les séries', async () => {
+    // Alice a résolu le 9 ; ajoute le 8 et le 7.
+    await h.req('POST', '/api/results', { cookie: alice, body: result({ gameId: 'sprint', date: '2026-12-08' }) });
+    await h.req('POST', '/api/results', { cookie: alice, body: result({ gameId: 'sprint', date: '2026-12-07' }) });
+    const r = await h.req('GET', '/api/streaks', { cookie: alice });
+    expect(r.body).toEqual({ current: 3, best: 3 });
+  });
+});
+
+describe('fil d\'équipe', () => {
+  it('publie, nettoie et isole par équipe', async () => {
+    const p = await h.req('POST', '/api/feed', { cookie: alice, body: { text: '  Pausa\u0000 résolu \n en 1:00  ' } });
+    expect(p.status).toBe(201);
+    expect((await h.req('POST', '/api/feed', { cookie: alice, body: { text: '   ' } })).status).toBe(400);
+    expect((await h.req('POST', '/api/feed', { cookie: alice, body: { text: 'x', extra: 1 } })).status).toBe(400);
+    const list = await h.req('GET', '/api/feed', { cookie: bob });
+    const items = list.body as { text: string; player: { id: string } }[];
+    expect(items[0]?.text).toBe('Pausa résolu en 1:00');
+    expect(items[0]?.player.id).toBe('u-alice');
+    expect(((await h.req('GET', '/api/feed', { cookie: carol })).body as unknown[]).length).toBe(0);
+  });
+});
+
+describe('défis', () => {
+  const input = { gameId: 'pausa', date: DAY, toName: 'Bob', target: { timeMs: 60_000, moves: 20 } };
+
+  it('crée, liste, répond une seule fois', async () => {
+    const created = await h.req('POST', '/api/challenges', { cookie: alice, body: input });
+    expect(created.status).toBe(201);
+    const c = created.body as { id: string; status: string; from: { id: string } };
+    expect(c.status).toBe('pending');
+    expect(c.from.id).toBe('u-alice');
+
+    const list = await h.req('GET', '/api/challenges', { cookie: bob });
+    expect((list.body as { id: string }[]).some((x) => x.id === c.id)).toBe(true);
+    expect(((await h.req('GET', '/api/challenges', { cookie: carol })).body as unknown[]).length).toBe(0);
+
+    expect((await h.req('POST', `/api/challenges/${c.id}/respond`, { cookie: alice, body: { timeMs: 1, moves: 1, solved: true } })).status).toBe(403);
+    expect((await h.req('POST', `/api/challenges/${c.id}/respond`, { cookie: carol, body: { timeMs: 1, moves: 1, solved: true } })).status).toBe(404);
+
+    const won = await h.req('POST', `/api/challenges/${c.id}/respond`, { cookie: bob, body: { timeMs: 59_000, moves: 25, solved: true } });
+    expect(won.status).toBe(200);
+    expect((won.body as { status: string; response: unknown }).status).toBe('won');
+    expect((won.body as { response: unknown }).response).toEqual({ timeMs: 59_000, moves: 25, solved: true });
+    expect((await h.req('POST', `/api/challenges/${c.id}/respond`, { cookie: bob, body: { timeMs: 1, moves: 1, solved: true } })).status).toBe(409);
+  });
+
+  it('verdict perdu quand non résolu', async () => {
+    const c = (await h.req('POST', '/api/challenges', { cookie: alice, body: { ...input, gameId: 'focus' } })).body as { id: string };
+    const r = await h.req('POST', `/api/challenges/${c.id}/respond`, { cookie: bob, body: { timeMs: 1, moves: 1, solved: false } });
+    expect((r.body as { status: string }).status).toBe('lost');
+  });
+
+  it('rejette les défis et réponses invalides', async () => {
+    for (const b of [
+      { ...input, gameId: 'x' },
+      { ...input, date: 'hier' },
+      { ...input, target: { timeMs: -5, moves: 1 } },
+      { ...input, target: { timeMs: 5 } },
+      { ...input, from: { id: 'u-bob', displayName: 'Bob' } },
+      { ...input, toName: '   ' },
+    ]) {
+      expect((await h.req('POST', '/api/challenges', { cookie: alice, body: b })).status, JSON.stringify(b)).toBe(400);
+    }
+    expect((await h.req('POST', '/api/challenges/pas-un-uuid/respond', { cookie: bob, body: { timeMs: 1, moves: 1, solved: true } })).status).toBe(400);
+    expect((await h.req('POST', `/api/challenges/${'0'.repeat(8)}-0000-0000-0000-${'0'.repeat(12)}/respond`, { cookie: bob, body: { timeMs: 1, moves: 1, solved: true } })).status).toBe(404);
+  });
+});
+
+describe('agents (proxy Orqea)', () => {
+  it('relaie les tâches avec le jeton descellé', async () => {
+    const payload = {
+      tasks: [{ id: 't1', title: 'Rédiger le brief', progress: 0.4 }],
+      done: [{ taskId: 't0', title: 'Résumé', at: '2026-12-09T11:00:00Z' }],
+    };
+    h.orqea.setAgents(payload);
+    const before = h.orqea.calls.length;
+    const r = await h.req('GET', '/api/agents', { cookie: bob });
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual(payload);
+    expect(h.orqea.calls.slice(before).map((c) => [c.route, c.auth])).toEqual([['/api/apps/interlude/agents', 'Bearer tok-bob']]);
+  });
+
+  it('filtre les champs inconnus et rejette une réponse invalide (502)', async () => {
+    h.orqea.setAgents({ tasks: [{ id: 't1', title: 'A', progress: 7 }], done: [] });
+    expect((await h.req('GET', '/api/agents', { cookie: bob })).status).toBe(502);
+    h.orqea.setAgents({ tasks: [{ id: 't1', title: 'A', progress: 1, secret: 'x' }], done: [], leak: 1 });
+    const r = await h.req('GET', '/api/agents', { cookie: bob });
+    expect(r.body).toEqual({ tasks: [{ id: 't1', title: 'A', progress: 1 }], done: [] });
+  });
+
+  it('401 et fin de session quand Orqea révoque le jeton', async () => {
+    const c = await h.login('tok-carol');
+    h.orqea.revoke('tok-carol');
+    expect((await h.req('GET', '/api/agents', { cookie: c })).status).toBe(401);
+    expect((await h.req('GET', '/api/me', { cookie: c })).status).toBe(401);
+    h.orqea.addUser('tok-carol', { user: { id: 'u-carol', displayName: 'Carol' }, board: { id: 'b2', name: 'Équipe 2' } });
+  });
+
+  it('502 quand Orqea est indisponible', async () => {
+    h.orqea.forceStatus(503);
+    expect((await h.req('GET', '/api/agents', { cookie: bob })).status).toBe(502);
+    h.orqea.forceStatus(null);
+  });
+});
+
+describe('RGPD', () => {
+  let dave: string;
+  beforeAll(async () => {
+    h.orqea.addUser('tok-dave', { user: { id: 'u-dave', displayName: 'Dave' }, board: { id: 'b3', name: 'Équipe 3' } });
+    h.orqea.addUser('tok-erin', { user: { id: 'u-erin', displayName: 'Erin' }, board: { id: 'b3', name: 'Équipe 3' } });
+    dave = await h.login('tok-dave');
+  });
+
+  it('exporte les données de l\'utilisateur seulement', async () => {
+    const erin = await h.login('tok-erin');
+    await h.req('POST', '/api/results', { cookie: dave, body: result({ gameId: 'cadence' }) });
+    await h.req('POST', '/api/results', { cookie: erin, body: result({ gameId: 'cadence' }) });
+    await h.req('POST', '/api/feed', { cookie: dave, body: { text: 'salut' } });
+    const sent = (await h.req('POST', '/api/challenges', { cookie: dave, body: { gameId: 'cadence', date: DAY, target: { timeMs: 1, moves: 1 } } })).body as { id: string };
+    const r = await h.req('GET', '/api/me/export', { cookie: dave });
+    expect(r.status).toBe(200);
+    expect(r.headers.get('content-disposition')).toContain('attachment');
+    const data = r.body as { user: { id: string }; results: unknown[]; feed: unknown[]; challengesSent: { id: string }[] };
+    expect(data.user.id).toBe('u-dave');
+    expect(data.results).toHaveLength(1);
+    expect(data.feed).toHaveLength(1);
+    expect(data.challengesSent.map((c) => c.id)).toEqual([sent.id]);
+    expect(r.text).not.toContain('u-erin');
+    expect(r.text).not.toContain('tok-');
+  });
+
+  it('supprime toutes les données et les sessions', async () => {
+    const erin = await h.login('tok-erin');
+    const challenge = (await h.req('POST', '/api/challenges', { cookie: erin, body: { gameId: 'cadence', date: DAY, target: { timeMs: 1, moves: 1 } } })).body as { id: string };
+    await h.req('POST', `/api/challenges/${challenge.id}/respond`, { cookie: dave, body: { timeMs: 5, moves: 5, solved: true } });
+    const dave2 = await h.login('tok-dave');
+
+    const del = await h.req('DELETE', '/api/me', { cookie: dave });
+    expect(del.status).toBe(204);
+    expect((await h.req('GET', '/api/me', { cookie: dave })).status).toBe(401);
+    expect((await h.req('GET', '/api/me', { cookie: dave2 })).status).toBe(401);
+
+    // Erin voit toujours ses propres données, sans trace de Dave.
+    const lb = await h.req('GET', `/api/leaderboard?game=cadence&date=${DAY}`, { cookie: erin });
+    expect((lb.body as { player: { id: string } }[]).map((e) => e.player.id)).toEqual(['u-erin']);
+    expect(((await h.req('GET', '/api/feed', { cookie: erin })).body as unknown[]).length).toBe(0);
+    const challenges = (await h.req('GET', '/api/challenges', { cookie: erin })).body as { id: string; status: string; response?: unknown }[];
+    expect(challenges.find((c) => c.id === challenge.id)).toMatchObject({ status: 'pending' });
+    expect(challenges.find((c) => c.id === challenge.id)?.response).toBeUndefined();
+
+    // Reconnexion : base vide pour Dave.
+    const back = await h.login('tok-dave');
+    const exp = (await h.req('GET', '/api/me/export', { cookie: back })).body as { results: unknown[]; feed: unknown[]; challengesSent: unknown[]; challengesAnswered: unknown[] };
+    expect(exp.results).toEqual([]);
+    expect(exp.feed).toEqual([]);
+    expect(exp.challengesSent).toEqual([]);
+    expect(exp.challengesAnswered).toEqual([]);
+  });
+});
+
+describe('limitation de débit', () => {
+  it('limite POST /api/session par IP (429 + Retry-After)', async () => {
+    const limited = await startHarness({ rateLimitPerMin: 1000, sessionRateLimitPerMin: 3 });
+    try {
+      const codes: number[] = [];
+      let retry: string | null = null;
+      for (let i = 0; i < 5; i++) {
+        const r = await limited.req('POST', '/api/session', { body: { orqeaToken: 'mauvais' } });
+        codes.push(r.status);
+        if (r.status === 429) retry = r.headers.get('retry-after');
+      }
+      expect(codes).toEqual([401, 401, 401, 429, 429]);
+      expect(Number(retry)).toBeGreaterThan(0);
+      limited.clock.t += 60_000;
+      expect((await limited.req('POST', '/api/session', { body: { orqeaToken: 'mauvais' } })).status).toBe(401);
+    } finally {
+      await limited.close();
+    }
+  });
+
+  it('limite les requêtes par utilisateur', async () => {
+    const l = await startHarness({ userRateLimitPerMin: 3 });
+    try {
+      const cookie = await l.login('tok-alice');
+      const codes: number[] = [];
+      for (let i = 0; i < 5; i++) codes.push((await l.req('GET', '/api/me', { cookie })).status);
+      expect(codes).toEqual([200, 200, 200, 429, 429]);
+      // Un autre utilisateur n'est pas affecté.
+      const bobCookie = await l.login('tok-bob');
+      expect((await l.req('GET', '/api/me', { cookie: bobCookie })).status).toBe(200);
+    } finally {
+      await l.close();
+    }
+  });
+
+  it('limite les requêtes par IP', async () => {
+    const l = await startHarness({ rateLimitPerMin: 4 });
+    try {
+      const cookie = await l.login('tok-alice');
+      const codes: number[] = [];
+      for (let i = 0; i < 8; i++) codes.push((await l.req('GET', '/api/me', { cookie })).status);
+      // La connexion a consommé 1 requête de la fenêtre de l'IP (limite 4).
+      expect(codes.slice(0, 3)).toEqual([200, 200, 200]);
+      expect(codes.slice(3).every((c) => c === 429)).toBe(true);
+      const r = await l.req('GET', '/api/me', { cookie });
+      expect(r.headers.get('retry-after')).not.toBeNull();
+      // /health n'est jamais limité.
+      expect((await l.req('GET', '/health')).status).toBe(200);
+    } finally {
+      await l.close();
+    }
+  });
+});

@@ -1,0 +1,24 @@
+services:
+  interlude:
+    build: .
+    image: interlude:latest
+    restart: unless-stopped
+    # Écoute locale uniquement : placer un reverse proxy TLS devant (voir README).
+    ports:
+      - "127.0.0.1:${PORT:-8787}:8787"
+    env_file: .env
+    environment:
+      LISTEN_PORT: "8787"
+      DB_PATH: /data/interlude.db
+    volumes:
+      - interlude-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  interlude-data:

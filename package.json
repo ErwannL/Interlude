@@ -10,11 +10,13 @@
   "scripts": {
     "dev": "vite",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p server/tsconfig.json",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "build": "tsc --noEmit && vite build",
     "check:size": "node scripts/check-size.mjs",
+    "build:server": "tsc -p server/tsconfig.build.json",
+    "start": "node dist-server/index.js",
     "preview": "vite preview"
   },
   "devDependencies": {

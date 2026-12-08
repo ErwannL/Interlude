@@ -1,0 +1,398 @@
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { z } from 'zod';
+import type { Config } from './config.js';
+import { deriveKey, hashSessionId, newSessionId, seal, unseal } from './crypto.js';
+import type { Player, SessionRow, Store } from './db.js';
+import { GAME_IDS, MAX_MOVES, MAX_NAME, MAX_TEXT, MAX_TIME_MS } from './games.js';
+import type { OrqeaClient } from './orqea.js';
+import { RateLimiter } from './ratelimit.js';
+import { computeStreaks, judge } from './ranking.js';
+import { serveStatic } from './static.js';
+
+export const MAX_BODY_BYTES = 16 * 1024;
+export const COOKIE_NAME = 'interlude_sid';
+const DAY_MS = 86_400_000;
+/** Fenêtre de dates acceptées pour un résultat ou un défi : 30 jours en arrière, 1 jour en avant (fuseaux). */
+const PAST_DAYS = 30;
+const FUTURE_DAYS = 1;
+
+export interface AppDeps {
+  config: Config;
+  store: Store;
+  orqea: OrqeaClient;
+  now?: () => number;
+  /** Journal : une ligne par requête (méthode, chemin sans requête, statut). Jamais d'en-tête ni de corps. */
+  log?: (line: string) => void;
+}
+
+export interface App {
+  server: Server;
+  close(): Promise<void>;
+}
+
+class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    readonly headers: Record<string, string> = {},
+  ) {
+    super(code);
+  }
+}
+
+// --- Schémas d'entrée --------------------------------------------------------
+
+const cleanText = (s: string, max: number): string =>
+  s
+    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, max)
+    .trim();
+
+const day = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine((v) => {
+    const d = new Date(`${v}T00:00:00Z`);
+    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+  });
+const gameId = z.enum(GAME_IDS);
+const timeMs = z.number().int().min(0).max(MAX_TIME_MS);
+const moves = z.number().int().min(0).max(MAX_MOVES);
+
+const sessionBody = z.strictObject({ orqeaToken: z.string().min(1).max(8192) });
+const resultBody = z.strictObject({ gameId, date: day, timeMs, moves, solved: z.boolean() });
+const leaderboardQuery = z.object({ game: gameId, date: day });
+const feedBody = z.strictObject({
+  text: z
+    .string()
+    .max(2000)
+    .transform((s) => cleanText(s, MAX_TEXT))
+    .pipe(z.string().min(1)),
+});
+const challengeBody = z.strictObject({
+  gameId,
+  date: day,
+  toName: z
+    .string()
+    .max(200)
+    .transform((s) => cleanText(s, MAX_NAME))
+    .pipe(z.string().min(1))
+    .optional(),
+  target: z.strictObject({ timeMs, moves }),
+});
+const respondBody = z.strictObject({ timeMs, moves, solved: z.boolean() });
+const challengeId = z.string().regex(/^[0-9a-f-]{36}$/);
+
+// --- Utilitaires HTTP --------------------------------------------------------
+
+function sendJson(res: ServerResponse, status: number, body: unknown, headers: Record<string, string | string[]> = {}): void {
+  const payload = JSON.stringify(body);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': Buffer.byteLength(payload),
+    'Cache-Control': 'no-store',
+    ...headers,
+  });
+  res.end(payload);
+}
+
+async function readJsonBody(req: IncomingMessage): Promise<unknown> {
+  const type = req.headers['content-type'] ?? '';
+  if (!/^application\/json\s*(;|$)/i.test(type)) throw new HttpError(415, 'unsupported_media_type');
+  const declared = Number(req.headers['content-length'] ?? 0);
+  if (declared > MAX_BODY_BYTES) throw new HttpError(413, 'payload_too_large', { Connection: 'close' });
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    const buf = chunk as Buffer;
+    size += buf.length;
+    if (size > MAX_BODY_BYTES) throw new HttpError(413, 'payload_too_large', { Connection: 'close' });
+    chunks.push(buf);
+  }
+  if (size === 0) throw new HttpError(400, 'invalid_body');
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
+  } catch {
+    throw new HttpError(400, 'invalid_json');
+  }
+}
+
+function parse<T>(schema: z.ZodType<T>, value: unknown): T {
+  const r = schema.safeParse(value);
+  if (!r.success) throw new HttpError(400, 'invalid_input');
+  return r.data;
+}
+
+function readCookie(req: IncomingMessage, name: string): string | null {
+  const header = req.headers.cookie;
+  if (!header) return null;
+  for (const part of header.split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0 && part.slice(0, i).trim() === name) return part.slice(i + 1).trim();
+  }
+  return null;
+}
+
+function dayKey(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+// --- Application -------------------------------------------------------------
+
+export function createApp(deps: AppDeps): App {
+  const { config, store, orqea } = deps;
+  const now = deps.now ?? Date.now;
+  const log = deps.log ?? ((line: string): void => console.log(line));
+  const key = deriveKey(config.sessionSecret);
+  const ipLimiter = new RateLimiter(now);
+  const userLimiter = new RateLimiter(now);
+
+  const csp = `default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors ${config.frameAncestors}`;
+
+  function clientIp(req: IncomingMessage): string {
+    if (config.trustProxy) {
+      const fwd = req.headers['x-forwarded-for'];
+      const last = (Array.isArray(fwd) ? fwd.join(',') : (fwd ?? '')).split(',').pop()?.trim();
+      if (last) return last;
+    }
+    return req.socket.remoteAddress ?? 'unknown';
+  }
+
+  function cookieHeader(value: string, maxAgeSec: number): string {
+    return `${COOKIE_NAME}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAgeSec}${config.cookieSecure ? '; Secure' : ''}`;
+  }
+
+  function authenticate(req: IncomingMessage): SessionRow | null {
+    const sid = readCookie(req, COOKIE_NAME);
+    if (!sid || !/^[A-Za-z0-9_-]{43}$/.test(sid)) return null;
+    return store.getSession(hashSessionId(sid), now());
+  }
+
+  const playerOf = (s: SessionRow): Player => ({ id: s.userId, displayName: s.displayName });
+
+  function checkDateWindow(date: string): void {
+    const t = now();
+    if (date < dayKey(t - PAST_DAYS * DAY_MS) || date > dayKey(t + FUTURE_DAYS * DAY_MS)) {
+      throw new HttpError(400, 'date_out_of_range');
+    }
+  }
+
+  // POST /api/session
+  async function createSession(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const { orqeaToken } = parse(sessionBody, await readJsonBody(req));
+    const me = await orqea.me(orqeaToken);
+    if (!me.ok) {
+      if (me.reason === 'unauthorized') throw new HttpError(401, 'invalid_token');
+      throw new HttpError(502, me.reason === 'invalid' ? 'orqea_invalid_response' : 'orqea_unavailable');
+    }
+    const previous = authenticate(req);
+    if (previous) store.deleteSession(previous.idHash);
+
+    const sid = newSessionId();
+    const idHash = hashSessionId(sid);
+    const t = now();
+    const row: SessionRow = {
+      idHash,
+      userId: me.data.user.id,
+      displayName: cleanText(me.data.user.displayName, MAX_NAME) || 'Joueur',
+      teamId: me.data.board.id,
+      teamName: me.data.board.name,
+      sealedToken: seal(key, orqeaToken, idHash),
+      expiresAt: t + config.sessionTtlMs,
+    };
+    store.createSession(row, t);
+    sendJson(
+      res,
+      201,
+      { user: playerOf(row), team: { id: row.teamId, name: row.teamName } },
+      { 'Set-Cookie': cookieHeader(sid, Math.floor(config.sessionTtlMs / 1000)) },
+    );
+  }
+
+  async function handleApi(req: IncomingMessage, res: ServerResponse, pathname: string, url: URL): Promise<void> {
+    const method = req.method ?? 'GET';
+    if (method !== 'GET' && method !== 'HEAD') {
+      if (req.headers['x-interlude'] !== '1') throw new HttpError(403, 'csrf');
+    }
+
+    if (pathname === '/api/session') {
+      if (method === 'POST') {
+        const wait = ipLimiter.hit(`session:${clientIp(req)}`, config.sessionRateLimitPerMin);
+        if (wait !== null) throw new HttpError(429, 'rate_limited', { 'Retry-After': String(wait) });
+        return createSession(req, res);
+      }
+      if (method === 'DELETE') {
+        const s = authenticate(req);
+        if (s) store.deleteSession(s.idHash);
+        res.writeHead(204, { 'Set-Cookie': cookieHeader('', 0), 'Cache-Control': 'no-store' });
+        res.end();
+        return;
+      }
+      throw new HttpError(405, 'method_not_allowed', { Allow: 'POST, DELETE' });
+    }
+
+    const session = authenticate(req);
+    if (!session) throw new HttpError(401, 'unauthenticated');
+    const wait = userLimiter.hit(`${session.teamId}:${session.userId}`, config.userRateLimitPerMin);
+    if (wait !== null) throw new HttpError(429, 'rate_limited', { 'Retry-After': String(wait) });
+    const me = playerOf(session);
+    const nowIso = new Date(now()).toISOString();
+
+    const isGet = method === 'GET' || method === 'HEAD';
+    const only = (...allowed: string[]): void => {
+      if (!allowed.includes(method)) throw new HttpError(405, 'method_not_allowed', { Allow: allowed.join(', ') });
+    };
+
+    switch (pathname) {
+      case '/api/me':
+        only('GET', 'DELETE');
+        if (isGet) return sendJson(res, 200, { user: me, team: { id: session.teamId, name: session.teamName } });
+        store.deleteUser(session.teamId, session.userId);
+        res.writeHead(204, { 'Set-Cookie': cookieHeader('', 0), 'Cache-Control': 'no-store' });
+        res.end();
+        return;
+
+      case '/api/me/export':
+        only('GET');
+        return sendJson(
+          res,
+          200,
+          {
+            exportedAt: nowIso,
+            user: me,
+            team: { id: session.teamId, name: session.teamName },
+            ...store.exportUser(session.teamId, session.userId),
+          },
+          { 'Content-Disposition': 'attachment; filename="interlude-export.json"' },
+        );
+
+      case '/api/results': {
+        only('POST');
+        const r = parse(resultBody, await readJsonBody(req));
+        checkDateWindow(r.date);
+        const accepted = store.submitResult(me, session.teamId, r, nowIso);
+        return sendJson(res, accepted ? 201 : 200, { accepted });
+      }
+
+      case '/api/leaderboard': {
+        only('GET');
+        const q = parse(leaderboardQuery, Object.fromEntries(url.searchParams));
+        return sendJson(res, 200, store.leaderboard(session.teamId, q.game, q.date));
+      }
+
+      case '/api/streaks': {
+        only('GET');
+        return sendJson(res, 200, computeStreaks(store.solvedDays(session.teamId, session.userId), dayKey(now())));
+      }
+
+      case '/api/feed':
+        only('GET', 'POST');
+        if (method === 'POST') {
+          const { text } = parse(feedBody, await readJsonBody(req));
+          store.addFeed(me, session.teamId, text, nowIso);
+          return sendJson(res, 201, { ok: true });
+        }
+        return sendJson(res, 200, store.listFeed(session.teamId));
+
+      case '/api/challenges':
+        only('GET', 'POST');
+        if (method === 'POST') {
+          const c = parse(challengeBody, await readJsonBody(req));
+          checkDateWindow(c.date);
+          return sendJson(res, 201, store.createChallenge(me, session.teamId, c, nowIso));
+        }
+        return sendJson(res, 200, store.listChallenges(session.teamId));
+
+      case '/api/agents': {
+        only('GET');
+        const token = unseal(key, session.sealedToken, session.idHash);
+        if (token === null) {
+          store.deleteSession(session.idHash);
+          throw new HttpError(401, 'session_expired');
+        }
+        const r = await orqea.agents(token);
+        if (!r.ok) {
+          if (r.reason === 'unauthorized') {
+            store.deleteSession(session.idHash);
+            throw new HttpError(401, 'session_expired');
+          }
+          throw new HttpError(502, r.reason === 'invalid' ? 'orqea_invalid_response' : 'orqea_unavailable');
+        }
+        return sendJson(res, 200, r.data);
+      }
+    }
+
+    const m = /^\/api\/challenges\/([^/]+)\/respond$/.exec(pathname);
+    if (m) {
+      only('POST');
+      const id = parse(challengeId, m[1]);
+      const resp = parse(respondBody, await readJsonBody(req));
+      const challenge = store.getChallenge(session.teamId, id);
+      if (!challenge) throw new HttpError(404, 'not_found');
+      if (challenge.from.id === session.userId) throw new HttpError(403, 'own_challenge');
+      if (challenge.status !== 'pending') throw new HttpError(409, 'already_answered');
+      const status = resp.solved ? judge(resp, challenge.target) : 'lost';
+      if (!store.respondChallenge(session.teamId, id, me, resp, status)) throw new HttpError(409, 'already_answered');
+      return sendJson(res, 200, store.getChallenge(session.teamId, id));
+    }
+
+    throw new HttpError(404, 'not_found');
+  }
+
+  const server = createServer((req, res) => {
+    const started = req.url ?? '/';
+    const rawPath = started.split('?')[0] ?? '/';
+    res.setHeader('Content-Security-Policy', csp);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.on('finish', () => log(`${req.method ?? '?'} ${rawPath.slice(0, 200)} ${res.statusCode}`));
+
+    void (async (): Promise<void> => {
+      try {
+        if (rawPath === '/health') {
+          return sendJson(res, 200, { ok: true });
+        }
+        if (rawPath.startsWith('/api/')) {
+          const wait = ipLimiter.hit(`ip:${clientIp(req)}`, config.rateLimitPerMin);
+          if (wait !== null) throw new HttpError(429, 'rate_limited', { 'Retry-After': String(wait) });
+          const url = new URL(started, 'http://interlude.local');
+          return await handleApi(req, res, rawPath, url);
+        }
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          throw new HttpError(405, 'method_not_allowed', { Allow: 'GET, HEAD' });
+        }
+        await serveStatic(config.staticDir, rawPath, req, res);
+      } catch (e) {
+        if (res.headersSent) {
+          res.destroy();
+          return;
+        }
+        if (e instanceof HttpError) return sendJson(res, e.status, { error: e.code }, e.headers);
+        log(`error ${e instanceof Error ? e.name : 'unknown'}`);
+        sendJson(res, 500, { error: 'internal' });
+      }
+    })();
+  });
+  server.requestTimeout = 15_000;
+  server.headersTimeout = 10_000;
+
+  const sweeper = setInterval(() => {
+    ipLimiter.sweep();
+    userLimiter.sweep();
+    store.purgeExpiredSessions(now());
+  }, 60_000);
+  sweeper.unref();
+
+  return {
+    server,
+    close: () =>
+      new Promise<void>((resolve) => {
+        clearInterval(sweeper);
+        server.close(() => resolve());
+        server.closeAllConnections();
+      }),
+  };
+}

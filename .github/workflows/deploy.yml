@@ -1,8 +1,11 @@
 name: Deploy
 
+# Désactivé en déploiement automatique : Interlude n'est plus un site statique / iframe.
+# Il est branché dans Orqea « comme Filon » (jeton dans le fragment #orqea_token=) et
+# possède son propre serveur (Docker, voir README « Mise en service »). GitHub Pages ne peut
+# pas l'héberger (pas de serveur, pas de cookie de session). Le workflow reste déclenchable
+# à la main (workflow_dispatch) pour une démo statique en mode invité.
 on:
-  push:
-    branches: [claude/epic-tesla-fsj06j]
   workflow_dispatch:
 
 permissions:
