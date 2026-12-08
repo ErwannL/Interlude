@@ -134,6 +134,7 @@ function mount(
     callbacks.onMove();
     if (!isCorrect(card, columnId)) {
       state.errors++;
+      callbacks.onPenalty?.(PENALTY_SECONDS * 1000);
       const col = COLUMNS.find((c) => c.id === columnId);
       message.textContent = `Raté : ce n’est pas « ${col?.label} ». +${PENALTY_SECONDS} s (${state.errors} erreur${state.errors > 1 ? 's' : ''}).`;
       message.classList.add('is-error');

@@ -10,6 +10,8 @@ export interface Timer {
   /** Temps écoulé en ms (hors pauses). */
   elapsed(): number;
   isRunning(): boolean;
+  /** Ajoute une pénalité au temps (ms), en marche ou en pause. */
+  addPenalty(ms: number): void;
 }
 
 export function createTimer(clock: Clock = () => Date.now(), initialMs = 0): Timer {
@@ -37,6 +39,9 @@ export function createTimer(clock: Clock = () => Date.now(), initialMs = 0): Tim
       accumulated = elapsed();
       startedAt = null;
       return accumulated;
+    },
+    addPenalty(ms) {
+      if (Number.isFinite(ms) && ms > 0) accumulated += ms;
     },
     elapsed,
     isRunning: () => startedAt !== null,

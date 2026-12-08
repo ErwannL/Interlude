@@ -11,6 +11,7 @@ import {
   recordSolvedDay,
   saveProgress,
 } from './core/storage';
+import { watchStorage } from './core/sync';
 import { createProgressSession } from './core/session';
 import { createTimer, formatDuration } from './core/timer';
 import { isSoundEnabled, playSound, setSoundEnabled } from './core/sound';
@@ -24,6 +25,7 @@ const app: HTMLElement = root;
 const store = defaultStore();
 const today = dayKey();
 let cleanup: (() => void) | null = null;
+let homeShown = false;
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -38,6 +40,7 @@ function el<K extends keyof HTMLElementTagNameMap>(
 function render(...nodes: Node[]): void {
   cleanup?.();
   cleanup = null;
+  homeShown = false;
   app.replaceChildren(...nodes);
   app.focus();
 }
@@ -76,6 +79,7 @@ function showHome(): void {
     list,
     footer(),
   );
+  homeShown = true;
 }
 
 function soundToggle(): HTMLElement {
@@ -178,6 +182,7 @@ function startGame(game: AnyGame): void {
       onMove: () => {
         moves += 1;
       },
+      onPenalty: (ms) => timer.addPenalty(ms),
       onState: (state) => {
         session.setState(state);
         persist();
@@ -230,5 +235,8 @@ function showResult(game: AnyGame, outcome?: { failed: boolean; timeMs: number }
   );
 }
 
+watchStorage(() => {
+  if (homeShown) showHome();
+});
 window.addEventListener('hashchange', route);
 route();
