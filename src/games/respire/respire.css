@@ -1,0 +1,56 @@
+.respire-grid {
+  --n: 5;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(0.15rem, 1vw, 0.3rem);
+  width: min(100%, 26rem);
+  margin: 1rem auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.respire-row { display: flex; gap: clamp(0.15rem, 1vw, 0.3rem); }
+.respire-gridcell { flex: 1 1 0; min-width: 0; display: flex; }
+.respire-cell {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  cursor: pointer;
+  touch-action: none;
+}
+.respire-cell[data-path='true'] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.respire-cell[data-head='true'] { box-shadow: inset 0 0 0 3px var(--fg); }
+.respire-cell:focus-visible { outline: 3px solid #36c; outline-offset: 2px; }
+.respire-num {
+  position: relative;
+  z-index: 1;
+  font-size: clamp(1.1rem, 6vw, 1.7rem);
+  font-weight: 700;
+  line-height: 1;
+}
+.respire-cell[data-num]:not([data-num='']) .respire-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.8em;
+  height: 1.8em;
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--fg);
+  border: 2px solid var(--fg);
+}
+/* Segments reliant les cases du tracé (motif en plus de la couleur : trait épais clair). */
+.respire-link { position: absolute; background: var(--accent-fg); opacity: 0.9; }
+.respire-link[hidden] { display: none; }
+.respire-link-u { left: 42%; width: 16%; top: 0; height: 50%; }
+.respire-link-d { left: 42%; width: 16%; bottom: 0; height: 50%; }
+.respire-link-l { top: 42%; height: 16%; left: 0; width: 50%; }
+.respire-link-r { top: 42%; height: 16%; right: 0; width: 50%; }
+.respire-rule { text-align: center; margin: 0; }
+.respire-actions { display: flex; gap: 0.5rem; justify-content: center; margin-top: 0.75rem; flex-wrap: wrap; }
+@media (prefers-reduced-motion: no-preference) {
+  .respire-cell { transition: background-color 0.12s; }
+}
