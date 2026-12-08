@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { createRng, dailySeed } from '../../core/seed';
+import { UNIQUENESS_DAYS, uniquenessDays } from '../../core/uniqueness-days';
 import { entracteGame } from './index';
 import { type Cell, findErrors, generate, isSolved, solve, solveOne } from './logic';
 
@@ -10,9 +11,9 @@ function day(i: number): string {
 const puzzleFor = (i: number) => generate(createRng(dailySeed('entracte', day(i))));
 
 describe('entracte', () => {
-  it('100 graines : solution unique et conforme aux règles', () => {
-    for (let i = 0; i < 100; i++) {
-      const p = puzzleFor(i);
+  it(`${UNIQUENESS_DAYS} graines : solution unique et conforme aux règles`, () => {
+    for (const dayStr of uniquenessDays) {
+      const p = generate(createRng(dailySeed('entracte', dayStr)));
       expect(solve(p, 2)).toBe(1);
       const sol = solveOne(p) as Cell[];
       expect(isSolved(sol, p.size)).toBe(true);

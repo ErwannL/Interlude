@@ -1,11 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createRng, dailySeed } from '../../core/seed';
+import { UNIQUENESS_DAYS, uniquenessDays } from '../../core/uniqueness-days';
 import { FALLBACK_ZONES, findConflicts, generate, isSolved, solve, type PausaPuzzle } from './logic';
 
-const days = Array.from({ length: 100 }, (_, i) => {
-  const d = new Date(Date.UTC(2026, 0, 1 + i));
-  return d.toISOString().slice(0, 10);
-});
 const make = (day: string): PausaPuzzle => generate(createRng(dailySeed('pausa', day)));
 
 /** Énumère la solution unique par force brute (indépendant du solveur). */
@@ -29,9 +26,9 @@ function bruteSolution(p: PausaPuzzle): number[][] {
 }
 
 describe('pausa', () => {
-  it('100 graines : exactement 1 solution, zones conformes', () => {
+  it(`${UNIQUENESS_DAYS} graines : exactement 1 solution, zones conformes`, () => {
     const times: number[] = [];
-    for (const day of days) {
+    for (const day of uniquenessDays) {
       const t = performance.now();
       const p = make(day);
       times.push(performance.now() - t);

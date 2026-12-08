@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createRng, dailySeed } from '../../core/seed';
+import { UNIQUENESS_DAYS, uniquenessDays } from '../../core/uniqueness-days';
 import { sidequestGame } from './index';
 import { score } from './logic';
 import { ACCEPTED, SOLUTIONS, isAccepted, normalize } from './words';
@@ -69,9 +70,8 @@ describe('listes de mots', () => {
 });
 
 describe('generate / solve', () => {
-  it('100 graines : mot valide, solution unique', () => {
-    for (let d = 1; d <= 100; d++) {
-      const day = `2026-${String(1 + Math.floor((d - 1) / 28)).padStart(2, '0')}-${String(((d - 1) % 28) + 1).padStart(2, '0')}`;
+  it(`${UNIQUENESS_DAYS} graines : mot valide, solution unique`, () => {
+    for (const day of uniquenessDays) {
       const puzzle = sidequestGame.generate(createRng(dailySeed('sidequest', day)));
       expect(SOLUTIONS).toContain(puzzle.target);
       expect(sidequestGame.solve?.(puzzle, 2)).toBe(1);

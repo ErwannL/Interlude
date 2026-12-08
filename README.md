@@ -20,7 +20,7 @@ Pour tester la connexion Orqea en local, construire puis lancer le serveur (voir
 | `npm run dev` | Serveur de développement Vite (front seul, mode invité) |
 | `npm run lint` | ESLint (flat config, typescript-eslint) |
 | `npm run typecheck` | `tsc --noEmit` pour le front puis pour le serveur |
-| `npm test` | Tests unitaires et serveur (Vitest) |
+| `npm test` | Tests unitaires et serveur (Vitest). `UNIQUENESS_DAYS=<n>` règle le nombre de jours d'unicité des solutions testés par jeu (365 par défaut, à partir du 2027-01-01). |
 | `npm run test:e2e` | Tests e2e (Playwright), voir ci-dessous |
 | `npm run build` | Typecheck puis build du front dans `dist/` |
 | `npm run build:server` | Compile le serveur dans `dist-server/` |
@@ -115,9 +115,9 @@ curl http://127.0.0.1:8787/health   # {"ok":true}
 Détail complet dans [`CONTRAT_ORQEA.md`](CONTRAT_ORQEA.md). Orqea doit :
 
 - exposer une application `interlude` dans son catalogue et ouvrir `https://<interlude>/#orqea_token=<jeton>` ;
-- émettre un jeton dédié (portée `app:interlude`, lecture seule, 12 h, usage multiple, révocable) ;
+- émettre un jeton dédié (PAT `orqea_pat_…`, portée `interlude`, lecture seule, longue durée, usage multiple, révoqué si `token_version` change : Interlude gère le `401` à tout moment) ;
 - fournir `GET /api/apps/interlude/me` (`{ user: { id, displayName }, board: { id, name } }`) et `GET /api/apps/interlude/agents` (`{ tasks, done }`), authentifiées par `Authorization: Bearer <jeton>`, appelées uniquement depuis le serveur d'Interlude ;
-- répondre 401/403 pour un jeton invalide ou expiré.
+- répondre 401/403 pour un jeton invalide, révoqué ou de mauvaise portée.
 
 Interlude n'envoie à Orqea que le jeton ; aucun résultat de jeu ne lui est transmis.
 

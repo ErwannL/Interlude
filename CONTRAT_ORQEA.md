@@ -1,37 +1,47 @@
 # Contrat Orqea ↔ Interlude
 
-Document pour l'agent du repo Orqea. Interlude (repo séparé) est branché dans Orqea « comme Filon » : Orqea ouvre Interlude avec un jeton dans le fragment d'URL, Interlude a son propre petit serveur et rappelle Orqea avec ce jeton. Les décisions marquées **provisoire** sont à confirmer ou à remplacer par l'agent Orqea ; Interlude s'adapte en changeant `server/src/orqea.ts` seulement.
+Document pour l'agent du repo Orqea. Interlude (repo séparé) est branché dans Orqea « comme Filon » (et Poche) : Orqea ouvre Interlude avec un jeton d'accès personnel (PAT) dans le fragment d'URL, Interlude a son propre petit serveur et rappelle Orqea avec ce jeton. Les décisions marquées **provisoire** sont à confirmer ou à remplacer par l'agent Orqea ; Interlude s'adapte en changeant `server/src/orqea.ts` seulement. Référence côté Orqea : carte #216 (lecture seule).
+
+La checklist exécutable des travaux côté Orqea est au §8.
 
 ## 1. Entrée de catalogue attendue
 
-Une application « Interlude » dans le catalogue des apps branchées, sur le modèle de Filon :
+Le catalogue d'Orqea est du code (`backend/src/apps/appCatalog.js`). Interlude y est une application « liée par jeton », comme Poche et Filon :
 
 | Champ | Valeur |
 |---|---|
 | `key` | `interlude` |
 | Nom affiché | Interlude |
 | Libellé | « Détendez-vous pendant que vos agents traitent vos tâches. » |
-| URL d'ouverture | URL publique d'Interlude (ex. `https://interlude.orqea.example`), configurable côté Orqea |
-| Mode d'ouverture | nouvel onglet ou iframe ; si iframe, l'origine d'Orqea doit figurer dans `FRAME_ANCESTORS` d'Interlude |
+| `link` | `'token'` |
+| `tokenName` | `'Interlude (liaison)'` |
+| `tokenScope` | `'interlude'` (voir §5) |
+| `urlEnv` | `'INTERLUDE_PUBLIC_URL'` (URL publique d'Interlude, ex. `https://interlude.orqea.example`) |
+| Mode d'ouverture | même onglet (`location.assign` depuis la page `/apps`, comme les autres apps liées). Aucune iframe : `FRAME_ANCESTORS` d'Interlude reste `'self'`. |
+
+Visibilité (côté Orqea, déjà en place pour les autres apps) : l'app n'apparaît que si `INTERLUDE_PUBLIC_URL` est configurée (`isAppConfigured`) **et** que l'utilisateur a un droit dans `app_access_grants` (console admin, `/api/admin/app-access*`). Sans droit : `404` ; sans URL configurée : `503`. Comme les autres apps compagnes, Interlude n'apparaît jamais dans la barre latérale ; elle a une tuile sur la page `/apps`.
 
 ## 2. Liaison par jeton (fragment d'URL)
 
-Orqea émet un jeton **dédié à Interlude** (scope `app:interlude`, voir §5) et ouvre :
+Au clic sur la tuile, Orqea mint un jeton dédié (`mintLink`, `backend/src/apps/pocheLink.js`) : un PAT nommé `tokenName` avec la portée `tokenScope`, en révoquant le précédent de même nom, puis redirige vers :
 
 ```
-https://<interlude>/#orqea_token=<jeton>
+https://<interlude>/#orqea_token=<PAT>
 ```
 
-- Le jeton est dans le **fragment** (`#`), jamais dans la query : il n'est donc ni envoyé au serveur d'Interlude à l'ouverture, ni dans les journaux de proxy, ni dans `Referer`.
+- Le PAT a la forme `orqea_pat_<64 hex>` ; Orqea n'en conserve que le SHA-256. Il est présenté en `Authorization: Bearer <PAT>`.
+- Le jeton est dans le **fragment** (`#`), jamais dans la query : il n'est donc ni envoyé au serveur d'Interlude à l'ouverture, ni dans les journaux de proxy, ni dans `Referer`. Le nom du paramètre est exactement `orqea_token`.
 - Le navigateur d'Interlude lit le fragment, l'efface aussitôt de l'URL (`history.replaceState`), puis l'envoie une fois à `POST /api/session` (corps JSON `{ "orqeaToken": "<jeton>" }`).
-- Le serveur d'Interlude valide le jeton auprès d'Orqea (§3), crée sa propre session (cookie `HttpOnly`) et conserve le jeton **scellé** (AES-256-GCM, jamais renvoyé ni journalisé) pour appeler `/agents` pendant 12 h au plus.
-- Charset conseillé du jeton : `[A-Za-z0-9._~+/=-]`, 8192 caractères maximum.
+- Le serveur d'Interlude valide le jeton auprès d'Orqea (§3), crée sa propre session (cookie `HttpOnly`, 12 h) et conserve le jeton **scellé** (AES-256-GCM, jamais renvoyé ni journalisé) pour appeler `/agents`.
+- Format toléré par Interlude : `[A-Za-z0-9._~+/=-]`, 8192 caractères maximum (le PAT Orqea y entre largement).
 
 ## 3. Routes qu'Interlude appelle (côté serveur, jamais depuis le navigateur)
 
 Base : `ORQEA_API_URL` (sans slash final). Authentification : `Authorization: Bearer <jeton>`. Délai d'attente d'Interlude : 5 s, pas de redirection suivie. Réponses : `Content-Type: application/json`, 256 Kio maximum.
 
-Codes : `200` succès ; `401` ou `403` jeton invalide, expiré ou révoqué (Interlude termine alors la session) ; tout autre statut ou une réponse hors schéma est traité comme « Orqea indisponible » (Interlude répond 502 à son navigateur). Tout champ supplémentaire est ignoré.
+Codes : `200` succès ; `401` ou `403` jeton invalide, révoqué ou de mauvaise portée (`403 TOKEN_SCOPE`) (Interlude termine alors la session) ; tout autre statut ou une réponse hors schéma est traité comme « Orqea indisponible » (Interlude répond 502 à son navigateur). Tout champ supplémentaire est ignoré.
+
+Revalidation : Interlude rappelle `/me` avec le jeton au plus toutes les 5 min (`ORQEA_REVALIDATE_SECONDS`, défaut 300) tant que la session est utilisée. `401`/`403` termine immédiatement la session Interlude. Erreur réseau, délai de 5 s ou `5xx` : Interlude continue de servir (disponibilité d'abord) et journalise un avertissement sans jeton. Charge : environ un appel `/me` par session active toutes les 5 min.
 
 ### `GET /api/apps/interlude/me`
 
@@ -61,22 +71,24 @@ Tâches d'agents en cours de l'utilisateur et tâches récemment terminées, pou
 - `done` : 50 éléments maximum, tâches terminées récemment (fenêtre libre, conseil : 10 dernières minutes ou les 20 dernières) ; `at` en ISO 8601 avec fuseau (`Z` ou décalage). Interlude interroge environ toutes les 5 à 10 s et déduplique par `taskId`.
 - Les deux tableaux sont obligatoires (vides si rien).
 - Seules les tâches de l'utilisateur du jeton doivent être renvoyées (ou celles de son tableau, au choix de l'agent Orqea, à documenter).
+- **Source côté Orqea** : `cards.agent_run_status` ∈ `idle | queued | running | done | error | cancelled`. `tasks` = cartes de l'utilisateur en `queued` ou `running` ; `done` = cartes passées à `done` récemment. Orqea n'émet aujourd'hui aucune notification « run d'agent terminé » et les apps compagnes n'ont pas d'accès socket : cette route **pollable** est donc la seule voie, à créer côté Orqea. `progress` : `0` pour `queued`, la valeur du run si disponible, sinon `0.5` pour `running` (indicatif).
 
 ## 4. Équipe : proposition « membres du tableau » (provisoire)
 
-Orqea n'a pas de notion d'équipe. Proposition retenue provisoirement par Interlude : **équipe = membres d'un tableau Orqea**, `team.id = board.id`. Conséquences :
+Orqea n'a pas de notion d'équipe. Le plus proche est le tableau et ses membres (`GET /api/boards/:id/members`). Proposition retenue provisoirement par Interlude : **équipe = membres d'un tableau Orqea**, `team.id = board.id`. Conséquences :
 
-- `/me` doit renvoyer le tableau « courant » de l'utilisateur (celui depuis lequel il a ouvert Interlude, ou son tableau principal) ; l'identifiant du tableau est la clé d'isolation des données d'équipe.
+- `/me` doit renvoyer le tableau « courant » de l'utilisateur (son tableau principal, ou le dernier utilisé) ; l'identifiant du tableau est la clé d'isolation des données d'équipe. Comme la liaison se fait depuis la page `/apps` (pas depuis un tableau), il n'y a pas de tableau « d'origine » : la règle de choix est à fixer côté Orqea et à documenter.
 - Un utilisateur qui change de tableau voit un autre classement (ses résultats restent rattachés au tableau où ils ont été joués).
 - Alternatives possibles, au choix de l'agent Orqea : espace de travail / organisation, ou un nouvel objet « équipe ». Il suffit que `/me` expose un `board.id` stable qui représente le groupe ; Interlude n'a besoin d'aucun autre changement.
 
-## 5. Jeton : portée et durée de vie attendues
+## 5. Jeton : portée et durée de vie
 
-- **Portée dédiée** (`app:interlude`) : le jeton ne donne accès qu'à `/api/apps/interlude/me` et `/api/apps/interlude/agents`, pas au reste de l'API Orqea. En lecture seule.
-- **Durée** : au moins 12 h (durée de la session Interlude), idéalement 12 h exactes avec expiration absolue. Si Orqea impose moins, Interlude traite le `401` suivant comme une fin de session : le navigateur doit alors rouvrir Interlude depuis Orqea (nouveau jeton).
-- **Usage multiple** : le jeton est présenté plusieurs fois (une fois pour `/me`, puis à chaque appel `/agents`) : il ne doit pas être à usage unique.
-- **Révocation** : une déconnexion Orqea ou un retrait du tableau doit rendre le jeton invalide (`401`).
-- Interlude ne demande jamais de rafraîchissement ; il ne stocke le jeton que scellé et le supprime à la déconnexion, à l'expiration de session, ou à un `401` d'Orqea.
+- **Portée dédiée `interlude`** (à ajouter dans `backend/src/auth/tokenScopes.js`, avec les clés i18n `settings.api_tokens.scope.*`) : comme la portée de Filon donne `/api/filon` + `/api/v1/me`, celle d'Interlude donne **uniquement** `/api/apps/interlude/*` (+ `/api/v1/me`). Toute autre route répond `403 TOKEN_SCOPE`. Lecture seule.
+- **Durée de vie** : le PAT est **longue durée** (pas d'expiration à 12 h) ; il vit jusqu'à révocation. Il est révoqué quand `users.token_version` change (changement de mot de passe, déconnexion globale), quand l'utilisateur le supprime dans ses réglages, ou quand une nouvelle liaison est créée (`mintLink` révoque le PAT précédent de même nom : ouvrir Interlude depuis un second appareil invalide le premier).
+- **Conséquence pour Interlude** : un `401` peut survenir à tout moment, pas seulement après 12 h. Le serveur traite tout `401`/`403` d'Orqea comme une fin de session : il supprime le jeton scellé et la session, répond `401` au navigateur, qui passe en mode invité et invite à rouvrir Interlude depuis Orqea (nouvelle liaison, nouveau PAT). Les 12 h sont uniquement la durée de la **session Interlude** (cookie), pas celle du jeton ; passé ce délai, la session expire même si le PAT est encore valide, et l'utilisateur relie à nouveau.
+- **Révocation effective** : la révocation d'un jeton côté Orqea est effective dans Interlude sous `ORQEA_REVALIDATE_SECONDS` (5 min par défaut), sauf si Orqea est injoignable ; `/me` doit donc répondre `401`/`403` de façon fiable pour un jeton révoqué.
+- **Usage multiple** : le PAT est présenté plusieurs fois (une fois pour `/me`, puis à chaque appel `/agents`) ; il n'est pas à usage unique.
+- Interlude ne demande jamais de rafraîchissement ; il ne stocke le jeton que scellé et le supprime à la déconnexion, à l'expiration de session, à la suppression du compte, ou à un `401`/`403` d'Orqea.
 
 ## 6. Variables d'environnement
 
@@ -85,10 +97,10 @@ Côté Interlude (voir `.env.example`) :
 | Variable | Valeur |
 |---|---|
 | `ORQEA_API_URL` | URL de base de l'API Orqea (HTTPS en production) |
-| `FRAME_ANCESTORS` | origine(s) d'Orqea si Interlude est ouvert en iframe |
+| `FRAME_ANCESTORS` | `'self'` (défaut) : Interlude est ouvert dans le même onglet, pas en iframe |
 | `SESSION_SECRET`, `COOKIE_SECURE`, `DB_PATH`, `PORT`, `TRUST_PROXY` | propres à Interlude, sans lien avec Orqea |
 
-Côté Orqea (à définir par son agent) : URL publique d'Interlude pour construire le lien d'ouverture, et réglage de la durée du jeton.
+Côté Orqea (à définir par son agent) : `INTERLUDE_PUBLIC_URL` (URL publique d'Interlude, utilisée par le catalogue et pour la redirection `#orqea_token=`). Aucun réglage de durée : le PAT est révoqué, pas expiré.
 
 ## 7. Sécurité et RGPD
 
@@ -96,3 +108,37 @@ Côté Orqea (à définir par son agent) : URL publique d'Interlude pour constru
 - Données conservées par Interlude : identifiant et nom affiché Orqea, résultats, messages du fil, défis. Export (`GET /api/me/export`) et suppression (`DELETE /api/me`) disponibles pour l'utilisateur connecté.
 - CORS : non nécessaire, tous les appels vers Orqea partent du serveur d'Interlude.
 - CSP d'Interlude : `default-src 'self'`, aucune requête du navigateur vers Orqea.
+
+## 8. À créer côté Orqea (checklist pour l'agent Orqea)
+
+Toutes les tâches sont dans le repo Orqea ; rien n'est à changer dans Interlude si elles sont faites telles quelles (les routes et schémas ci-dessous sont exactement ceux que valide `server/src/orqea.ts`).
+
+1. **Entrée de catalogue** dans `backend/src/apps/appCatalog.js` : `{ key: 'interlude', link: 'token', tokenName: 'Interlude (liaison)', tokenScope: 'interlude', urlEnv: 'INTERLUDE_PUBLIC_URL' }` + nom et libellé (§1), sur le modèle de Poche et Filon (`isAppConfigured`, `mintLink`).
+2. **Nouvelle portée `interlude`** dans `backend/src/auth/tokenScopes.js` : autorise `/api/apps/interlude/*` et `/api/v1/me`, rien d'autre (`403 TOKEN_SCOPE` sinon) ; ajouter les clés i18n `settings.api_tokens.scope.interlude` (et sa description) dans toutes les langues.
+3. **Routes** (auth `Authorization: Bearer <PAT>`, portée `interlude` obligatoire, `Content-Type: application/json`, 256 Kio max) :
+
+   `GET /api/apps/interlude/me` répond `200` :
+   ```json
+   {
+     "user":  { "id": "string, 1..128 caractères imprimables (id stable)", "displayName": "string, 1..200" },
+     "board": { "id": "string, 1..200 (stable)", "name": "string, 1..200" }
+   }
+   ```
+
+   `GET /api/apps/interlude/agents` répond `200` :
+   ```json
+   {
+     "tasks": [ { "id": "string 1..200", "title": "string 1..300", "progress": 0.5 } ],
+     "done":  [ { "taskId": "string 1..200", "title": "string 1..300", "at": "2026-12-09T11:00:00Z" } ]
+   }
+   ```
+   `tasks` et `done` : obligatoires, 50 éléments max chacun ; `progress` entre 0 et 1 ; `at` en ISO 8601 avec `Z` ou décalage. Source : `cards.agent_run_status` (§3). `done` : les 20 dernières tâches terminées ou celles des 10 dernières minutes.
+   Erreurs : `401` jeton absent, invalide ou révoqué ; `403` mauvaise portée. Tout autre statut = « indisponible » pour Interlude. Ne pas rediriger (Interlude refuse les redirections).
+4. **Choix de l'équipe** : trancher (tableau principal de l'utilisateur recommandé ; autres options au §4) et documenter la règle ; `board.id` doit rester stable, il isole les données d'équipe d'Interlude. Données à partir de `GET /api/boards/:id/members` si besoin.
+5. **Droits d'accès** : ajouter `interlude` aux apps gérables dans `app_access_grants` et la console admin (`/api/admin/app-access*`) ; accorder le droit aux utilisateurs voulus. Sans droit : `404` ; sans `INTERLUDE_PUBLIC_URL` : `503`.
+6. **Tuile et logo** : entrée dans `frontend/src/config/companionAppBrands.js` + logo dans `frontend/public/companion-apps/` (SVG, à reprendre du logo d'Interlude). Ouverture dans le même onglet via `location.assign` (`frontend/src/hooks/useCompanionApps.js`) ; jamais dans la barre latérale.
+7. **Déploiement** : héberger Interlude à côté d'Orqea sur les VM Oracle, sur le modèle de `deploy/oracle/filon.sh` (image Docker d'Interlude, `compose.yaml`, volume `/data` à sauvegarder, reverse proxy HTTPS avec `TRUST_PROXY=true`).
+8. **Variables d'environnement** :
+   - Orqea : `INTERLUDE_PUBLIC_URL`.
+   - Interlude : `ORQEA_API_URL` (HTTPS), `SESSION_SECRET` (32 caractères minimum), `COOKIE_SECURE=true`, `TRUST_PROXY=true`, `FRAME_ANCESTORS='self'`, `DB_PATH`, `PORT`.
+9. **Tests côté Orqea** : lien sans droit (404), non configuré (503), mauvaise portée (403), PAT révoqué après changement de `token_version` (401), schémas ci-dessus respectés.

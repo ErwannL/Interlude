@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { createRng, dailySeed } from '../../core/seed';
+import { UNIQUENESS_DAYS, uniquenessDays } from '../../core/uniqueness-days';
 import { sprintGame } from './index';
 import { CARDS_PER_COLUMN, CATALOG, COLUMNS, generate, matchingColumns, solve } from './logic';
 
@@ -8,9 +9,9 @@ const day = (i: number): string => new Date(Date.UTC(2026, 11, 8 + i)).toISOStri
 const puzzleFor = (i: number) => generate(createRng(dailySeed('sprint', day(i))));
 
 describe('sprint logique', () => {
-  it('100 graines : chaque carte a exactement une colonne, solution unique', () => {
-    for (let i = 0; i < 100; i++) {
-      const p = puzzleFor(i);
+  it(`${UNIQUENESS_DAYS} graines : chaque carte a exactement une colonne, solution unique`, () => {
+    for (const dayStr of uniquenessDays) {
+      const p = generate(createRng(dailySeed('sprint', dayStr)));
       expect(p.cards).toHaveLength(COLUMNS.length * CARDS_PER_COLUMN);
       expect(new Set(p.cards.map((c) => c.id)).size).toBe(p.cards.length);
       for (const c of p.cards) expect(matchingColumns(c.text)).toEqual([c.column]);
