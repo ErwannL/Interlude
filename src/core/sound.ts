@@ -4,7 +4,7 @@ import { type KeyValueStore, defaultStore } from './storage';
 
 export const SOUND_KEY = 'interlude:v1:sound';
 
-export type SoundKind = 'success' | 'failure';
+export type SoundKind = 'success' | 'failure' | 'notify';
 
 export function isSoundEnabled(store: KeyValueStore = defaultStore()): boolean {
   try {
@@ -26,6 +26,7 @@ export function setSoundEnabled(enabled: boolean, store: KeyValueStore = default
 const NOTES: Record<SoundKind, readonly number[]> = {
   success: [523.25, 659.25, 783.99],
   failure: [392, 329.63],
+  notify: [659.25, 880],
 };
 
 let ctx: AudioContext | null = null;

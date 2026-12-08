@@ -16,6 +16,9 @@ import { createTimer, formatDuration } from './core/timer';
 import { isSoundEnabled, playSound, setSoundEnabled } from './core/sound';
 import { gameIcon, logo } from './ui/icons';
 import { findLegal, legalPages } from './ui/legal';
+import { getParentWindow, parseAllowedOrigins, startBridge } from './orqea/bridge';
+import { onSessionChange } from './orqea/session';
+import { type OrqeaUi, mountOrqeaUi } from './orqea/ui';
 
 const root = document.getElementById('app');
 if (!root) throw new Error('#app introuvable');
@@ -232,3 +235,22 @@ function showResult(game: AnyGame, outcome?: { failed: boolean; timeMs: number }
 
 window.addEventListener('hashchange', route);
 route();
+
+// Intégration Orqea : sans iframe, sans origine autorisée ou sans jeton, on reste en mode invité.
+let orqeaUi: OrqeaUi | null = null;
+onSessionChange((session) => {
+  if (session && !orqeaUi) orqeaUi = mountOrqeaUi(document.body, () => playSound('notify', store));
+  else if (!session && orqeaUi) {
+    orqeaUi.destroy();
+    orqeaUi = null;
+  }
+});
+startBridge({
+  allowedOrigins: parseAllowedOrigins(import.meta.env.VITE_ORQEA_ORIGINS),
+  parent: getParentWindow(),
+  target: window,
+  events: {
+    onProgress: (msg) => orqeaUi?.setProgress(msg.tasks),
+    onTaskDone: (msg) => orqeaUi?.toast(msg),
+  },
+});

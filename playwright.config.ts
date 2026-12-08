@@ -28,10 +28,24 @@ export default defineConfig({
       },
     },
   ],
-  webServer: {
-    command: 'npm run build && npm run preview -- --port 4173 --strictPort',
-    url: 'http://localhost:4173',
-    reuseExistingServer: !process.env['CI'],
-    timeout: 120_000,
-  },
+  webServer: [
+    {
+      // VITE_ORQEA_ORIGINS : l'hôte Orqea simulé (port 4174) est la seule origine autorisée.
+      command: 'VITE_ORQEA_ORIGINS=http://localhost:4174 npm run build && npm run preview -- --port 4173 --strictPort --bypass-lock',
+      url: 'http://localhost:4173',
+      reuseExistingServer: !process.env['CI'],
+      timeout: 120_000,
+    },
+    // Hôte Orqea simulé, servi uniquement pour les tests (origine autorisée, puis origine hostile).
+    {
+      command: 'npx vite preview --outDir e2e/host --port 4174 --strictPort --bypass-lock',
+      url: 'http://localhost:4174/orqea-host.html',
+      reuseExistingServer: !process.env['CI'],
+    },
+    {
+      command: 'npx vite preview --outDir e2e/host --port 4175 --strictPort --bypass-lock',
+      url: 'http://localhost:4175/orqea-host.html',
+      reuseExistingServer: !process.env['CI'],
+    },
+  ],
 });

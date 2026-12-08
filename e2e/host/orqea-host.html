@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Hôte Orqea (tests e2e uniquement)</title>
+    <style>
+      body { font-family: sans-serif; margin: 1rem; }
+      iframe { width: 100%; height: 640px; border: 1px solid #888; }
+    </style>
+  </head>
+  <body>
+    <h1>Orqea (simulé)</h1>
+    <p id="log" role="log"></p>
+    <button id="send-progress" type="button">Envoyer progression</button>
+    <button id="send-done" type="button">Envoyer task-done</button>
+    <button id="send-bad-auth" type="button">Envoyer auth invalide</button>
+    <iframe id="interlude" title="Interlude"></iframe>
+    <script>
+      // Page servie uniquement pendant les tests (jamais déployée). Paramètres : ?app=<origine d'Interlude>&force=1
+      const params = new URLSearchParams(location.search);
+      const appOrigin = params.get('app') || 'http://localhost:4173';
+      const force = params.get('force') === '1';
+      const frame = document.getElementById('interlude');
+      const log = document.getElementById('log');
+      const say = (t) => { log.textContent += t + ' | '; };
+      const send = (msg) => frame.contentWindow.postMessage(msg, appOrigin);
+
+      const auth = () => ({
+        v: 1, type: 'orqea:auth', token: 'jeton-de-test',
+        expiresAt: Date.now() + 10 * 60 * 1000,
+        user: { id: 'u1', displayName: 'Alice Martin' },
+        team: { id: 't1', name: 'Équipe Test' },
+      });
+      const progress = () => ({
+        v: 1, type: 'orqea:agent-progress',
+        tasks: [
+          { id: 'a1', title: 'Rédiger le rapport', progress: 0.4 },
+          { id: 'a2', title: 'Trier les tickets', progress: 0.75 },
+        ],
+      });
+
+      window.addEventListener('message', (e) => {
+        if (e.origin !== appOrigin || e.source !== frame.contentWindow) return;
+        if (e.data && e.data.v === 1 && e.data.type === 'interlude:ready') {
+          say('ready');
+          send(auth());
+          send(progress());
+        }
+      });
+      if (force) frame.addEventListener('load', () => setTimeout(() => { send(auth()); send(progress()); }, 500));
+
+      document.getElementById('send-progress').addEventListener('click', () => send(progress()));
+      document.getElementById('send-done').addEventListener('click', () =>
+        send({ v: 1, type: 'orqea:task-done', taskId: 'a1', title: 'Rédiger le rapport' }));
+      document.getElementById('send-bad-auth').addEventListener('click', () => send({ v: 2, type: 'orqea:auth' }));
+
+      frame.src = appOrigin + '/';
+    </script>
+  </body>
+</html>
