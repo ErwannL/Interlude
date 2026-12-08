@@ -50,3 +50,10 @@ e2e/                  parcours Playwright
 ## Ajouter un jeu
 
 Implémenter `GameDefinition` (`generate(rng)` n'utilise que le PRNG fourni, `solve` borne le nombre de solutions, `mount` appelle `onMove` / `onSolved`), puis l'ajouter à `src/games/index.ts`.
+
+## Identité
+
+- Charte : `src/theme.css` (jetons clair/sombre, contrastes AA vérifiés par `src/theme.test.ts`).
+- Logo : `src/assets/logo.svg`, favicon `public/favicon.svg`, icônes de jeux `src/ui/icons.ts`.
+- Sons doux (WebAudio, sans fichier) : désactivés par défaut, préférence dans `localStorage` (`interlude:v1:sound`).
+- Pages légales (provisoires) : `#/mentions-legales`, `#/confidentialite`, `#/cgu`.

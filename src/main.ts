@@ -1,3 +1,4 @@
+import './theme.css';
 import './style.css';
 import type { AnyGame, GameInstance } from './core/game';
 import { games } from './games';
@@ -12,6 +13,9 @@ import {
 } from './core/storage';
 import { createProgressSession } from './core/session';
 import { createTimer, formatDuration } from './core/timer';
+import { isSoundEnabled, playSound, setSoundEnabled } from './core/sound';
+import { gameIcon, logo } from './ui/icons';
+import { findLegal, legalPages } from './ui/legal';
 
 const root = document.getElementById('app');
 if (!root) throw new Error('#app introuvable');
@@ -46,7 +50,7 @@ function showHome(): void {
     const card = el(
       'button',
       { type: 'button', className: 'btn game-card' },
-      el('span', { className: 'icon', ariaHidden: 'true' }, game.icon),
+      gameIcon(game.id),
       el('span', {}, game.name),
     );
     const finished = progress?.solved === true || progress?.failed === true;
@@ -59,11 +63,61 @@ function showHome(): void {
     list.append(el('li', {}, card));
   }
   render(
-    el('h1', {}, 'Interlude'),
-    el('p', { className: 'tagline' }, 'Détendez-vous pendant que vos agents traitent vos tâches.'),
+    soundToggle(),
+    el('div', { className: 'hero' }, logo(), el('h1', {}, 'Interlude')),
+    el('p', { className: 'tagline lead' }, 'Détendez-vous pendant que vos agents traitent vos tâches.'),
+    el(
+      'p',
+      {},
+      'Un puzzle par jeu et par jour, identique pour toute l’équipe, à résoudre en 2 à 5 minutes. Votre progression reste dans votre navigateur.',
+    ),
     el('p', { className: 'muted' }, `${today}${streak > 0 ? ` · 🔥 ${streak}` : ''}`),
+    el('h2', {}, 'Les jeux du jour'),
     list,
+    footer(),
   );
+}
+
+function soundToggle(): HTMLElement {
+  const btn = el('button', { type: 'button', className: 'btn' });
+  const sync = (): void => {
+    const on = isSoundEnabled(store);
+    btn.textContent = on ? 'Sons : activés' : 'Sons : désactivés';
+    btn.setAttribute('aria-pressed', String(on));
+  };
+  btn.addEventListener('click', () => {
+    setSoundEnabled(!isSoundEnabled(store), store);
+    sync();
+    playSound('success', store);
+  });
+  sync();
+  return el('div', { className: 'toolbar' }, btn);
+}
+
+function footer(): HTMLElement {
+  const items = legalPages.map((p) => el('li', {}, el('a', { href: `#/${p.slug}` }, p.title)));
+  return el('footer', { className: 'site-footer' }, el('nav', { ariaLabel: 'Informations légales' }, el('ul', {}, ...items)));
+}
+
+function showLegal(slug: string): void {
+  const page = findLegal(slug);
+  if (!page) {
+    showHome();
+    return;
+  }
+  const sections = page.sections.flatMap((s) => [el('h2', {}, s.heading), el('p', {}, s.text)]);
+  const back = el('a', { href: '#/' }, '← Accueil');
+  render(
+    el('p', {}, back),
+    el('article', { className: 'legal' }, el('h1', {}, page.title), ...sections),
+    footer(),
+  );
+}
+
+function route(): void {
+  const m = /^#\/([\w-]+)$/.exec(location.hash);
+  if (m && findLegal(m[1] as string)) showLegal(m[1] as string);
+  else showHome();
 }
 
 function startGame(game: AnyGame): void {
@@ -112,7 +166,7 @@ function startGame(game: AnyGame): void {
 
   render(
     el('div', { className: 'bar' }, back, timerEl),
-    el('h1', {}, `${game.icon} ${game.name}`),
+    el('h1', {}, gameIcon(game.id), game.name),
     stage,
   );
   cleanup = stop;
@@ -132,6 +186,7 @@ function startGame(game: AnyGame): void {
         const timeMs = timer.stop();
         timerEl.textContent = formatDuration(timeMs);
         persist(true);
+        playSound('success', store);
         recordSolvedDay(today, store);
         resultTimer = window.setTimeout(() => showResult(game, { failed: false, timeMs }), 600);
       },
@@ -139,6 +194,7 @@ function startGame(game: AnyGame): void {
         const timeMs = timer.stop();
         timerEl.textContent = formatDuration(timeMs);
         persist(false, true);
+        playSound('failure', store);
         resultTimer = window.setTimeout(() => showResult(game, { failed: true, timeMs }), 2500);
       },
     },
@@ -167,11 +223,12 @@ function showResult(game: AnyGame, outcome?: { failed: boolean; timeMs: number }
   const home = el('button', { type: 'button', className: 'btn' }, 'Retour à l’accueil');
   home.addEventListener('click', showHome);
   render(
-    el('h1', {}, failed ? `${game.icon} Raté…` : `${game.icon} Bravo !`),
+    el('h1', {}, gameIcon(game.id), failed ? 'Raté…' : 'Bravo !'),
     el('p', { className: 'result-text' }, text),
     el('div', { className: 'actions' }, copy, home),
     status,
   );
 }
 
-showHome();
+window.addEventListener('hashchange', route);
+route();
