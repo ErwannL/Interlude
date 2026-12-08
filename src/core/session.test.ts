@@ -18,4 +18,13 @@ describe('createProgressSession', () => {
     s.setState('y');
     expect(s.snapshot(1, 0, true)).toEqual({ solved: true, timeMs: 1, moves: 0 });
   });
+  it('garde solved collant après une résolution', () => {
+    const s = createProgressSession();
+    s.setState('z');
+    expect(s.snapshot(5, 1, true).solved).toBe(true);
+    const later = s.snapshot(9, 2);
+    expect(later.solved).toBe(true);
+    expect(later.state).toBeUndefined();
+    expect(createProgressSession({ solved: true, timeMs: 1, moves: 1 }).snapshot(2, 1).solved).toBe(true);
+  });
 });
