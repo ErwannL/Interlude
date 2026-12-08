@@ -34,7 +34,8 @@ export const entracteGame: GameDefinition<EntractePuzzle, Cell[]> = {
     grid.className = 'entracte-grid';
     grid.setAttribute('role', 'grid');
     grid.setAttribute('aria-label', `Grille Entracte ${n} par ${n}`);
-    grid.style.gridTemplateColumns = `repeat(${n}, 1fr)`;
+    grid.setAttribute('aria-rowcount', String(n));
+    grid.setAttribute('aria-colcount', String(n));
     const status = document.createElement('p');
     status.setAttribute('role', 'status');
     status.className = 'entracte-rule';
@@ -75,11 +76,11 @@ export const entracteGame: GameDefinition<EntractePuzzle, Cell[]> = {
       if (solved) callbacks.onSolved();
     };
 
+    let row: HTMLDivElement | null = null;
     for (let i = 0; i < n * n; i++) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'btn entracte-cell';
-      b.setAttribute('role', 'gridcell');
       // Espace/Entrée déclenchent nativement le clic d'un bouton.
       b.addEventListener('click', () => {
         active = i;
@@ -103,12 +104,25 @@ export const entracteGame: GameDefinition<EntractePuzzle, Cell[]> = {
         }
       });
       buttons.push(b);
-      grid.appendChild(b);
+      const c = i % n;
+      if (c === 0) {
+        row = document.createElement('div');
+        row.className = 'entracte-row';
+        row.setAttribute('role', 'row');
+        grid.appendChild(row);
+      }
+      const cellEl = document.createElement('div');
+      cellEl.className = 'entracte-gridcell';
+      cellEl.setAttribute('role', 'gridcell');
+      cellEl.appendChild(b);
+      row?.appendChild(cellEl);
     }
 
     container.append(rule, grid, status);
     solved = isSolved(state, n);
     refresh();
+    // Un état repris déjà résolu : on le signale ; le socle ignore le doublon (recordSolvedDay est idempotent par jour).
+    if (solved) callbacks.onSolved();
     return { destroy: () => container.replaceChildren() };
   },
 };

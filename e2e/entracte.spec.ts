@@ -8,7 +8,12 @@ test('Entracte : grille et interaction clavier', async ({ page }) => {
   await expect(cells).toHaveCount(36);
 
   // Première case modifiable (non indice).
-  const free = page.locator('.entracte-cell[data-fixed="false"]').first();
+  // Case libre qui n'est pas en dernière colonne (dépend du puzzle du jour).
+  const idx = await cells.evaluateAll((els) =>
+    els.findIndex((el, i) => (el as HTMLElement).dataset.fixed === 'false' && i % 6 !== 5),
+  );
+  expect(idx).toBeGreaterThanOrEqual(0);
+  const free = cells.nth(idx);
   await free.focus();
   await expect(free).toBeFocused();
   await expect(free).toHaveText('');
@@ -21,6 +26,6 @@ test('Entracte : grille et interaction clavier', async ({ page }) => {
 
   // Flèche droite déplace le focus.
   await page.keyboard.press('ArrowRight');
-  await expect(free).not.toBeFocused();
+  await expect(cells.nth(idx + 1)).toBeFocused();
   await expect(cells.first()).toHaveAttribute('aria-label', /Ligne 1, colonne 1/);
 });

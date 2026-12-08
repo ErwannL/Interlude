@@ -67,13 +67,52 @@ describe('entracte', () => {
     });
     const btns = root.querySelectorAll<HTMLButtonElement>('.entracte-cell');
     expect(btns).toHaveLength(36);
-    p.cells.forEach((v, i) => {
-      if (v !== -1) return;
+    const free = p.cells.map((v, i) => (v === -1 ? i : -1)).filter((i) => i >= 0);
+    const last = free[free.length - 1] as number;
+    for (const i of free) {
       const b = btns[i] as HTMLButtonElement;
       b.click();
       if (sol[i] === 1) b.click();
-    });
+      if (i !== last) expect(solved).toBe(0);
+    }
     expect(solved).toBe(1);
     expect(moves).toBeGreaterThan(0);
+  });
+
+  it('mount : structure ARIA grid > row > gridcell > button', () => {
+    const root = document.createElement('div');
+    entracteGame.mount(root, puzzleFor(0), { onMove: () => {}, onSolved: () => {} });
+    expect(root.querySelectorAll('[role="grid"] > [role="row"]')).toHaveLength(6);
+    expect(root.querySelectorAll('[role="row"] > [role="gridcell"] > button')).toHaveLength(36);
+  });
+
+  it('mount : un état repris déjà résolu appelle onSolved', () => {
+    const p = puzzleFor(1);
+    const sol = solveOne(p) as Cell[];
+    let solved = 0;
+    entracteGame.mount(
+      document.createElement('div'),
+      p,
+      { onMove: () => {}, onSolved: () => solved++ },
+      { resume: sol },
+    );
+    expect(solved).toBe(1);
+  });
+
+  it('findErrors signale un déséquilibre sans triplet', () => {
+    const cells: Cell[] = new Array<Cell>(36).fill(-1);
+    [0, 0, 1, 0, 0, 1].forEach((v, k) => (cells[k] = v as Cell)); // 4 ☀, 2 ☾, aucun triplet
+    const errors = findErrors(cells, 6);
+    expect([...errors].sort()).toEqual([0, 1, 3, 4]);
+    expect(isSolved(cells, 6)).toBe(false);
+  });
+
+  it('valide size et longueur des cases', () => {
+    expect(() => generate(createRng(1), 5)).toThrow(RangeError);
+    expect(() => solve({ size: 6, cells: [] })).toThrow(RangeError);
+    expect(() => solve({ size: 3, cells: new Array<Cell>(9).fill(-1) })).toThrow(RangeError);
+    expect(() => findErrors([], 6)).toThrow(RangeError);
+    expect(() => isSolved([-1], 4)).toThrow(RangeError);
+    expect(solve(puzzleFor(0), 0)).toBe(0);
   });
 });

@@ -89,8 +89,10 @@ function startGame(game: AnyGame): void {
     } else if (!timer.isRunning()) timer.resume();
   };
   document.addEventListener('visibilitychange', onVisibility);
+  let resultTimer: number | undefined;
   const stop = (): void => {
     window.clearInterval(tick);
+    window.clearTimeout(resultTimer);
     document.removeEventListener('visibilitychange', onVisibility);
     instance?.destroy();
   };
@@ -124,7 +126,7 @@ function startGame(game: AnyGame): void {
         timerEl.textContent = formatDuration(timeMs);
         persist(true);
         recordSolvedDay(today, store);
-        window.setTimeout(() => showResult(game), 600);
+        resultTimer = window.setTimeout(() => showResult(game), 600);
       },
     },
     saved?.state === undefined ? undefined : { resume: saved.state },

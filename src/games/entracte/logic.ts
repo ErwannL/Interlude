@@ -12,6 +12,15 @@ export interface EntractePuzzle {
 
 export const DEFAULT_SIZE = 6;
 
+function assertSize(n: number): void {
+  if (!Number.isInteger(n) || n < 4 || n % 2 !== 0) throw new RangeError('size doit être un entier pair >= 4');
+}
+
+function assertGrid(cells: readonly unknown[], n: number): void {
+  assertSize(n);
+  if (cells.length !== n * n) throw new RangeError(`cells doit contenir ${n * n} cases`);
+}
+
 /** Lignes puis colonnes, sous forme de listes d'indices. */
 function buildLines(n: number): number[][] {
   const out: number[][] = [];
@@ -31,6 +40,7 @@ function getLines(n: number): number[][] {
 
 /** Cases en erreur de règle (trois identiques, trop d'un symbole, lignes identiques). */
 export function findErrors(cells: readonly Cell[], n: number): Set<number> {
+  assertGrid(cells, n);
   const bad = new Set<number>();
   const all = getLines(n);
   for (const line of all) {
@@ -70,6 +80,7 @@ export function findErrors(cells: readonly Cell[], n: number): Set<number> {
 
 /** Grille complète et conforme à toutes les règles. */
 export function isSolved(cells: readonly Cell[], n: number): boolean {
+  assertGrid(cells, n);
   return cells.every((v) => v !== -1) && findErrors(cells, n).size === 0;
 }
 
@@ -152,6 +163,8 @@ function search(
 
 /** Nombre de solutions du puzzle, borné par `limit` (défaut 2). */
 export function solve(puzzle: EntractePuzzle, limit = 2): number {
+  assertGrid(puzzle.cells, puzzle.size);
+  if (limit <= 0) return 0;
   let count = 0;
   search(puzzle.cells, puzzle.size, () => {
     count++;
@@ -162,6 +175,7 @@ export function solve(puzzle: EntractePuzzle, limit = 2): number {
 
 /** Première solution trouvée, ou null. */
 export function solveOne(puzzle: EntractePuzzle): Cell[] | null {
+  assertGrid(puzzle.cells, puzzle.size);
   let sol: Cell[] | null = null;
   search(puzzle.cells, puzzle.size, (g) => {
     sol = g;
@@ -172,7 +186,7 @@ export function solveOne(puzzle: EntractePuzzle): Cell[] | null {
 
 /** Solution complète aléatoire, puis retrait d'indices tant que l'unicité tient. */
 export function generate(rng: Rng, size = DEFAULT_SIZE): EntractePuzzle {
-  if (size < 4 || size % 2 !== 0) throw new RangeError('size doit être pair et >= 4');
+  assertSize(size);
   const empty: Cell[] = new Array<Cell>(size * size).fill(-1);
   let full: Cell[] | null = null;
   search(
