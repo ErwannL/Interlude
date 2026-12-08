@@ -1,0 +1,82 @@
+/** Logique pure du jeu Focus (mémoire) : aucune dépendance au DOM. */
+
+export interface FocusPuzzle {
+  /** Symboles de chaque carte, dans l'ordre de la grille (4 × 4). */
+  cards: string[];
+}
+
+export type FocusStatus = 'idle' | 'one' | 'mismatch' | 'won';
+
+export interface FocusState {
+  cards: readonly string[];
+  /** Cartes appariées (définitivement visibles). */
+  matched: readonly number[];
+  /** Cartes retournées en cours d'essai (0, 1 ou 2). */
+  open: readonly number[];
+  /** Nombre de coups = paires retournées. */
+  moves: number;
+  status: FocusStatus;
+}
+
+export type FlipEvent = 'ignored' | 'first' | 'match' | 'mismatch';
+
+export const SYMBOLS = ['☕', '📎', '🗂️', '⏱️', '🎧', '🌿', '📌', '💡', '📅', '🪴', '✏️', '🧘'] as const;
+export const PAIRS = 8;
+export const GRID = 4;
+
+export function initialState(puzzle: FocusPuzzle, matched: readonly number[] = [], moves = 0): FocusState {
+  const valid = matched.filter((i) => Number.isInteger(i) && i >= 0 && i < puzzle.cards.length);
+  return {
+    cards: puzzle.cards,
+    matched: valid,
+    open: [],
+    moves,
+    status: valid.length === puzzle.cards.length ? 'won' : 'idle',
+  };
+}
+
+/** Retourne la carte `index`. Renvoie le nouvel état et l'événement produit. */
+export function flip(state: FocusState, index: number): { state: FocusState; event: FlipEvent } {
+  const blocked =
+    state.status === 'mismatch' ||
+    state.status === 'won' ||
+    index < 0 ||
+    index >= state.cards.length ||
+    state.matched.includes(index) ||
+    state.open.includes(index);
+  if (blocked) return { state, event: 'ignored' };
+
+  if (state.open.length === 0) {
+    return { state: { ...state, open: [index], status: 'one' }, event: 'first' };
+  }
+
+  const first = state.open[0] as number;
+  const moves = state.moves + 1;
+  if (state.cards[first] === state.cards[index]) {
+    const matched = [...state.matched, first, index];
+    const won = matched.length === state.cards.length;
+    return {
+      state: { ...state, matched, open: [], moves, status: won ? 'won' : 'idle' },
+      event: 'match',
+    };
+  }
+  return {
+    state: { ...state, open: [first, index], moves, status: 'mismatch' },
+    event: 'mismatch',
+  };
+}
+
+/** Retourne face cachée les deux cartes d'un échec. */
+export function resolveMismatch(state: FocusState): FocusState {
+  if (state.status !== 'mismatch') return state;
+  return { ...state, open: [], status: 'idle' };
+}
+
+/** Disposition valide : 16 cartes, 8 symboles distincts, chacun exactement 2 fois. */
+export function isValidLayout(puzzle: FocusPuzzle): boolean {
+  const cards = puzzle?.cards;
+  if (!Array.isArray(cards) || cards.length !== PAIRS * 2) return false;
+  const counts = new Map<string, number>();
+  for (const c of cards) counts.set(c, (counts.get(c) ?? 0) + 1);
+  return counts.size === PAIRS && [...counts.values()].every((n) => n === 2);
+}

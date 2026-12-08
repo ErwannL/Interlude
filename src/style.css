@@ -52,3 +52,10 @@ h1, h2 { line-height: 1.2; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+.focus-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; margin: 1rem 0; max-width: 28rem; }
+.focus-card { aspect-ratio: 1; font-size: clamp(1.4rem, 7vw, 2.2rem); border: 2px solid currentColor; border-radius: 0.5rem; background: color-mix(in srgb, currentColor 12%, transparent); color: inherit; cursor: pointer; padding: 0; }
+.focus-card.is-open { background: Canvas; }
+.focus-card.is-matched { opacity: 0.7; cursor: default; }
+.focus-card:focus-visible { outline: 3px solid Highlight; outline-offset: 2px; }
+.focus-live { min-height: 1.5em; }
