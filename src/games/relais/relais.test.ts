@@ -88,6 +88,13 @@ describe('generate / solve', () => {
     expect(found).toBe(true);
   });
 
+  it('limit <= 0 renvoie 0 sans parcours', () => {
+    const puzzle = generate(createRng(dailySeed('relais', DAYS[0] as string)));
+    expect(solve(puzzle, 0)).toBe(0);
+    expect(solve(puzzle, -3)).toBe(0);
+    expect(countShortestPaths(puzzle.start, puzzle.end, 0)).toBe(0);
+  });
+
   it('solve renvoie 0 pour un mot inconnu', () => {
     expect(solve({ start: 'ZZZZ', end: 'ABRI', optimal: 1 })).toBe(0);
   });

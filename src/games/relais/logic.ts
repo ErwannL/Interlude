@@ -80,6 +80,7 @@ interface BfsResult {
 
 /** BFS depuis `start` : distance et nombre de plus courts chemins (plafonné à `limit`). */
 function bfs(start: string, limit: number): BfsResult {
+  if (limit <= 0) return { dist: new Map(), count: new Map() };
   const graph = neighbors();
   const dist = new Map<string, number>([[start, 0]]);
   const count = new Map<string, number>([[start, 1]]);
@@ -110,7 +111,7 @@ export function shortestLength(start: string, end: string): number {
 
 /** Nombre de plus courts chemins entre départ et arrivée, plafonné à `limit`. */
 export function countShortestPaths(start: string, end: string, limit = 2): number {
-  if (!WORD_SET.has(start) || !WORD_SET.has(end)) return 0;
+  if (limit <= 0 || !WORD_SET.has(start) || !WORD_SET.has(end)) return 0;
   return bfs(start, limit).count.get(end) ?? 0;
 }
 

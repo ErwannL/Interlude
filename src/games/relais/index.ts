@@ -64,7 +64,6 @@ function mount(
   const input = document.createElement('input');
   input.id = 'relais-input';
   input.type = 'text';
-  input.maxLength = 4;
   input.autocomplete = 'off';
   input.autocapitalize = 'characters';
   input.spellcheck = false;
@@ -174,7 +173,8 @@ function mount(
   });
 
   render();
-  if (!isSolved()) input.focus();
+  if (isSolved()) callbacks.onSolved();
+  else input.focus();
 
   return { destroy: () => container.replaceChildren() };
 }
