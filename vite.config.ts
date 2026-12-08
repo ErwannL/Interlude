@@ -4,7 +4,7 @@ export default defineConfig({
   base: './',
   build: { target: 'es2020', sourcemap: false },
   test: {
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'server/test/**/*.test.ts'],
     environment: 'node',
   },
 });
