@@ -246,6 +246,7 @@ export const sidequestGame: GameDefinition<SidequestPuzzle, SidequestState> = {
       } else if (shown >= MAX_TRIES) {
         finish();
         msg.textContent = `Perdu. Le mot caché était ${target}.`;
+        if (live) callbacks.onFailed?.();
       }
     };
 

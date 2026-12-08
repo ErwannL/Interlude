@@ -7,6 +7,8 @@ export interface GameCallbacks {
   onMove(): void;
   /** Appelé quand le puzzle est résolu. */
   onSolved(): void;
+  /** Appelé quand la partie est perdue (essais épuisés) : terminée sans succès. */
+  onFailed?(): void;
   /** Sauvegarde optionnelle d'un état de reprise (sérialisable en JSON). */
   onState?(state: unknown): void;
 }

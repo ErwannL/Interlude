@@ -49,10 +49,13 @@ function showHome(): void {
       el('span', { className: 'icon', ariaHidden: 'true' }, game.icon),
       el('span', {}, game.name),
     );
+    const finished = progress?.solved === true || progress?.failed === true;
     if (progress?.solved) {
       card.append(el('span', { className: 'done' }, `✓ ${formatDuration(progress.timeMs)}`));
+    } else if (progress?.failed) {
+      card.append(el('span', { className: 'done' }, '✕'));
     }
-    card.addEventListener('click', () => (progress?.solved ? showResult(game) : startGame(game)));
+    card.addEventListener('click', () => (finished ? showResult(game) : startGame(game)));
     list.append(el('li', {}, card));
   }
   render(
@@ -74,8 +77,8 @@ function startGame(game: AnyGame): void {
   const back = el('button', { type: 'button', className: 'btn' }, '← Accueil');
   const stage = el('div', { className: 'stage' });
   const session = createProgressSession(saved);
-  const persist = (solved = false): void => {
-    saveProgress(game.id, today, session.snapshot(timer.elapsed(), moves, solved), store);
+  const persist = (solved = false, failed = false): void => {
+    saveProgress(game.id, today, session.snapshot(timer.elapsed(), moves, solved, failed), store);
   };
 
   let instance: GameInstance | null = null;
@@ -126,6 +129,12 @@ function startGame(game: AnyGame): void {
         recordSolvedDay(today, store);
         window.setTimeout(() => showResult(game), 600);
       },
+      onFailed: () => {
+        const timeMs = timer.stop();
+        timerEl.textContent = formatDuration(timeMs);
+        persist(false, true);
+        window.setTimeout(() => showResult(game), 2500);
+      },
     },
     saved?.state === undefined ? undefined : { resume: saved.state },
   );
@@ -133,11 +142,13 @@ function startGame(game: AnyGame): void {
 
 function showResult(game: AnyGame): void {
   const progress = loadProgress(game.id, today, store);
+  const failed = progress?.failed === true;
   const text = formatResult({
     gameName: game.name,
     day: today,
     timeMs: progress?.timeMs ?? 0,
     streak: getStreak(today, store),
+    failed,
   });
   const status = el('p', { role: 'status' });
   const copy = el('button', { type: 'button', className: 'btn primary' }, 'Copier le résultat');
@@ -149,7 +160,7 @@ function showResult(game: AnyGame): void {
   const home = el('button', { type: 'button', className: 'btn' }, 'Retour à l’accueil');
   home.addEventListener('click', showHome);
   render(
-    el('h1', {}, `${game.icon} Bravo !`),
+    el('h1', {}, failed ? `${game.icon} Raté…` : `${game.icon} Bravo !`),
     el('p', { className: 'result-text' }, text),
     el('div', { className: 'actions' }, copy, home),
     status,

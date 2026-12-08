@@ -10,6 +10,8 @@ export interface Progress {
   /** Temps cumulé en ms. */
   timeMs: number;
   moves: number;
+  /** Partie terminée sans succès (absent = non). */
+  failed?: boolean;
   /** État libre du jeu (sérialisable) pour reprendre une partie. */
   state?: unknown;
 }
@@ -63,11 +65,15 @@ function writeJson(store: KeyValueStore, key: string, value: unknown): boolean {
 
 function parseProgress(v: unknown): Progress | null {
   if (!isRecord(v)) return null;
-  const { solved, timeMs, moves, state } = v;
+  const { solved, timeMs, moves, state, failed } = v;
   if (typeof solved !== 'boolean') return null;
   if (typeof timeMs !== 'number' || !Number.isFinite(timeMs) || timeMs < 0) return null;
   if (typeof moves !== 'number' || !Number.isInteger(moves) || moves < 0) return null;
-  return state === undefined ? { solved, timeMs, moves } : { solved, timeMs, moves, state };
+  if (failed !== undefined && typeof failed !== 'boolean') return null;
+  const out: Progress = { solved, timeMs, moves };
+  if (failed === true) out.failed = true;
+  if (state !== undefined) out.state = state;
+  return out;
 }
 
 export function loadProgress(
