@@ -1,6 +1,15 @@
 import { expect, test } from '@playwright/test';
+import { createRng, dailySeed, dayKey } from '../src/core/seed';
+import { sidequestGame } from '../src/games/sidequest';
+import { score } from '../src/games/sidequest/logic';
 
-test('Sidequest : mot inconnu refusé, essai valide avec indices', async ({ page }) => {
+const LABEL = { place: 'bien placée', ailleurs: 'présente ailleurs', absente: 'absente' } as const;
+const SHAPE = { place: '●', ailleurs: '◆', absente: '✕' } as const;
+
+test('Sidequest : mot inconnu refusé, essai valide avec indices exacts', async ({ page }) => {
+  const target = sidequestGame.generate(createRng(dailySeed('sidequest', dayKey()))).target;
+  const guess = target === 'TABLE' ? 'ECOLE' : 'TABLE';
+
   await page.goto('/');
   await page.getByRole('button', { name: /Sidequest/ }).click();
 
@@ -9,15 +18,22 @@ test('Sidequest : mot inconnu refusé, essai valide avec indices', async ({ page
   await page.getByRole('button', { name: 'Valider', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'pas dans la liste' })).toBeVisible();
 
-  // Clavier virtuel AZERTY : on saisit TABLE.
+  // Clavier virtuel AZERTY : on saisit l'essai.
   await input.fill('');
-  for (const l of 'TABLE') await page.getByRole('button', { name: l, exact: true }).click();
-  await expect(input).toHaveValue('TABLE');
+  for (const l of guess) await page.getByRole('button', { name: l, exact: true }).click();
+  await expect(input).toHaveValue(guess);
   await page.getByRole('button', { name: 'Entrer', exact: true }).click();
 
   const history = page.getByRole('list', { name: 'Historique des essais' });
-  const firstRow = history.locator('li').first();
-  await expect(firstRow.locator('.sq-cell')).toHaveCount(5);
-  await expect(firstRow).toContainText(/bien placée|présente ailleurs|absente/);
-  await expect(firstRow.locator('.sq-cell small').first()).toHaveText(/[●◆✕]/);
+  const cells = history.locator('li').first().locator('.sq-cell');
+  await expect(cells).toHaveCount(5);
+  const clues = score(guess, target);
+  for (let i = 0; i < 5; i++) {
+    const clue = clues[i] as keyof typeof LABEL;
+    const cell = cells.nth(i);
+    await expect(cell).toHaveClass(new RegExp(`\\b${clue}\\b`));
+    await expect(cell).toContainText(guess[i] as string);
+    await expect(cell.locator('small')).toHaveText(SHAPE[clue]);
+    await expect(cell.locator('.sq-sr')).toHaveText(LABEL[clue]);
+  }
 });

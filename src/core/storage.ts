@@ -71,7 +71,8 @@ function parseProgress(v: unknown): Progress | null {
   if (typeof moves !== 'number' || !Number.isInteger(moves) || moves < 0) return null;
   if (failed !== undefined && typeof failed !== 'boolean') return null;
   const out: Progress = { solved, timeMs, moves };
-  if (failed === true) out.failed = true;
+  // solved l'emporte : une progression ne peut pas être à la fois résolue et ratée.
+  if (failed === true && !solved) out.failed = true;
   if (state !== undefined) out.state = state;
   return out;
 }

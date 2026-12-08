@@ -68,6 +68,10 @@ function showHome(): void {
 
 function startGame(game: AnyGame): void {
   const saved = loadProgress(game.id, today, store);
+  if (saved?.solved || saved?.failed) {
+    showResult(game);
+    return;
+  }
   const puzzle: unknown = game.generate(createRng(dailySeed(game.id, today)));
   let moves = saved?.moves ?? 0;
   const timer = createTimer(undefined, saved?.timeMs ?? 0);
@@ -129,26 +133,27 @@ function startGame(game: AnyGame): void {
         timerEl.textContent = formatDuration(timeMs);
         persist(true);
         recordSolvedDay(today, store);
-        resultTimer = window.setTimeout(() => showResult(game), 600);
+        resultTimer = window.setTimeout(() => showResult(game, { failed: false, timeMs }), 600);
       },
       onFailed: () => {
         const timeMs = timer.stop();
         timerEl.textContent = formatDuration(timeMs);
         persist(false, true);
-        resultTimer = window.setTimeout(() => showResult(game), 2500);
+        resultTimer = window.setTimeout(() => showResult(game, { failed: true, timeMs }), 2500);
       },
     },
     saved?.state === undefined ? undefined : { resume: saved.state },
   );
 }
 
-function showResult(game: AnyGame): void {
+/** `outcome` : issue courante connue de l'appelant ; à défaut, relue depuis le stockage. */
+function showResult(game: AnyGame, outcome?: { failed: boolean; timeMs: number }): void {
   const progress = loadProgress(game.id, today, store);
-  const failed = progress?.failed === true;
+  const failed = outcome ? outcome.failed : progress?.failed === true && !progress.solved;
   const text = formatResult({
     gameName: game.name,
     day: today,
-    timeMs: progress?.timeMs ?? 0,
+    timeMs: outcome ? outcome.timeMs : (progress?.timeMs ?? 0),
     streak: getStreak(today, store),
     failed,
   });

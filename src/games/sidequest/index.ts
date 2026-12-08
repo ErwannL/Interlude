@@ -80,6 +80,7 @@ export const sidequestGame: GameDefinition<SidequestPuzzle, SidequestState> = {
     if (isState(options?.resume)) {
       for (const g of options.resume.guesses) {
         const w = normalize(g);
+        if (guesses.includes(target)) break; // rien après une victoire
         if (w.length === WORD_LENGTH && isAccepted(w) && guesses.length < MAX_TRIES) guesses.push(w);
       }
     }
@@ -284,6 +285,11 @@ export const sidequestGame: GameDefinition<SidequestPuzzle, SidequestState> = {
     container.appendChild(root);
     fillEmptyRows();
     for (const g of guesses) afterGuess(g, false);
+    // Reprise d'une partie déjà terminée : l'hôte doit en être informé.
+    if (over) {
+      if (guesses[guesses.length - 1] === target) callbacks.onSolved();
+      else callbacks.onFailed?.();
+    }
     renderKeys();
 
     return { destroy: () => container.replaceChildren() };

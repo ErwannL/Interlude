@@ -95,6 +95,20 @@ describe('sidequest mount', () => {
     expect(t.calls.move).toBe(1);
   });
 
+  it('reprise d’une victoire : onSolved notifié', () => {
+    const t = setup('TABLE', { guesses: ['ECOLE', 'TABLE'] });
+    expect(t.calls.solved).toBe(1);
+    expect(t.calls.failed).toBe(0);
+    expect(t.input.disabled).toBe(true);
+  });
+
+  it('reprise de 6 échecs : onFailed notifié', () => {
+    const t = setup('TABLE', { guesses: ['ECOLE', 'VILLE', 'ROUTE', 'PLAGE', 'LIVRE', 'NUAGE'] });
+    expect(t.calls.failed).toBe(1);
+    expect(t.calls.solved).toBe(0);
+    expect(t.msg.textContent).toContain('TABLE');
+  });
+
   it('reprise avec un état invalide : ignoré', () => {
     const t = setup('TABLE', { guesses: ['ZZZZZ', 42] });
     expect(t.root.querySelectorAll('.sq-history > li:not(.sq-empty)')).toHaveLength(0);

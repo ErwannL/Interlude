@@ -23,8 +23,9 @@ export function createProgressSession(initial?: Progress | null): ProgressSessio
       wasSolved = wasSolved || solvedNow;
       wasFailed = wasFailed || failedNow;
       const solved = wasSolved;
-      const base: Progress = wasFailed ? { solved, timeMs, moves, failed: true } : { solved, timeMs, moves };
-      return !solved && !wasFailed && lastState !== undefined ? { ...base, state: lastState } : base;
+      const failedFinal = wasFailed && !solved; // solved l'emporte
+      const base: Progress = failedFinal ? { solved, timeMs, moves, failed: true } : { solved, timeMs, moves };
+      return !solved && !failedFinal && lastState !== undefined ? { ...base, state: lastState } : base;
     },
   };
 }

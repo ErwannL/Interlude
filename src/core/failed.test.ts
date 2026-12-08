@@ -29,6 +29,21 @@ describe('progression ratée', () => {
   });
 });
 
+describe('solved et failed exclusifs', () => {
+  it('parseProgress normalise : solved l’emporte', () => {
+    const s = createMemoryStore();
+    s.setItem('interlude:v1:progress:g:d', JSON.stringify({ solved: true, failed: true, timeMs: 1, moves: 2 }));
+    expect(loadProgress('g', 'd', s)).toEqual({ solved: true, timeMs: 1, moves: 2 });
+  });
+  it('snapshot ne produit jamais les deux', () => {
+    const a = createProgressSession();
+    a.snapshot(1, 1, false, true);
+    expect(a.snapshot(2, 1, true)).toEqual({ solved: true, timeMs: 2, moves: 1 });
+    const b = createProgressSession({ solved: true, timeMs: 1, moves: 1 });
+    expect(b.snapshot(2, 1, false, true)).toEqual({ solved: true, timeMs: 2, moves: 1 });
+  });
+});
+
 describe('snapshot raté', () => {
   it('marque failed', () => {
     const s = createProgressSession();
