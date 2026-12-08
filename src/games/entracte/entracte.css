@@ -1,0 +1,18 @@
+.entracte-grid {
+  display: grid;
+  gap: clamp(0.2rem, 1.2vw, 0.4rem);
+  width: min(100%, 26rem);
+  margin: 1rem auto;
+}
+.entracte-cell {
+  aspect-ratio: 1;
+  min-width: 0;
+  padding: 0;
+  font-size: clamp(1.2rem, 7vw, 2rem);
+  line-height: 1;
+  cursor: pointer;
+}
+.entracte-cell[data-fixed='true'] { font-weight: 700; cursor: default; opacity: 0.85; }
+.entracte-cell[data-error='true'] { outline: 3px solid #d33; background: #fde6e6; color: #111; }
+.entracte-cell:focus-visible { outline: 3px solid #36c; outline-offset: 2px; }
+.entracte-rule { text-align: center; margin: 0; }
