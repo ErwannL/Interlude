@@ -67,7 +67,12 @@ describe('défi : entrées malveillantes', () => {
     ['coups énormes', { ...base, m: 10 ** 9 }],
     ['joueur absent', { ...base, f: undefined }],
     ['joueur avec clé en trop', { ...base, f: { id: 'a', n: 'b', admin: true } }],
-    ['identifiant avec caractères interdits', { ...base, f: { id: '../x', n: 'b' } }],
+    ['identifiant avec caractère de contrôle (NUL)', { ...base, f: { id: 'a\u0000b', n: 'b' } }],
+    ['identifiant avec retour ligne', { ...base, f: { id: 'a\nb', n: 'b' } }],
+    ['identifiant avec caractère de format (RTL)', { ...base, f: { id: 'a\u202eb', n: 'b' } }],
+    ['identifiant vide', { ...base, f: { id: '', n: 'b' } }],
+    ['identifiant trop long (129)', { ...base, f: { id: 'x'.repeat(129), n: 'b' } }],
+    ['identifiant non chaîne', { ...base, f: { id: 42, n: 'b' } }],
     ['pseudonyme vide', { ...base, f: { id: 'a', n: '   ' } }],
     ['pseudonyme non chaîne', { ...base, f: { id: 'a', n: { x: 1 } } }],
     ['destinataire non chaîne', { ...base, to: 5 }],
@@ -91,5 +96,27 @@ describe('défi : entrées malveillantes', () => {
   it('le HTML reste une simple chaîne bornée', () => {
     const out = decodeChallenge(enc({ ...base, f: { id: 'a', n: '<img src=x onerror=alert(1)>' } }));
     expect(out?.from.displayName).toBe('<img src=x onerror=alert(1)>'.slice(0, 24));
+  });
+
+  describe('identifiants Orqea variés', () => {
+    const uuid = '3f2b8c1e-9a4d-4e7b-8c55-0d1e2f3a4b5c';
+    it.each([
+      ['e-mail', 'léa.martin+jeux@exemple.fr'],
+      ['UUID', uuid],
+      ['unicode', '玩家-Zoé-🌟'],
+      ['avec espaces et symboles', 'org/user 42:#x'],
+      ['128 caractères', 'a'.repeat(128)],
+      ['128 points de code astraux', '🌟'.repeat(64)],
+    ])('aller-retour : %s', (_n, id) => {
+      const c = { gameId: 'focus', date: '2026-12-08', from: { id, displayName: 'Léa' }, target: { timeMs: 1000, moves: 5 } };
+      const code = encodeChallenge(c);
+      expect(code.length).toBeLessThanOrEqual(MAX_CODE_LENGTH);
+      expect(decodeChallenge(code)?.from.id).toBe(id);
+    });
+
+    it('conserve le HTML tel quel (rendu en textContent uniquement)', () => {
+      const id = '<b>x</b>@a.fr';
+      expect(decodeChallenge(enc({ ...base, f: { id, n: 'b' } }))?.from.id).toBe(id);
+    });
   });
 });

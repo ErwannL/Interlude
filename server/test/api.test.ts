@@ -135,6 +135,19 @@ describe('session', () => {
     h.orqea.forceStatus(null);
     h.orqea.addUser('tok-bad', { user: { id: '', displayName: 'x' }, board: { id: 'b', name: 'n' } });
     expect((await h.req('POST', '/api/session', { body: { orqeaToken: 'tok-bad' } })).status).toBe(502);
+    for (const [tok, id] of [['tok-ctl', 'a\u0000b'], ['tok-nl', 'a\nb'], ['tok-long', 'x'.repeat(129)]] as const) {
+      h.orqea.addUser(tok, { user: { id, displayName: 'x' }, board: { id: 'b', name: 'n' } });
+      expect((await h.req('POST', '/api/session', { body: { orqeaToken: tok } })).status).toBe(502);
+    }
+  });
+
+  it('accepte un identifiant Orqea de type e-mail, UUID ou unicode', async () => {
+    for (const [tok, id] of [['tok-mail', 'léa+x@exemple.fr'], ['tok-uuid', '3f2b8c1e-9a4d-4e7b-8c55-0d1e2f3a4b5c'], ['tok-uni', '玩家 Zoé']] as const) {
+      h.orqea.addUser(tok, { user: { id, displayName: 'x' }, board: { id: 'b', name: 'n' } });
+      const r = await h.req('POST', '/api/session', { body: { orqeaToken: tok } });
+      expect(r.status).toBe(201);
+      expect((r.body as { user: { id: string } }).user.id).toBe(id);
+    }
   });
 
   it('coupe l\'appel Orqea après le délai', async () => {

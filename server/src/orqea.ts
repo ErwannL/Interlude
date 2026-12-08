@@ -1,8 +1,15 @@
 /** Client des deux routes Orqea appelées par Interlude (voir CONTRAT_ORQEA.md). */
 import { z } from 'zod';
 
+/** Identifiant Orqea : chaîne imprimable de 1 à 128 caractères, sans contrôle/format/séparateur de ligne. */
+export const orqeaUserId = z
+  .string()
+  .min(1)
+  .max(128)
+  .refine((v) => !/[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}]/u.test(v), 'invalid_id');
+
 export const meSchema = z.object({
-  user: z.object({ id: z.string().min(1).max(200), displayName: z.string().min(1).max(200) }),
+  user: z.object({ id: orqeaUserId, displayName: z.string().min(1).max(200) }),
   board: z.object({ id: z.string().min(1).max(200), name: z.string().min(1).max(200) }),
 });
 

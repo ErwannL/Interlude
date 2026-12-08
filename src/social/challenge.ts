@@ -14,7 +14,7 @@ import {
 } from './validate';
 
 /** Taille maximale du code (caractères) acceptée avant tout décodage. */
-export const MAX_CODE_LENGTH = 600;
+export const MAX_CODE_LENGTH = 1024;
 export const CHALLENGE_PREFIX = '#/defi/';
 
 interface Wire {

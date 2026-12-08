@@ -44,7 +44,7 @@ En CI, installer le navigateur avec `npx playwright install --with-deps chromium
 | Variable | Défaut | Rôle |
 |---|---|---|
 | `VITE_ORQEA_MODE` | `token` | `token` : jeton dans le fragment d'URL + serveur Interlude. `iframe` : ancien pont `postMessage`, optionnel et inactif par défaut. |
-| `VITE_AGENTS_POLL_MS` | `20000` | Intervalle d'interrogation de `GET /api/agents` (500 à 300000 ms). |
+| `VITE_AGENTS_POLL_MS` | `10000` | Intervalle d'interrogation de `GET /api/agents` (500 à 300000 ms). |
 | `VITE_ORQEA_ORIGINS` | vide | Mode `iframe` uniquement : origines Orqea autorisées, séparées par des virgules. |
 
 **Serveur** (lues au démarrage, modèle dans `.env.example`) :
@@ -69,7 +69,7 @@ En CI, installer le navigateur avec `npx playwright install --with-deps chromium
 3. Au rechargement sans jeton, `GET /api/me` restaure la session grâce au cookie `HttpOnly`.
 4. Serveur injoignable, jeton refusé ou session expirée (401) : **mode invité**, jeux entièrement jouables avec le stockage local (`LocalTeamBackend`).
 5. Connecté, `HttpTeamBackend` remplace le stockage local : résultats, classement, séries, fil et défis passent par l'API (réponses validées avec zod).
-6. Une interrogation de `GET /api/agents` (toutes les 20 s, en pause onglet caché, arrêtée à la déconnexion ou sur 401) alimente l'overlay de progression et un toast à chaque tâche passée dans `done` (une fois par tâche ; les tâches déjà terminées à l'ouverture ne déclenchent pas de toast).
+6. Une interrogation de `GET /api/agents` (toutes les 10 s, en pause onglet caché, arrêtée à la déconnexion ou sur 401) alimente l'overlay de progression et un toast à chaque tâche passée dans `done` (une fois par tâche ; les tâches déjà terminées à l'ouverture ne déclenchent pas de toast).
 7. L'écran Équipe, une fois connecté, propose l'export des données du serveur, la suppression du compte (RGPD) et la déconnexion.
 
 ## Serveur (`server/`)

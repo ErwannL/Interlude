@@ -39,8 +39,8 @@ describe('mode', () => {
     expect(parseMode('iframe')).toBe('iframe');
   });
   it('intervalle borné', () => {
-    expect(parsePollMs(undefined)).toBe(20_000);
+    expect(parsePollMs(undefined)).toBe(10_000);
     expect(parsePollMs('1000')).toBe(1000);
-    expect(parsePollMs('10')).toBe(20_000);
+    expect(parsePollMs('10')).toBe(10_000);
   });
 });

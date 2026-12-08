@@ -9,7 +9,9 @@ export const MAX_TEXT = 280;
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const GAME_RE = /^[a-z][a-z0-9-]{0,31}$/;
-const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+export const MAX_ID = 128;
+/** Caractères de contrôle, de format et séparateurs de ligne/paragraphe, ainsi que les non-assignés et surrogates isolés. */
+const FORBIDDEN_ID_CHARS = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}]/u;
 
 export function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -48,7 +50,8 @@ export function isGameId(v: unknown): v is string {
 }
 
 export function isId(v: unknown): v is string {
-  return typeof v === 'string' && ID_RE.test(v);
+  if (typeof v !== 'string' || v.length < 1 || v.length > MAX_ID) return false;
+  return !FORBIDDEN_ID_CHARS.test(v);
 }
 
 export function isTimeMs(v: unknown): v is number {
