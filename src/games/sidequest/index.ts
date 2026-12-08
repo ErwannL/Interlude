@@ -44,7 +44,7 @@ const CSS = `
 .sq-key.wide { flex: 1.6 1 0; font-size: 0.8rem; }
 .sq-key.place { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
 .sq-key.ailleurs { border-style: dashed; border-color: var(--accent); }
-.sq-key.absente { opacity: 0.5; }
+.sq-key.absente { opacity: 0.7; text-decoration: line-through; }
 .sq-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (max-width: 26rem) { .sq-cell { min-height: 2.75rem; font-size: 1.15rem; } .sq-key { padding: 0.25rem 0; } }
 `;

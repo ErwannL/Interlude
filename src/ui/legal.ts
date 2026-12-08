@@ -13,11 +13,11 @@ export const legalPages: readonly LegalPage[] = [
     sections: [
       {
         heading: 'Éditeur',
-        text: 'Interlude est un espace de mini-jeux proposé avec Orqea. Les coordonnées complètes de l’éditeur et de l’hébergeur seront publiées avant l’ouverture publique du service.',
+        text: 'À compléter (nom ou raison sociale, adresse, contact et directeur de la publication). Ces informations seront renseignées avant l’ouverture publique du service.',
       },
       {
         heading: 'Hébergement',
-        text: 'Site statique, sans serveur applicatif. L’hébergeur sera indiqué ici dès son choix définitif.',
+        text: 'Hébergeur : À compléter (nom, adresse et contact), dès le choix définitif de l’hébergement.',
       },
       {
         heading: 'Propriété',

@@ -11,6 +11,7 @@ import {
   recordSolvedDay,
   saveProgress,
 } from './core/storage';
+import { watchGameFinished } from './core/crosstab';
 import { watchStorage } from './core/sync';
 import { createProgressSession } from './core/session';
 import { createTimer, formatDuration } from './core/timer';
@@ -173,7 +174,13 @@ function startGame(game: AnyGame): void {
   };
   document.addEventListener('visibilitychange', onVisibility);
   let resultTimer: number | undefined;
+  // Un autre onglet a terminé cette partie : on arrête ici le chrono et on affiche l'issue enregistrée.
+  const stopWatching = watchGameFinished(game.id, today, store, (outcome) => {
+    timer.stop();
+    showResult(game, { failed: !outcome.solved, timeMs: outcome.timeMs });
+  });
   const stop = (): void => {
+    stopWatching();
     window.clearInterval(tick);
     window.clearTimeout(resultTimer);
     document.removeEventListener('visibilitychange', onVisibility);
