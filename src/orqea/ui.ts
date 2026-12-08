@@ -1,8 +1,11 @@
 /** Interface Orqea : statut de connexion, overlay de progression des agents, toasts. */
-import type { AgentProgressMessage, TaskDoneMessage } from './protocol';
-import { type OrqeaSession, getSession, onSessionChange } from './session';
+import { type Connection, getConnection, onConnectionChange } from './connection';
 
-type Task = AgentProgressMessage['tasks'][number];
+interface Task {
+  id: string;
+  title: string;
+  progress: number;
+}
 
 const TOAST_MS = 6000;
 
@@ -18,7 +21,7 @@ function el<K extends keyof HTMLElementTagNameMap>(
 
 export interface OrqeaUi {
   setProgress(tasks: readonly Task[]): void;
-  toast(msg: TaskDoneMessage): void;
+  toast(msg: { title: string }): void;
   destroy(): void;
 }
 
@@ -62,7 +65,7 @@ export function mountOrqeaUi(host: HTMLElement = document.body, onNotify?: () =>
     overlay.hidden = false;
   };
 
-  const onSession = (s: OrqeaSession | null): void => {
+  const onSession = (s: Connection | null): void => {
     status.hidden = s === null;
     status.textContent = s ? `Connecté via Orqea : ${s.user.displayName}` : '';
     if (!s) {
@@ -70,8 +73,8 @@ export function mountOrqeaUi(host: HTMLElement = document.body, onNotify?: () =>
       list.replaceChildren();
     }
   };
-  const unsubscribe = onSessionChange(onSession);
-  onSession(getSession());
+  const unsubscribe = onConnectionChange(onSession);
+  onSession(getConnection());
 
   return {
     setProgress,

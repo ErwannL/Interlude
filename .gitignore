@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-iframe/
 dist-server/
 data/
 .env.*

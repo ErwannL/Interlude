@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mountOrqeaUi } from './ui';
-import { clearSession, setSession } from './session';
+import { setConnection } from './connection';
 
 afterEach(() => {
-  clearSession();
+  setConnection(null);
   document.body.replaceChildren();
 });
 
@@ -14,18 +14,11 @@ describe('UI Orqea', () => {
     const ui = mountOrqeaUi();
     const status = document.querySelector<HTMLElement>('.orqea-status');
     expect(status?.hidden).toBe(true);
-    setSession({
-      v: 1,
-      type: 'orqea:auth',
-      token: 't',
-      expiresAt: Date.now() + 60_000,
-      user: { id: 'u', displayName: '<b>Alice</b>' },
-      team: { id: 't', name: 'E' },
-    });
+    setConnection({ kind: 'server', user: { id: 'u', displayName: '<b>Alice</b>' }, team: { id: 't', name: 'E' } });
     expect(status?.hidden).toBe(false);
     expect(status?.textContent).toBe('Connecté via Orqea : <b>Alice</b>');
     expect(status?.querySelector('b')).toBeNull();
-    clearSession();
+    setConnection(null);
     expect(status?.hidden).toBe(true);
     ui.destroy();
   });
@@ -37,7 +30,7 @@ describe('UI Orqea', () => {
     expect(document.querySelector<HTMLElement>('.orqea-overlay')?.hidden).toBe(false);
     expect(document.querySelector('progress')?.value).toBe(0.5);
     expect(document.querySelector('[aria-live="polite"]')).not.toBeNull();
-    ui.toast({ v: 1, type: 'orqea:task-done', taskId: 'a', title: 'Tâche A' });
+    ui.toast({ title: 'Tâche A' });
     expect(document.querySelector('.orqea-toasts')?.textContent).toContain('Tâche terminée : Tâche A');
     expect(notify).toHaveBeenCalledOnce();
     ui.destroy();

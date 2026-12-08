@@ -66,8 +66,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     trustProxy: bool(env['TRUST_PROXY'], false),
     sessionTtlMs: 12 * 3_600_000,
     orqeaTimeoutMs: 5000,
-    rateLimitPerMin: 60,
-    userRateLimitPerMin: 60,
-    sessionRateLimitPerMin: 10,
+    rateLimitPerMin: int(env['RATE_LIMIT_PER_MIN'], 60),
+    userRateLimitPerMin: int(env['USER_RATE_LIMIT_PER_MIN'], 60),
+    sessionRateLimitPerMin: int(env['SESSION_RATE_LIMIT_PER_MIN'], 10),
   };
 }

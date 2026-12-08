@@ -31,7 +31,7 @@ export interface FakeOrqea {
   close(): Promise<void>;
 }
 
-export async function startFakeOrqea(): Promise<FakeOrqea> {
+export async function startFakeOrqea(port = 0): Promise<FakeOrqea> {
   const users = new Map<string, FakeUser>();
   const calls: { route: string; auth: string | undefined }[] = [];
   let agents: unknown = { tasks: [], done: [] };
@@ -58,11 +58,11 @@ export async function startFakeOrqea(): Promise<FakeOrqea> {
     if (delay > 0) setTimeout(reply, delay);
     else reply();
   });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const { port } = server.address() as AddressInfo;
+  await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve));
+  const { port: actualPort } = server.address() as AddressInfo;
 
   return {
-    url: `http://127.0.0.1:${port}`,
+    url: `http://127.0.0.1:${actualPort}`,
     addUser: (token, who) => void users.set(token, who),
     revoke: (token) => void users.delete(token),
     setAgents: (a) => {

@@ -1,79 +1,101 @@
 # Interlude
 
 Mini-jeux quotidiens d'Orqea : un puzzle par jeu et par jour, identique pour toute l'équipe.
-Vite + TypeScript strict, DOM natif. Seule dépendance runtime : `zod` (validation des messages Orqea).
+Front Vite + TypeScript strict (DOM et Canvas 2D, moins de 5 Mo), petit serveur Node 22 (`node:http`, SQLite via `node:sqlite`, zod). Interlude est branché dans Orqea « comme Filon » : Orqea l'ouvre avec un jeton dans le fragment d'URL, et le serveur d'Interlude rappelle Orqea avec ce jeton. Sans Orqea, tous les jeux restent jouables en mode invité (progression et équipe locales).
 
 ## Installation
 
 ```bash
 nvm use        # Node 22
 npm ci
-npm run dev
+npm run dev    # front seul (Vite) : mode invité
 ```
+
+Pour tester la connexion Orqea en local, construire puis lancer le serveur (voir « Serveur » ci-dessous).
 
 ## Scripts
 
 | Script | Rôle |
 |---|---|
-| `npm run dev` | Serveur de développement |
+| `npm run dev` | Serveur de développement Vite (front seul, mode invité) |
 | `npm run lint` | ESLint (flat config, typescript-eslint) |
-| `npm run typecheck` | `tsc --noEmit` |
-| `npm test` | Tests unitaires (Vitest) |
-| `npm run test:e2e` | Tests e2e (Playwright, build + preview automatiques) |
-| `npm run build` | Typecheck puis build de production dans `dist/` |
+| `npm run typecheck` | `tsc --noEmit` pour le front puis pour le serveur |
+| `npm test` | Tests unitaires et serveur (Vitest) |
+| `npm run test:e2e` | Tests e2e (Playwright), voir ci-dessous |
+| `npm run build` | Typecheck puis build du front dans `dist/` |
+| `npm run build:server` | Compile le serveur dans `dist-server/` |
+| `npm start` | Lance `node dist-server/index.js` (sert aussi `dist/`) |
+| `npm run check:size` | Échoue si `dist/` dépasse 5 Mo |
 
-E2E : en CI, installez le navigateur avec `npx playwright install --with-deps chromium`.
-Pour utiliser un Chromium existant, définissez `PW_CHROMIUM_PATH` (hors CI, `/opt/pw-browsers/chromium` est détecté automatiquement).
+### Tests e2e
+
+`npm run test:e2e` démarre tout seul (Playwright `webServer`) :
+
+- le **vrai serveur Interlude** sur `http://localhost:4173` (build du front avec `VITE_AGENTS_POLL_MS=1000`, `build:server`, base SQLite dans un dossier temporaire, secret généré, `COOKIE_SECURE=false`, limites de débit relevées) ;
+- un **faux Orqea** (`e2e/fake-orqea-server.mjs`, réutilise `server/test/fake-orqea.ts`) : API sur `127.0.0.1:4177`, pilotage par les tests sur `127.0.0.1:4178` ;
+- le build « iframe » (voir plus bas) sur `4176`, et l'hôte Orqea simulé sur `4174` (autorisé) et `4175` (hostile).
+
+En CI, installer le navigateur avec `npx playwright install --with-deps chromium`. Pour utiliser un Chromium existant, définir `PW_CHROMIUM_PATH` (hors CI, `/opt/pw-browsers/chromium` est détecté automatiquement).
 
 ## Variables d'environnement
 
-Front (lues **au build**) :
+**Front** (lues **au build**, préfixe `VITE_`) :
+
+| Variable | Défaut | Rôle |
+|---|---|---|
+| `VITE_ORQEA_MODE` | `token` | `token` : jeton dans le fragment d'URL + serveur Interlude. `iframe` : ancien pont `postMessage`, optionnel et inactif par défaut. |
+| `VITE_AGENTS_POLL_MS` | `20000` | Intervalle d'interrogation de `GET /api/agents` (500 à 300000 ms). |
+| `VITE_ORQEA_ORIGINS` | vide | Mode `iframe` uniquement : origines Orqea autorisées, séparées par des virgules. |
+
+**Serveur** (lues au démarrage, modèle dans `.env.example`) :
 
 | Variable | Rôle |
 |---|---|
-| `VITE_ORQEA_ORIGINS` | Origines Orqea autorisées pour le pont `postMessage` historique (voir plus bas), séparées par des virgules. Vide ou absente : aucune intégration (mode invité). |
-
-Serveur (lues au démarrage, voir `.env.example`) :
-
-| Variable | Rôle |
-|---|---|
-| `ORQEA_API_URL` | URL de base de l'API Orqea (obligatoire). |
+| `ORQEA_API_URL` | URL de base de l'API Orqea (obligatoire, HTTPS en production). |
 | `SESSION_SECRET` | Secret de scellement du jeton Orqea (obligatoire, 32 caractères minimum, ex. `openssl rand -hex 32`). |
-| `PORT` | Port publié sur `127.0.0.1` par `compose.yaml` (défaut 8787). Le serveur écoute sur `LISTEN_PORT` (8787) dans le conteneur. |
-| `DB_PATH` | Chemin de la base SQLite (volume Docker `/data/interlude.db`). |
+| `PORT` | Port publié sur `127.0.0.1` par `compose.yaml` (défaut 8787). Le serveur écoute sur `LISTEN_PORT` (défaut 8787) dans le conteneur. |
+| `HOST` | Adresse d'écoute (défaut `0.0.0.0`). |
+| `DB_PATH` | Chemin de la base SQLite (défaut `data/interlude.db`, `/data/interlude.db` dans Docker). |
+| `STATIC_DIR` | Dossier du front buildé (défaut `dist`). |
 | `COOKIE_SECURE` | Cookie `Secure` (défaut `true`) ; `false` uniquement en HTTP local. |
 | `FRAME_ANCESTORS` | Sources autorisées à embarquer Interlude (CSP `frame-ancestors`, défaut `'self'`). |
-| `TRUST_PROXY` | `true` derrière un reverse proxy de confiance (utilise la dernière entrée de `X-Forwarded-For` pour la limitation par IP). |
+| `TRUST_PROXY` | `true` derrière un reverse proxy de confiance (dernière entrée de `X-Forwarded-For`). |
+| `RATE_LIMIT_PER_MIN`, `USER_RATE_LIMIT_PER_MIN`, `SESSION_RATE_LIMIT_PER_MIN` | Limites par minute (par IP sur `/api`, par utilisateur, par IP sur `POST /api/session`) ; défauts 60, 60, 10. À ne relever que pour des tests. |
+
+## Fonctionnement côté navigateur (mode `token`)
+
+1. Au chargement, `#orqea_token=<jeton>` est lu dans `location.hash` et **effacé aussitôt** (`history.replaceState`, le reste du fragment, comme une route `#/equipe`, est conservé). Le jeton n'est jamais journalisé ni stocké (ni `localStorage`, ni `sessionStorage`).
+2. Il est envoyé une seule fois à `POST /api/session` (en-tête `X-Interlude: 1`, cookie de même origine). En cas de succès, l'en-tête affiche « Connecté via Orqea : <nom> ».
+3. Au rechargement sans jeton, `GET /api/me` restaure la session grâce au cookie `HttpOnly`.
+4. Serveur injoignable, jeton refusé ou session expirée (401) : **mode invité**, jeux entièrement jouables avec le stockage local (`LocalTeamBackend`).
+5. Connecté, `HttpTeamBackend` remplace le stockage local : résultats, classement, séries, fil et défis passent par l'API (réponses validées avec zod).
+6. Une interrogation de `GET /api/agents` (toutes les 20 s, en pause onglet caché, arrêtée à la déconnexion ou sur 401) alimente l'overlay de progression et un toast à chaque tâche passée dans `done` (une fois par tâche ; les tâches déjà terminées à l'ouverture ne déclenchent pas de toast).
+7. L'écran Équipe, une fois connecté, propose l'export des données du serveur, la suppression du compte (RGPD) et la déconnexion.
 
 ## Serveur (`server/`)
 
-Interlude n'est plus un site statique : il est branché dans Orqea « comme Filon » et possède son petit serveur (Node 22, `node:http`, sans framework, TypeScript strict, zod, SQLite via `node:sqlite`). Orqea ouvre Interlude avec le jeton dans le fragment d'URL (`#orqea_token=...`, jamais envoyé au serveur) ; le navigateur l'échange contre une session via `POST /api/session`. Le contrat côté Orqea est décrit dans `CONTRAT_ORQEA.md`.
+Le serveur sert aussi `dist/` (résolution de chemin sûre, CSP `default-src 'self'`, `nosniff`, `Referrer-Policy: no-referrer`, `frame-ancestors`). Sessions : identifiant aléatoire de 32 octets stocké haché (SHA-256), cookie `interlude_sid` (`HttpOnly`, `SameSite=Strict`, 12 h). Le jeton Orqea est scellé (AES-256-GCM, clé dérivée de `SESSION_SECRET`), stocké uniquement en base, jamais renvoyé ni journalisé. Les requêtes mutantes exigent `X-Interlude: 1`. Corps limité à 16 Ko, limitation de débit en mémoire (429 + `Retry-After`).
 
-Le serveur sert aussi `dist/` (résolution de chemin sûre, CSP `default-src 'self'`, `nosniff`, `Referrer-Policy: no-referrer`, `frame-ancestors`).
-
-Sessions : identifiant aléatoire de 32 octets, stocké haché (SHA-256) en base, cookie `interlude_sid` (`HttpOnly`, `SameSite=Strict`, `Secure` configurable, 12 h). Le jeton Orqea est scellé (AES-256-GCM, clé dérivée de `SESSION_SECRET`) et stocké uniquement en base ; il n'est ni renvoyé ni journalisé. Les requêtes mutantes exigent l'en-tête `X-Interlude: 1`. Corps limité à 16 Ko, limitation de débit en mémoire (60 req/min par IP et par utilisateur, 10/min par IP sur `/api/session`, réponse 429 + `Retry-After`).
-
-Équipe = membres du tableau Orqea (id d'équipe = id du tableau). Choix **provisoire**, voir `CONTRAT_ORQEA.md`.
+Équipe = membres du tableau Orqea (id d'équipe = id du tableau), choix **provisoire**, voir `CONTRAT_ORQEA.md`.
 
 | Route | Rôle |
 |---|---|
 | `GET /health` | `{ "ok": true }` |
-| `POST /api/session` | `{ orqeaToken }` : valide auprès d'Orqea (`/api/apps/interlude/me`, délai 5 s), pose le cookie, renvoie `{ user, team }` |
-| `DELETE /api/session` | Déconnexion |
+| `POST /api/session` / `DELETE /api/session` | Connexion (`{ orqeaToken }`) / déconnexion |
 | `GET /api/me` | `{ user, team }` ou 401 |
 | `GET /api/me/export` / `DELETE /api/me` | RGPD : export JSON, suppression des données et sessions |
 | `POST /api/results` | `{ gameId, date, timeMs, moves, solved }` : un résultat par joueur, jeu et jour (le premier compte) |
-| `GET /api/leaderboard?game&date` | Classement d'équipe : résolu, puis temps, puis coups |
-| `GET /api/streaks` | `{ current, best }` (jours UTC avec au moins un jeu résolu) |
-| `POST /api/feed`, `GET /api/feed` | Fil d'équipe (280 caractères, 50 derniers) |
-| `POST /api/challenges`, `GET /api/challenges`, `POST /api/challenges/:id/respond` | Défis d'équipe (une seule réponse, pas de réponse à son propre défi) |
-| `GET /api/agents` | Proxy validé vers Orqea : `{ tasks: [{ id, title, progress }], done: [{ taskId, title, at }] }` |
+| `GET /api/leaderboard?game&date` | Classement d'équipe |
+| `GET /api/streaks` | `{ current, best }` |
+| `GET /api/feed`, `POST /api/feed` | Fil d'équipe (280 caractères, 50 derniers) |
+| `GET /api/challenges`, `POST /api/challenges`, `POST /api/challenges/:id/respond` | Défis d'équipe |
+| `GET /api/agents` | Proxy validé vers Orqea : `{ tasks, done }` |
 
-Les dates de résultats et de défis doivent être comprises entre J-30 et J+1 (UTC) ; `gameId` doit figurer dans la liste serveur (`server/src/games.ts` : demo, entracte, pausa, sidequest, relais, focus, respire, sprint, cadence).
+Les dates de résultats et de défis doivent être comprises entre J-30 et J+1 (UTC) ; `gameId` doit figurer dans `server/src/games.ts`.
 
-Développement : `npm run build && npm run build:server`, puis `SESSION_SECRET=... ORQEA_API_URL=... COOKIE_SECURE=false npm start`. Les tests serveur (`server/test/`) démarrent un faux Orqea (`server/test/fake-orqea.ts`, réutilisable pour les e2e).
+Lancement local : `npm run build && npm run build:server`, puis `SESSION_SECRET=$(openssl rand -hex 32) ORQEA_API_URL=http://127.0.0.1:4177 COOKIE_SECURE=false npm start` (le faux Orqea de `e2e/fake-orqea-server.mjs` fournit l'API Orqea en local).
 
-## Mise en service
+## Mise en service (Docker Compose)
 
 ```bash
 cp .env.example .env
@@ -85,56 +107,39 @@ curl http://127.0.0.1:8787/health   # {"ok":true}
 - Le service `interlude` n'écoute que sur `127.0.0.1:${PORT:-8787}` : placer un reverse proxy TLS (Caddy, nginx, Traefik) devant, avec `TRUST_PROXY=true` et `COOKIE_SECURE=true`.
 - La base SQLite vit dans le volume `interlude-data` (`/data`) : à sauvegarder.
 - L'image (multi-stage, Node 22, utilisateur non root, `HEALTHCHECK` sur `/health`) est construite et sondée par le job `docker` de la CI.
-- Le workflow GitHub Pages (`deploy.yml`) est désactivé sur push, voir son commentaire.
+- Il n'y a plus de déploiement statique : le workflow GitHub Pages (`deploy.yml`) est désactivé sur push.
 
-## Intégration Orqea (iframe + postMessage) : historique
+## Contrat Orqea (résumé)
 
-> Remplacée par le branchement serveur (jeton `#orqea_token=`, voir « Serveur »). Le pont ci-dessous reste en place jusqu'au lot navigateur.
+Détail complet dans [`CONTRAT_ORQEA.md`](CONTRAT_ORQEA.md). Orqea doit :
 
-Orqea embarque Interlude dans une iframe ; le jeton Orqea arrive par `postMessage`. Tous les messages portent `v: 1` et sont validés avec zod (`src/orqea/protocol.ts`).
+- exposer une application `interlude` dans son catalogue et ouvrir `https://<interlude>/#orqea_token=<jeton>` ;
+- émettre un jeton dédié (portée `app:interlude`, lecture seule, 12 h, usage multiple, révocable) ;
+- fournir `GET /api/apps/interlude/me` (`{ user: { id, displayName }, board: { id, name } }`) et `GET /api/apps/interlude/agents` (`{ tasks, done }`), authentifiées par `Authorization: Bearer <jeton>`, appelées uniquement depuis le serveur d'Interlude ;
+- répondre 401/403 pour un jeton invalide ou expiré.
 
-| Message | Sens | Contenu |
-|---|---|---|
-| `interlude:ready` | Interlude vers parent | `{ v, type }`, envoyé au chargement |
-| `orqea:auth` | parent vers Interlude | `token`, `expiresAt` (ms epoch), `user { id, displayName }`, `team { id, name }` |
-| `orqea:agent-progress` | parent vers Interlude | `tasks[] { id, title, progress 0..1 }` (remplace la liste précédente) |
-| `orqea:task-done` | parent vers Interlude | `taskId`, `title` |
+Interlude n'envoie à Orqea que le jeton ; aucun résultat de jeu ne lui est transmis.
 
-Séquence : Orqea attend `interlude:ready`, puis envoie `orqea:auth`, puis `orqea:agent-progress` / `orqea:task-done` au fil de l'eau (renvoyer `orqea:auth` renouvelle le jeton).
+## Mode iframe (optionnel, inactif par défaut)
 
-Sécurité :
-
-- Origines : liste blanche `VITE_ORQEA_ORIGINS`. Un message est ignoré si son `origin` n'est pas listé, si sa source n'est pas la fenêtre parente directe ou si la validation zod échoue. Jamais de `'*'` : `interlude:ready` est envoyé avec un `targetOrigin` explicite pour chaque origine autorisée.
-- Jeton : en mémoire uniquement (variable de module `src/orqea/session.ts`), jamais dans `localStorage` ni dans l'URL ; effacé à `expiresAt` (un jeton déjà expiré est refusé). `orqea:agent-progress` et `orqea:task-done` sont ignorés sans session valide.
-- Les textes reçus (nom, titres) sont insérés via `textContent`.
-- Côté Orqea : définir `frame-ancestors`/`X-Frame-Options` selon votre politique, et n'envoyer qu'à l'origine exacte d'Interlude (`postMessage(msg, origineInterlude)`).
-
-Mode invité : hors iframe, sans origine configurée ou sans `orqea:auth` valide, rien n'est affiché de l'intégration et tous les jeux restent entièrement jouables (progression locale).
-
-Interface (uniquement une fois connecté) : « Connecté via Orqea : <nom> » dans l'en-tête, overlay de progression repliable (`aria-live="polite"`, sans animation avec `prefers-reduced-motion`), toast `aria-live` à chaque tâche terminée avec un son doux si les sons sont activés.
-
-Tests : `e2e/host/orqea-host.html` simule Orqea (jamais déployé). Playwright sert Interlude sur le port 4173 (build avec `VITE_ORQEA_ORIGINS=http://localhost:4174`), l'hôte autorisé sur 4174 et un hôte hostile sur 4175.
+L'ancien pont `postMessage` (`src/orqea/bridge.ts`, `protocol.ts`, `session.ts`) est conservé mais **n'est démarré que si le front est construit avec `VITE_ORQEA_MODE=iframe`** (et `VITE_ORQEA_ORIGINS`). Dans ce mode, le navigateur ne parle pas au serveur Interlude pour la session : le jeton arrive par `postMessage` (messages `interlude:ready`, `orqea:auth`, `orqea:agent-progress`, `orqea:task-done`, `v: 1`, validés avec zod, origines strictement filtrées, jamais de `'*'`, jeton en mémoire uniquement) et l'équipe reste locale. Le test e2e `e2e/orqea.spec.ts` utilise un build `VITE_ORQEA_MODE=iframe` (`dist-iframe/`, port 4176) et l'hôte simulé `e2e/host/orqea-host.html`.
 
 ## Structure
 
 ```
 server/src/           serveur HTTP (app, db SQLite, crypto, rate limit, client Orqea, statique)
 server/test/          tests serveur + faux Orqea (fake-orqea.ts)
-src/core/seed.ts      date UTC, hash cyrb53, PRNG mulberry32 (int, pick, shuffle)
-src/core/timer.ts     chrono start/pause/resume/stop, horloge injectable
-src/core/storage.ts   progression par jeu/jour, série de jours (localStorage validé)
-src/core/session.ts   dernier état de reprise conservé à chaque sauvegarde
-src/core/result.ts    texte de résultat partageable + copie presse-papier
-src/core/game.ts      interface GameDefinition<Puzzle, State>
+src/core/             graine, chrono, stockage, résultat partageable
 src/games/            jeux (registre dans index.ts, `demo` sert de gabarit)
-src/orqea/            pont postMessage (protocol, bridge, session en mémoire, ui)
-src/main.ts           accueil, écran de jeu, écran de résultat
-e2e/                  parcours Playwright
+src/orqea/            connexion (token, client API, connexion, agents, ui) + pont iframe historique
+src/social/           TeamBackend : LocalTeamBackend (invité), HttpTeamBackend (connecté), écrans
+src/main.ts           accueil, jeu, résultat, câblage Orqea
+e2e/                  parcours Playwright, faux Orqea, démarrage du serveur de test
 ```
 
 ## Ajouter un jeu
 
-Implémenter `GameDefinition` (`generate(rng)` n'utilise que le PRNG fourni, `solve` borne le nombre de solutions, `mount` appelle `onMove` / `onSolved`), puis l'ajouter à `src/games/index.ts`.
+Implémenter `GameDefinition` (`generate(rng)` n'utilise que le PRNG fourni, `solve` borne le nombre de solutions, `mount` appelle `onMove` / `onSolved`), ajouter le jeu à `src/games/index.ts`, et son identifiant à `server/src/games.ts`.
 
 ## Identité
 

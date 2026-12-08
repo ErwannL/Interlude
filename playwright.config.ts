@@ -28,13 +28,31 @@ export default defineConfig({
       },
     },
   ],
+  // Tous les serveurs démarrent en parallèle ; chacun n'est « prêt » que lorsque son URL répond
+  // (le build précède le démarrage dans la même commande, il n'y a donc pas de course sur le port).
   webServer: [
     {
-      // VITE_ORQEA_ORIGINS : l'hôte Orqea simulé (port 4174) est la seule origine autorisée.
-      command: 'VITE_ORQEA_ORIGINS=http://localhost:4174 npm run build && npm run preview -- --port 4173 --strictPort --bypass-lock',
-      url: 'http://localhost:4173',
+      // Le vrai serveur Interlude (mode « token ») sur 4173 : front buildé + API + SQLite jetable.
+      // Il appelle le faux Orqea (4177). VITE_AGENTS_POLL_MS accélère l'interrogation des agents.
+      command:
+        'VITE_AGENTS_POLL_MS=1000 npm run build && npm run build:server && node e2e/start-server.mjs',
+      url: 'http://localhost:4173/health',
       reuseExistingServer: !process.env['CI'],
-      timeout: 120_000,
+      timeout: 180_000,
+    },
+    // Faux Orqea : API (4177) et contrôle pour les tests (4178).
+    {
+      command: 'node e2e/fake-orqea-server.mjs',
+      url: 'http://127.0.0.1:4178/health',
+      reuseExistingServer: !process.env['CI'],
+    },
+    {
+      // Build « iframe » (pont postMessage historique) servi sur 4176 ; l'hôte simulé (4174) est la seule origine autorisée.
+      command:
+        'VITE_ORQEA_MODE=iframe VITE_ORQEA_ORIGINS=http://localhost:4174 npx vite build --outDir dist-iframe && npx vite preview --outDir dist-iframe --port 4176 --strictPort --bypass-lock',
+      url: 'http://localhost:4176',
+      reuseExistingServer: !process.env['CI'],
+      timeout: 180_000,
     },
     // Hôte Orqea simulé, servi uniquement pour les tests (origine autorisée, puis origine hostile).
     {

@@ -5,9 +5,12 @@ import { copyText } from '../core/result';
 import { createRng, dailySeed } from '../core/seed';
 import { loadProgress } from '../core/storage';
 import { createTimer, formatDuration } from '../core/timer';
-import type { Challenge, ChallengeInput, ChallengeResponse, Entry, Player } from './backend';
+import { api } from '../orqea/api';
+import { getConnection, hasServerSession, setConnection } from '../orqea/connection';
+import type { Challenge, ChallengeInput, ChallengeResponse, Entry, Player, TeamBackend } from './backend';
 import { challengeLink, codeFromHash, decodeChallenge } from './challenge';
 import { downloadJson, eraseData, exportData } from './data';
+import { HttpTeamBackend } from './http';
 import { ensurePlayer, LocalTeamBackend, setDisplayName } from './local';
 import { judge, type Verdict } from './ranking';
 import { defaultFullStore, type FullStore } from './store';
@@ -22,14 +25,22 @@ export interface SocialContext {
   showHome(): void;
 }
 
-/** Instance partagée (adaptateur local ; le backend réel viendra se brancher ici). */
-let shared: { store: FullStore; backend: LocalTeamBackend } | null = null;
-function services(): { store: FullStore; backend: LocalTeamBackend } {
+/** Services partagés : l'adaptateur HTTP quand une session serveur est active, sinon l'adaptateur local (mode invité). */
+let shared: { store: FullStore; local: LocalTeamBackend; http: HttpTeamBackend } | null = null;
+function services(): { store: FullStore; backend: TeamBackend; me: () => Player } {
   if (!shared) {
     const store = defaultFullStore();
-    shared = { store, backend: new LocalTeamBackend(store) };
+    shared = { store, local: new LocalTeamBackend(store), http: new HttpTeamBackend(api) };
   }
-  return shared;
+  const { store, local, http } = shared;
+  return {
+    store,
+    backend: hasServerSession() ? http : local,
+    me: () => {
+      const c = getConnection();
+      return c?.kind === 'server' ? { id: c.user.id, displayName: c.user.displayName } : ensurePlayer(store);
+    },
+  };
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -87,8 +98,8 @@ export function resultSocialBlock(
   result: ResultSummary,
   shareText: string,
 ): HTMLElement {
-  const { backend, store } = services();
-  const me = ensurePlayer(store);
+  const { backend, me: getMe } = services();
+  const me = getMe();
   const box = el('section', { className: 'social-block' }, el('h2', {}, 'Classement d’équipe du jour'));
   const board = el('div', { className: 'board-wrap' }, el('p', { className: 'muted' }, 'Chargement…'));
   const streakEl = el('p', { className: 'muted' });
@@ -181,13 +192,19 @@ function challengePanel(panel: HTMLElement, ctx: SocialContext, game: AnyGame, r
 // --- Écran Équipe ---------------------------------------------------------------
 
 export function showTeamScreen(ctx: SocialContext): void {
-  const { backend, store } = services();
-  const me = ensurePlayer(store);
+  const { backend, store, me: getMe } = services();
+  const me = getMe();
+  const connected = hasServerSession();
   const home = el('a', { href: '#/' }, '← Accueil');
 
   const name = el('input', { type: 'text', maxLength: MAX_NAME, value: me.displayName });
   const save = button('Enregistrer');
   const nameStatus = el('span', { role: 'status' });
+  if (connected) {
+    // Le nom vient d'Orqea : il n'est pas modifiable ici.
+    name.readOnly = true;
+    save.hidden = true;
+  }
   save.addEventListener('click', () => {
     const p = setDisplayName(store, name.value);
     nameStatus.textContent = p ? 'Pseudonyme enregistré.' : 'Pseudonyme invalide.';
@@ -202,7 +219,7 @@ export function showTeamScreen(ctx: SocialContext): void {
   void (async () => {
     const streaks = await backend.getStreaks();
     streakEl.textContent = `Série en cours : ${streaks.current} jour(s) · meilleure série : ${streaks.best}`;
-    const current = ensurePlayer(store);
+    const current = getMe();
     for (const game of ctx.games) {
       const entries = await backend.getLeaderboard(game.id, ctx.today);
       boards.append(el('h3', {}, game.name), leaderboardList(entries, current));
@@ -215,7 +232,7 @@ export function showTeamScreen(ctx: SocialContext): void {
     for (const c of list) challenges.append(el('li', {}, challengeLabel(ctx, c)));
   })();
 
-  render(ctx, home, name, save, nameStatus, streakEl, boards, feed, challenges, dataSection(ctx, store));
+  render(ctx, home, name, save, nameStatus, streakEl, boards, feed, challenges, dataSection(ctx, store), connected);
 }
 
 function challengeLabel(ctx: SocialContext, c: Challenge): string {
@@ -235,12 +252,19 @@ function render(
   feed: HTMLElement,
   challenges: HTMLElement,
   data: HTMLElement,
+  connected: boolean,
 ): void {
   ctx.render(
     el('p', {}, home),
     el('h1', {}, 'Équipe'),
     el('h2', {}, 'Mon pseudonyme'),
-    el('p', { className: 'muted' }, 'Stocké uniquement dans ce navigateur. Aucune autre donnée personnelle.'),
+    el(
+      'p',
+      { className: 'muted' },
+      connected
+        ? 'Nom fourni par votre compte Orqea.'
+        : 'Stocké uniquement dans ce navigateur. Aucune autre donnée personnelle.',
+    ),
     fieldRow('Pseudonyme', name),
     el('div', { className: 'actions' }, save, nameStatus),
     el('h2', {}, 'Séries de jours'),
@@ -251,7 +275,70 @@ function render(
     feed,
     el('h2', {}, 'Défis'),
     challenges,
+    ...(connected ? [accountSection(ctx)] : []),
     data,
+  );
+}
+
+/** RGPD et session côté serveur (uniquement connecté) : export, suppression du compte, déconnexion. */
+function accountSection(ctx: SocialContext): HTMLElement {
+  const status = el('p', { role: 'status' });
+  const exportBtn = button('Exporter mes données du serveur (JSON)');
+  exportBtn.addEventListener('click', () => {
+    api.exportData().then(
+      (data) => {
+        downloadJson(data, `interlude-serveur-${ctx.today}.json`);
+        status.textContent = 'Export du serveur téléchargé.';
+      },
+      () => {
+        status.textContent = 'Export impossible pour le moment.';
+      },
+    );
+  });
+  const del = button('Supprimer mon compte Interlude');
+  const confirm = button('Confirmer la suppression', true);
+  const cancel = button('Annuler');
+  const confirmBox = el('div', { className: 'actions' }, confirm, cancel);
+  confirmBox.hidden = true;
+  del.addEventListener('click', () => {
+    confirmBox.hidden = false;
+    status.textContent = 'Cela supprime vos résultats, messages, défis et sessions sur le serveur Interlude.';
+  });
+  cancel.addEventListener('click', () => {
+    confirmBox.hidden = true;
+    status.textContent = '';
+  });
+  confirm.addEventListener('click', () => {
+    api.deleteAccount().then(
+      () => {
+        setConnection(null);
+        ctx.showHome();
+      },
+      () => {
+        confirmBox.hidden = true;
+        status.textContent = 'Suppression impossible pour le moment.';
+      },
+    );
+  });
+  const signOut = button('Se déconnecter');
+  signOut.addEventListener('click', () => {
+    void api.logout().finally(() => {
+      setConnection(null);
+      ctx.showHome();
+    });
+  });
+  return el(
+    'section',
+    { className: 'data-section' },
+    el('h2', {}, 'Mon compte Interlude (Orqea)'),
+    el(
+      'p',
+      { className: 'muted' },
+      'Vos résultats, messages et défis d’équipe sont conservés sur le serveur Interlude. Vous pouvez les exporter ou les supprimer.',
+    ),
+    el('div', { className: 'actions' }, exportBtn, del, signOut),
+    confirmBox,
+    status,
   );
 }
 
