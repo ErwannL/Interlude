@@ -5,6 +5,8 @@ import type { Rng } from './seed';
 export interface GameCallbacks {
   /** Appelé à chaque coup joué (compteur de coups). */
   onMove(): void;
+  /** Pénalité de temps (ms) à ajouter au chrono, comptée dans le temps enregistré. */
+  onPenalty?(ms: number): void;
   /** Appelé quand le puzzle est résolu. */
   onSolved(): void;
   /** Appelé quand la partie est perdue (essais épuisés) : terminée sans succès. */

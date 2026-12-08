@@ -1,10 +1,45 @@
 import { describe, expect, it } from 'vitest';
+import { createProgressSession } from './session';
 import { createTimer, formatDuration } from './timer';
 
 function fakeClock(): { now: () => number; advance: (ms: number) => void } {
   let t = 1000;
   return { now: () => t, advance: (ms) => void (t += ms) };
 }
+
+describe('createTimer pénalité', () => {
+  it('ajoute la pénalité en marche, en pause et dans stop()', () => {
+    const c = fakeClock();
+    const timer = createTimer(c.now);
+    timer.start();
+    c.advance(1000);
+    timer.addPenalty(5000);
+    expect(timer.elapsed()).toBe(6000);
+    timer.pause();
+    timer.addPenalty(5000);
+    c.advance(9999);
+    expect(timer.elapsed()).toBe(11000);
+    timer.resume();
+    c.advance(500);
+    expect(timer.stop()).toBe(11500);
+  });
+  it('ignore les pénalités négatives ou invalides', () => {
+    const timer = createTimer(fakeClock().now);
+    timer.start();
+    timer.addPenalty(-5);
+    timer.addPenalty(Number.NaN);
+    expect(timer.elapsed()).toBe(0);
+  });
+  it('la pénalité fait partie du temps sauvegardé via la session', () => {
+    const c = fakeClock();
+    const timer = createTimer(c.now);
+    const session = createProgressSession();
+    timer.start();
+    c.advance(2000);
+    timer.addPenalty(5000);
+    expect(session.snapshot(timer.stop(), 3, true)).toEqual({ solved: true, timeMs: 7000, moves: 3 });
+  });
+});
 
 describe('createTimer', () => {
   it('mesure le temps écoulé', () => {

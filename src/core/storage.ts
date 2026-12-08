@@ -16,7 +16,8 @@ export interface Progress {
   state?: unknown;
 }
 
-const PREFIX = 'interlude:v1:';
+export const STORAGE_PREFIX = 'interlude:v1:';
+const PREFIX = STORAGE_PREFIX;
 const progressKey = (gameId: string, day: string): string => `${PREFIX}progress:${gameId}:${day}`;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -85,25 +86,46 @@ export function loadProgress(
   return parseProgress(readJson(store, progressKey(gameId, day)));
 }
 
+const isTerminal = (p: Progress): boolean => p.solved || p.failed === true;
+
+/**
+ * Fusion de deux progressions du même jeu/jour (onglets multiples) : une issue terminale l'emporte
+ * sur une progression en cours ; résolu l'emporte sur raté ; deux résolus gardent le meilleur temps.
+ * Pour deux progressions en cours (ou deux ratées), `incoming` fait foi.
+ */
+export function mergeProgress(existing: Progress | null, incoming: Progress): Progress {
+  if (!existing) return incoming;
+  const eTerm = isTerminal(existing);
+  const iTerm = isTerminal(incoming);
+  if (eTerm && !iTerm) return existing;
+  if (!eTerm || !iTerm) return incoming;
+  if (existing.solved && incoming.solved) return incoming.timeMs < existing.timeMs ? incoming : existing;
+  if (existing.solved) return existing;
+  return incoming;
+}
+
 export function saveProgress(
   gameId: string,
   day: string,
   progress: Progress,
   store: KeyValueStore = defaultStore(),
 ): boolean {
-  return writeJson(store, progressKey(gameId, day), progress);
+  const key = progressKey(gameId, day);
+  return writeJson(store, key, mergeProgress(parseProgress(readJson(store, key)), progress));
 }
 
 // --- Série de jours (streak) -------------------------------------------------
 
-export interface StreakData {
-  /** Dernier jour résolu (YYYY-MM-DD). */
+/** Ancien format (v1 initial) : conservé en lecture pour migrer. */
+interface LegacyStreak {
   last: string;
-  /** Longueur de la série en cours à ce jour. */
   count: number;
 }
 
 const streakKey = `${PREFIX}streak`;
+const daysKey = `${PREFIX}solved-days`;
+/** Nombre maximal de jours résolus conservés. */
+export const MAX_SOLVED_DAYS = 400;
 
 /** Jour précédent d'une clé YYYY-MM-DD (UTC). */
 export function previousDay(day: string): string {
@@ -112,7 +134,7 @@ export function previousDay(day: string): string {
   return d.toISOString().slice(0, 10);
 }
 
-function parseStreak(v: unknown): StreakData | null {
+function parseLegacy(v: unknown): LegacyStreak | null {
   if (!isRecord(v)) return null;
   const { last, count } = v;
   if (typeof last !== 'string' || !DAY_RE.test(last)) return null;
@@ -120,22 +142,53 @@ function parseStreak(v: unknown): StreakData | null {
   return { last, count };
 }
 
-/** Série valide à la date `today` : conservée si le dernier jour résolu est aujourd'hui ou hier. */
-export function getStreak(today: string, store: KeyValueStore = defaultStore()): number {
-  const data = parseStreak(readJson(store, streakKey));
-  if (!data) return 0;
-  return data.last === today || data.last === previousDay(today) ? data.count : 0;
+/** Jours résolus : tableau trié, dédoublonné, borné ; toute entrée invalide est ignorée. */
+function normalizeDays(v: unknown): string[] {
+  if (!Array.isArray(v)) return [];
+  const valid = v.filter((d): d is string => typeof d === 'string' && DAY_RE.test(d));
+  return [...new Set(valid)].sort().slice(-MAX_SOLVED_DAYS);
 }
 
-/** Enregistre un jour résolu (au moins un jeu) et renvoie la série à jour. */
-export function recordSolvedDay(day: string, store: KeyValueStore = defaultStore()): number {
-  const data = parseStreak(readJson(store, streakKey));
-  let count = 1;
-  if (data) {
-    if (data.last === day) return data.count;
-    if (data.last === previousDay(day)) count = data.count + 1;
-    else if (data.last > day) return data.count; // horloge en retard : on ne régresse pas
+function loadSolvedDays(store: KeyValueStore): string[] {
+  const days = normalizeDays(readJson(store, daysKey));
+  if (days.length > 0) return days;
+  // Migration depuis l'ancien format { last, count } (ou récupération si la liste est perdue).
+  const legacy = parseLegacy(readJson(store, streakKey));
+  if (!legacy) return [];
+  const out: string[] = [];
+  let d = legacy.last;
+  for (let i = 0; i < Math.min(legacy.count, MAX_SOLVED_DAYS); i++) {
+    out.unshift(d);
+    d = previousDay(d);
   }
-  writeJson(store, streakKey, { last: day, count });
+  return out;
+}
+
+/** Série de jours consécutifs se terminant à `end` (0 si `end` n'est pas résolu). */
+function streakEndingAt(set: ReadonlySet<string>, end: string): number {
+  let count = 0;
+  for (let d = end; set.has(d); d = previousDay(d)) count++;
+  return count;
+}
+
+/** Série valide à la date `today` : conservée si le dernier jour résolu est aujourd'hui ou hier. */
+export function getStreak(today: string, store: KeyValueStore = defaultStore()): number {
+  const set = new Set(loadSolvedDays(store));
+  return set.has(today) ? streakEndingAt(set, today) : streakEndingAt(set, previousDay(today));
+}
+
+/**
+ * Enregistre un jour résolu (au moins un jeu) et renvoie la série à jour. Idempotent ; la série est
+ * recalculée à partir de l'ensemble des jours résolus, donc une écriture perdue se rattrape.
+ */
+export function recordSolvedDay(day: string, store: KeyValueStore = defaultStore()): number {
+  const days = loadSolvedDays(store);
+  const next = days.includes(day) ? days : normalizeDays([...days, day]);
+  writeJson(store, daysKey, next);
+  const set = new Set(next);
+  const latest = next[next.length - 1] as string;
+  const count = streakEndingAt(set, latest);
+  // Résumé compatible avec l'ancien format (lecteurs externes, retour arrière).
+  writeJson(store, streakKey, { last: latest, count });
   return count;
 }

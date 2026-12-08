@@ -82,3 +82,24 @@ describe('mount Sprint', () => {
     expect(done.calls.solved).toBe(1);
   });
 });
+
+describe('Sprint pénalité de temps', () => {
+  it('chaque erreur signale 5000 ms via onPenalty, avant la sauvegarde d’état ; pas pour une bonne réponse', () => {
+    const puzzle = puzzleFor(0);
+    const root = document.createElement('div');
+    document.body.append(root);
+    const events: string[] = [];
+    sprintGame.mount(root, puzzle, {
+      onMove: () => {},
+      onSolved: () => {},
+      onPenalty: (ms) => events.push(`penalty:${ms}`),
+      onState: () => events.push('state'),
+    });
+    const cols = [...root.querySelectorAll<HTMLElement>('.sprint-col')];
+    const first = puzzle.cards[0]!;
+    cols[(idx(first.column) + 1) % 3]!.click();
+    cols[(idx(first.column) + 2) % 3]!.click();
+    cols[idx(first.column)]!.click();
+    expect(events).toEqual(['penalty:5000', 'state', 'penalty:5000', 'state', 'state']);
+  });
+});

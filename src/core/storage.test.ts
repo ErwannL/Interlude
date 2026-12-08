@@ -3,6 +3,8 @@ import {
   createMemoryStore,
   getStreak,
   loadProgress,
+  mergeProgress,
+  MAX_SOLVED_DAYS,
   previousDay,
   recordSolvedDay,
   saveProgress,
@@ -87,5 +89,84 @@ describe('streak', () => {
     s.setItem('interlude:v1:streak', '{"last":"hier","count":3}');
     expect(getStreak('2026-12-08', s)).toBe(0);
     expect(recordSolvedDay('2026-12-08', s)).toBe(1);
+  });
+});
+
+describe('fusion multi-onglets', () => {
+  const run = { solved: false, timeMs: 10, moves: 1, state: 'x' };
+  it('une progression en cours n’écrase jamais une résolue ou ratée', () => {
+    const s = createMemoryStore();
+    saveProgress('g', 'd', { solved: true, timeMs: 500, moves: 4 }, s);
+    saveProgress('g', 'd', run, s);
+    expect(loadProgress('g', 'd', s)).toEqual({ solved: true, timeMs: 500, moves: 4 });
+    saveProgress('h', 'd', { solved: false, failed: true, timeMs: 9, moves: 2 }, s);
+    saveProgress('h', 'd', run, s);
+    expect(loadProgress('h', 'd', s)?.failed).toBe(true);
+  });
+  it('terminal l’emporte sur en cours ; résolu sur raté ; deux résolus : meilleur temps', () => {
+    const failed = { solved: false, failed: true, timeMs: 1, moves: 1 };
+    expect(mergeProgress(run, { solved: true, timeMs: 5, moves: 1 }).solved).toBe(true);
+    expect(mergeProgress(failed, { solved: true, timeMs: 5, moves: 1 }).solved).toBe(true);
+    expect(mergeProgress({ solved: true, timeMs: 5, moves: 1 }, failed).solved).toBe(true);
+    expect(mergeProgress({ solved: true, timeMs: 900, moves: 1 }, { solved: true, timeMs: 400, moves: 2 }).timeMs).toBe(400);
+    expect(mergeProgress({ solved: true, timeMs: 400, moves: 2 }, { solved: true, timeMs: 900, moves: 1 }).timeMs).toBe(400);
+    expect(mergeProgress(null, run)).toBe(run);
+    expect(mergeProgress(run, { ...run, moves: 7 }).moves).toBe(7);
+  });
+  it('ignore un enregistrement existant corrompu', () => {
+    const s = createMemoryStore();
+    s.setItem('interlude:v1:progress:g:d', '{oops');
+    expect(saveProgress('g', 'd', run, s)).toBe(true);
+    expect(loadProgress('g', 'd', s)?.moves).toBe(1);
+  });
+});
+
+describe('streak récupérable', () => {
+  it('idempotent', () => {
+    const s = createMemoryStore();
+    recordSolvedDay('2026-12-07', s);
+    expect(s.getItem('interlude:v1:solved-days')).toBe('["2026-12-07"]');
+    expect(recordSolvedDay('2026-12-08', s)).toBe(2);
+    expect(recordSolvedDay('2026-12-08', s)).toBe(2);
+    expect(JSON.parse(s.getItem('interlude:v1:solved-days')!)).toEqual(['2026-12-07', '2026-12-08']);
+  });
+  it('se rattrape si le résumé de série est perdu ou obsolète', () => {
+    const s = createMemoryStore();
+    recordSolvedDay('2026-12-06', s);
+    recordSolvedDay('2026-12-07', s);
+    s.setItem('interlude:v1:streak', '{"last":"2026-12-06","count":1}');
+    expect(getStreak('2026-12-08', s)).toBe(2);
+    expect(recordSolvedDay('2026-12-08', s)).toBe(3);
+  });
+  it('JSON corrompu : réinitialise proprement', () => {
+    const s = createMemoryStore();
+    s.setItem('interlude:v1:solved-days', '{{{');
+    s.setItem('interlude:v1:streak', 'nope');
+    expect(getStreak('2026-12-08', s)).toBe(0);
+    expect(recordSolvedDay('2026-12-08', s)).toBe(1);
+    expect(getStreak('2026-12-08', s)).toBe(1);
+  });
+  it('filtre les entrées invalides et accepte un jour passé sans régresser', () => {
+    const s = createMemoryStore();
+    s.setItem('interlude:v1:solved-days', JSON.stringify(['2026-12-08', 'x', 3, null, '2026-12-08', '2026-12-07']));
+    expect(getStreak('2026-12-08', s)).toBe(2);
+    expect(recordSolvedDay('2026-12-01', s)).toBe(2);
+  });
+  it('migre l’ancien format { last, count }', () => {
+    const s = createMemoryStore();
+    s.setItem('interlude:v1:streak', '{"last":"2026-12-07","count":3}');
+    expect(getStreak('2026-12-08', s)).toBe(3);
+    expect(recordSolvedDay('2026-12-08', s)).toBe(4);
+  });
+  it('conserve au plus 400 jours', () => {
+    const s = createMemoryStore();
+    let d = '2025-01-01';
+    for (let i = 0; i < MAX_SOLVED_DAYS + 20; i++) {
+      recordSolvedDay(d, s);
+      d = new Date(Date.parse(`${d}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
+    }
+    const days = JSON.parse(s.getItem('interlude:v1:solved-days')!) as string[];
+    expect(days).toHaveLength(MAX_SOLVED_DAYS);
+    expect(days.at(-1)).toBe(previousDay(d));
   });
 });
