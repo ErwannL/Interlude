@@ -7,6 +7,22 @@ export interface PausaPuzzle {
 }
 
 export const DEFAULT_SIZE = 7;
+export const MIN_SIZE = 4;
+/** Les masques de colonnes et de zones sont des entiers 32 bits : 12 reste très en dessous. */
+export const MAX_SIZE = 12;
+
+/** Puzzles 7×7 de secours, pré-vérifiés à solution unique (testés unitairement). */
+export const FALLBACK_ZONES: readonly string[] = [
+  '1100033110003311200334444033444333344335333335566',
+  '0000111000111144021114452113445511144555556445555',
+  '0000004310002433062243366444366664466665446666666',
+];
+
+function assertSize(size: number): void {
+  if (!Number.isInteger(size) || size < MIN_SIZE || size > MAX_SIZE) {
+    throw new RangeError(`Pausa : taille ${size} invalide (${MIN_SIZE} à ${MAX_SIZE})`);
+  }
+}
 /** Nombre maximal d'essais de génération avant de renoncer. */
 export const MAX_ATTEMPTS = 2000;
 
@@ -66,6 +82,7 @@ function growZones(size: number, cols: number[], rng: Rng): number[] {
  */
 export function solve(puzzle: PausaPuzzle, limit = 2): number {
   const { size, zones } = puzzle;
+  assertSize(size);
   let count = 0;
   let colMask = 0;
   let zoneMask = 0;
@@ -89,14 +106,20 @@ export function solve(puzzle: PausaPuzzle, limit = 2): number {
   return count;
 }
 
-export function generate(rng: Rng, size = DEFAULT_SIZE): PausaPuzzle {
-  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+export function generate(rng: Rng, size = DEFAULT_SIZE, maxAttempts = MAX_ATTEMPTS): PausaPuzzle {
+  assertSize(size);
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const cols = randomPlacement(size, rng);
     if (!cols) continue;
     const puzzle: PausaPuzzle = { size, zones: growZones(size, cols, rng) };
     if (solve(puzzle, 2) === 1) return puzzle;
   }
-  throw new Error(`Pausa : aucun puzzle unique en ${MAX_ATTEMPTS} essais`);
+  if (size === DEFAULT_SIZE) {
+    // Secours déterministe : le jeu reste toujours disponible.
+    const zones = FALLBACK_ZONES[rng.int(0, FALLBACK_ZONES.length - 1)] as string;
+    return { size, zones: Array.from(zones, Number) };
+  }
+  throw new Error(`Pausa : aucun puzzle unique en ${maxAttempts} essais (taille ${size})`);
 }
 
 /** `pieces` : indices de cases occupées. Retourne les cases en conflit. */

@@ -90,12 +90,15 @@ export const pausaGame: GameDefinition<PausaPuzzle, PausaState> = {
       }
     };
 
-    const moveFocus = (i: number): void => {
+    /** Roving tabindex : une seule case à 0, Tab y ramène. */
+    const setActive = (i: number): void => {
       (cells[active] as HTMLButtonElement).tabIndex = -1;
       active = i;
-      const cell = cells[i] as HTMLButtonElement;
-      cell.tabIndex = 0;
-      cell.focus();
+      (cells[i] as HTMLButtonElement).tabIndex = 0;
+    };
+    const moveFocus = (i: number): void => {
+      setActive(i);
+      (cells[i] as HTMLButtonElement).focus();
     };
 
     for (let i = 0; i < size * size; i++) {
@@ -121,7 +124,7 @@ export const pausaGame: GameDefinition<PausaPuzzle, PausaState> = {
       // Espace et Entrée déclenchent nativement `click` sur un bouton.
       b.addEventListener('click', () => {
         if (solved) return;
-        active = i;
+        setActive(i);
         marks[i] = (((marks[i] as number) + 1) % 3) as Mark;
         callbacks.onMove();
         refresh();
@@ -147,7 +150,10 @@ export const pausaGame: GameDefinition<PausaPuzzle, PausaState> = {
 
     solved = isSolved(puzzle, pieces());
     refresh();
-    if (solved) status.textContent = 'Bravo, pause bien méritée !';
+    if (solved) {
+      status.textContent = 'Bravo, pause bien méritée !';
+      callbacks.onSolved();
+    }
     container.append(help, grid, status);
     return { destroy: () => container.replaceChildren() };
   },
