@@ -69,7 +69,10 @@ export function buildConsent(handlers: ConsentHandlers, doc: Document = document
   article.className = 'legal consent-notice';
   article.setAttribute('aria-labelledby', 'consent-titre');
   h1.id = 'consent-titre';
-  article.append(h1, intro);
+  const kicker = doc.createElement('p');
+  kicker.className = 'kicker';
+  kicker.textContent = 'Avant le lever de rideau';
+  article.append(kicker, h1, intro);
   for (const s of content.sections) {
     const h2 = doc.createElement('h2');
     h2.textContent = s.heading;

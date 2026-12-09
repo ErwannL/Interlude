@@ -1,32 +1,165 @@
-/* Charte Interlude : jetons de couleur, typo, espacements. Paires vérifiées AA par theme.test.ts. */
+/*
+ * Charte Interlude, direction « Entracte » : le foyer feutré d'une petite salle de concert, la nuit.
+ * Sombre par défaut (comme Orqea) ; le clair suit prefers-color-scheme: light, ou le bouton « Thème » (data-theme).
+ * Paires vérifiées AA par theme.test.ts. Police : Fraunces (variable, OFL, sous-ensemble latin) ; le corps reste en police système.
+ */
+@font-face {
+  font-family: 'Fraunces';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('./assets/fonts/fraunces-wght.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Fraunces';
+  font-style: italic;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('./assets/fonts/fraunces-wght-italic.woff2') format('woff2');
+}
+
+/* Sombre : velours prune-encre et bleu-nuit, laiton, ivoire. */
 :root {
-  --bg: #fbfaf7;
-  --fg: #1c2430;
-  --muted: #4a5565;
-  --card: #efede6;
-  --border: #7d8798;
-  --accent: #3b4aa8;
-  --accent-fg: #ffffff;
-  --ok: #17692d;
+  --bg: #0e0c14;
+  --card: #17131f;
+  --raise: #211b2c;
+  --fg: #f3ead9;
+  --muted: #b9afc2;
+  --border: #7c7089;
+  --accent: #e0b46a;
+  --accent-fg: #17110a;
+  --brass: #e0b46a;
+  --ok: #8fd0a4;
+  --danger: #ff9a8d;
+  --danger-bg: #3a171c;
+  /* Filets et reflets (décoratifs, hors test de contraste). */
+  --rule: rgb(224 180 106 / 0.45);
+  --hair: rgb(243 234 217 / 0.1);
+  --glint: rgb(255 244 224 / 0.07);
+  --shadow: 0 1px 0 rgb(0 0 0 / 0.5), 0 10px 24px -8px rgb(0 0 0 / 0.65), 0 2px 6px rgb(0 0 0 / 0.4);
+  --pool-a: rgb(224 180 106 / 0.1);
+  --pool-b: rgb(110 58 98 / 0.22);
+  --grain: 0.07;
+  --vig: 0.5;
+  /* Mouvements : un accent assourdi par jeu. */
+  --mv-fg: #14101a;
+  --mv-pausa: #e0877a;
+  --mv-respire: #78c4ae;
+  --mv-entracte: #c895bd;
+  --mv-sidequest: #8fb0e0;
+  --mv-sprint: #d1a24a;
+  --mv-relais: #7fb8c4;
+  --mv-focus: #a6c27a;
+  --mv-cadence: #dd9060;
+  --mv-passerelles: #a99fd6;
+  --mv-esquisse: #c4bcae;
+  /* Zones de Pausa. */
+  --zone-s: 32%;
+  --zone-l: 26%;
+  --zone-fg: #f3ead9;
+  --cross: #cfc4d6;
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
   --space-4: 1rem;
   --space-6: 1.5rem;
-  --radius: 0.75rem;
+  --radius: 0.4rem;
   --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  color-scheme: light dark;
+  --display: 'Fraunces', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  color-scheme: dark;
   font-family: var(--font);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #141a24;
-    --fg: #eceff5;
-    --muted: #b3bccb;
-    --card: #1f2733;
-    --border: #7d889c;
-    --accent: #a9b4ff;
-    --accent-fg: #141a24;
-    --ok: #7fe39a;
+
+/* Clair : papier de programme, encre prune, laiton bruni. */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) {
+    --bg: #f2e9d6;
+    --card: #faf4e6;
+    --raise: #fffaf0;
+    --fg: #231b2b;
+    --muted: #5b4f66;
+    --border: #857a8f;
+    --accent: #86560f;
+    --accent-fg: #fffaf0;
+    --brass: #86560f;
+    --ok: #1d6a3a;
+    --danger: #a3271d;
+    --danger-bg: #fbe0db;
+    --rule: rgb(134 86 15 / 0.5);
+    --hair: rgb(35 27 43 / 0.12);
+    --glint: rgb(255 255 255 / 0.7);
+    --shadow: 0 1px 0 rgb(255 255 255 / 0.6) inset, 0 8px 18px -8px rgb(60 40 20 / 0.35), 0 1px 3px rgb(60 40 20 / 0.2);
+    --pool-a: rgb(224 180 106 / 0.28);
+    --pool-b: rgb(160 90 130 / 0.1);
+    --grain: 0.09;
+    --vig: 0.1;
+    --mv-fg: #fffaf0;
+    --mv-pausa: #9c3b30;
+    --mv-respire: #1f6b58;
+    --mv-entracte: #85457a;
+    --mv-sidequest: #365d99;
+    --mv-sprint: #7d5a0a;
+    --mv-relais: #1f6070;
+    --mv-focus: #55701f;
+    --mv-cadence: #9a4a1c;
+    --mv-passerelles: #5b4f9a;
+    --mv-esquisse: #5a5346;
+    --zone-s: 55%;
+    --zone-l: 82%;
+    --zone-fg: #231b2b;
+    --cross: #4a4054;
+    color-scheme: light;
   }
 }
+:root[data-theme='light'] {
+  --bg: #f2e9d6;
+  --card: #faf4e6;
+  --raise: #fffaf0;
+  --fg: #231b2b;
+  --muted: #5b4f66;
+  --border: #857a8f;
+  --accent: #86560f;
+  --accent-fg: #fffaf0;
+  --brass: #86560f;
+  --ok: #1d6a3a;
+  --danger: #a3271d;
+  --danger-bg: #fbe0db;
+  --rule: rgb(134 86 15 / 0.5);
+  --hair: rgb(35 27 43 / 0.12);
+  --glint: rgb(255 255 255 / 0.7);
+  --shadow: 0 1px 0 rgb(255 255 255 / 0.6) inset, 0 8px 18px -8px rgb(60 40 20 / 0.35), 0 1px 3px rgb(60 40 20 / 0.2);
+  --pool-a: rgb(224 180 106 / 0.28);
+  --pool-b: rgb(160 90 130 / 0.1);
+  --grain: 0.09;
+  --vig: 0.1;
+  --mv-fg: #fffaf0;
+  --mv-pausa: #9c3b30;
+  --mv-respire: #1f6b58;
+  --mv-entracte: #85457a;
+  --mv-sidequest: #365d99;
+  --mv-sprint: #7d5a0a;
+  --mv-relais: #1f6070;
+  --mv-focus: #55701f;
+  --mv-cadence: #9a4a1c;
+  --mv-passerelles: #5b4f9a;
+  --mv-esquisse: #5a5346;
+  --zone-s: 55%;
+  --zone-l: 82%;
+  --zone-fg: #231b2b;
+  --cross: #4a4054;
+  color-scheme: light;
+}
+
+/* Un mouvement = un accent. */
+[data-game='pausa'] { --mv: var(--mv-pausa); }
+[data-game='respire'] { --mv: var(--mv-respire); }
+[data-game='entracte'] { --mv: var(--mv-entracte); }
+[data-game='sidequest'] { --mv: var(--mv-sidequest); }
+[data-game='sprint'] { --mv: var(--mv-sprint); }
+[data-game='relais'] { --mv: var(--mv-relais); }
+[data-game='focus'] { --mv: var(--mv-focus); }
+[data-game='cadence'] { --mv: var(--mv-cadence); }
+[data-game='passerelles'] { --mv: var(--mv-passerelles); }
+[data-game='esquisse'] { --mv: var(--mv-esquisse); }
+/* Dans un écran de jeu, le mouvement colore les éléments interactifs du jeu ; le laiton reste pour le focus. */
+main[data-game], div[data-game] { --accent: var(--mv); --accent-fg: var(--mv-fg); }

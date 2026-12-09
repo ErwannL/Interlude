@@ -14,8 +14,8 @@
   cursor: pointer;
 }
 .entracte-cell[data-fixed='true'] { font-weight: 700; cursor: default; opacity: 0.85; }
-.entracte-cell[data-error='true'] { outline: 3px solid #d33; background: #fde6e6; color: #111; }
-.entracte-cell:focus-visible { outline: 3px solid #36c; outline-offset: 2px; }
+.entracte-cell[data-error='true'] { outline: 3px solid var(--danger); background: var(--danger-bg); color: var(--fg); }
+.entracte-cell:focus-visible { outline: 3px solid var(--brass); outline-offset: 2px; }
 .entracte-rule { text-align: center; margin: 0; }
 .entracte-row { display: flex; gap: clamp(0.2rem, 1.2vw, 0.4rem); }
 .entracte-gridcell { flex: 1 1 0; min-width: 0; display: flex; }

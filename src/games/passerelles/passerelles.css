@@ -48,7 +48,7 @@
 /* Trop de ponts : trait pointillé épais. */
 .btn.pass-island[data-state='over'] { border-style: dashed; border-width: 3px; }
 .btn.pass-island[data-selected='true'] { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--fg); }
-.btn.pass-island:focus-visible { outline: 3px solid #36c; outline-offset: 3px; }
+.btn.pass-island:focus-visible { outline: 3px solid var(--brass); outline-offset: 3px; }
 .pass-rule { text-align: center; margin: 0; }
 .pass-actions { display: flex; gap: 0.5rem; justify-content: center; margin-top: 0.75rem; flex-wrap: wrap; }
 @media (prefers-reduced-motion: no-preference) {
