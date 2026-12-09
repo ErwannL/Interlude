@@ -1,10 +1,12 @@
 /** Solveurs de test : produisent l'état final (tel qu'émis par `onState`) qui résout le puzzle d'un jeu. */
 import { beatTimes, type CadencePuzzle } from '../../src/games/cadence/logic.js';
 import { solveOne, type EntractePuzzle } from '../../src/games/entracte/logic.js';
+import { solveOne as solveEsquisse, type EsquissePuzzle } from '../../src/games/esquisse/logic.js';
 import type { FocusPuzzle } from '../../src/games/focus/logic.js';
 import { findConflicts, type PausaPuzzle } from '../../src/games/pausa/logic.js';
 import { ACCEPTED } from '../../src/games/relais/accepted.js';
 import { validateStep, type RelaisPuzzle } from '../../src/games/relais/logic.js';
+import { solveOne as solvePasserellesOne, type PasserellesPuzzle } from '../../src/games/passerelles/logic.js';
 import { isSolved as respireSolved, neighbors, type RespirePuzzle } from '../../src/games/respire/logic.js';
 import type { SidequestPuzzle } from '../../src/games/sidequest/logic.js';
 import { COLUMNS, type SprintPuzzle } from '../../src/games/sprint/logic.js';
@@ -99,10 +101,22 @@ export function solutionFor(gameId: string, puzzle: unknown): unknown {
       // Vide -> soleil (1 clic) -> lune (2 clics).
       return { clicks: cells.flatMap((v, i) => (given[i] !== -1 ? [] : v === 0 ? [i] : [i, i])) };
     }
+    case 'esquisse': {
+      const image = solveEsquisse(puzzle as EsquissePuzzle);
+      if (!image) throw new Error('esquisse : aucune solution');
+      // Un clic par case noire.
+      return { clicks: image.flatMap((v, i) => (v === 1 ? [i] : [])) };
+    }
     case 'pausa':
       return solvePausa(puzzle as PausaPuzzle);
     case 'respire':
       return solveRespire(puzzle as RespirePuzzle);
+    case 'passerelles': {
+      const bridges = solvePasserellesOne(puzzle as PasserellesPuzzle);
+      if (!bridges) throw new Error('passerelles : aucune solution');
+      // Un clic par pont : liaison jouée autant de fois que de ponts (0 -> 1 -> 2).
+      return { actions: bridges.flatMap((w, k) => Array.from({ length: w }, () => k)) };
+    }
     case 'sidequest':
       return { guesses: [(puzzle as SidequestPuzzle).target] };
     case 'relais':

@@ -45,10 +45,10 @@ describe('page de présentation publique', () => {
       return s;
     });
 
-  it('liste les 8 jeux (sans les jeux non décrits), avec nom, icône et description', () => {
-    expect(presentedGames(registry)).toHaveLength(8);
+  it('liste les 10 jeux (sans les jeux non décrits), avec nom, icône et description', () => {
+    expect(presentedGames(registry)).toHaveLength(10);
     const items = build().flatMap((n) => [...n.querySelectorAll('li.presentation-game')]);
-    expect(items).toHaveLength(8);
+    expect(items).toHaveLength(10);
     expect(items.map((li) => li.querySelector('h3')?.textContent)).not.toContain('Inconnu');
     for (const li of items) {
       expect(li.querySelector('.icon')).not.toBeNull();

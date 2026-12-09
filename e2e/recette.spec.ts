@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { login } from './orqea-login';
 
-const ROUTES = ['/', '/#/equipe', '/#/pausa', '/#/entracte', '/#/sidequest', '/#/relais', '/#/focus', '/#/respire', '/#/sprint', '/#/cadence'];
+const ROUTES = ['/', '/#/equipe', '/#/pausa', '/#/entracte', '/#/sidequest', '/#/relais', '/#/focus', '/#/respire', '/#/sprint', '/#/cadence', '/#/esquisse', '/#/passerelles'];
 
 const overflows = (page: Page): Promise<boolean> =>
   page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth || document.body.scrollWidth > window.innerWidth);

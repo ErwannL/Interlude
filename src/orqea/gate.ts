@@ -49,6 +49,8 @@ export const GAME_BLURBS: Readonly<Record<string, string>> = {
   relais: 'Passez d’un mot à un autre en ne changeant qu’une lettre à la fois.',
   focus: 'Retrouvez toutes les paires de cartes en un minimum de coups.',
   cadence: 'Tapez au bon moment sur une séquence qui accélère.',
+  passerelles: 'Reliez les îlots par des ponts jusqu’à former un seul réseau.',
+  esquisse: 'Révélez l’image cachée en noircissant les cases d’après les indices.',
 };
 
 export const TAGLINE = 'Détendez-vous pendant que vos agents traitent vos tâches.';

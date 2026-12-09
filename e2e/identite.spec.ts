@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { login } from './orqea-login';
 
-const GAMES = ['Entracte', 'Pausa', 'Sidequest', 'Relais', 'Focus', 'Respire', 'Sprint', 'Cadence'];
+const GAMES = ['Entracte', 'Pausa', 'Sidequest', 'Relais', 'Focus', 'Respire', 'Sprint', 'Cadence', 'Esquisse', 'Passerelles'];
 
-test('accueil : logo, slogan et les 8 jeux avec icône', async ({ page }) => {
+test('accueil : logo, slogan et les 10 jeux avec icône', async ({ page }) => {
   await login(page);
   await expect(page.getByRole('heading', { name: 'Interlude', level: 1 })).toBeVisible();
   await expect(page.locator('.hero .logo svg')).toBeVisible();

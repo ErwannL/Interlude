@@ -1,7 +1,9 @@
 import type { AnyGame } from '../core/game';
 import { cadenceGame } from './cadence';
 import { entracteGame } from './entracte';
+import { esquisseGame } from './esquisse';
 import { focusGame } from './focus';
+import { passerellesGame } from './passerelles';
 import { pausaGame } from './pausa';
 import { relaisGame } from './relais';
 import { respireGame } from './respire';
@@ -18,4 +20,6 @@ export const games: readonly AnyGame[] = [
   respireGame,
   sprintGame,
   cadenceGame,
+  passerellesGame,
+  esquisseGame,
 ];

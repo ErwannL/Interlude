@@ -81,6 +81,8 @@ describe('classement vérifié : solutions refusées (422 invalid_solution)', ()
     },
     sprint: (g) => ({ log: (g as { log: unknown[] }).log.slice(1) }),
     cadence: () => ({ outcome: 'solved', taps: [] }),
+    passerelles: (g) => ({ actions: (g as { actions: number[] }).actions.slice(1) }),
+    esquisse: (g) => ({ clicks: (g as { clicks: number[] }).clicks.slice(1) }),
   };
 
   it.each([...GAME_IDS])('%s : état final incorrect', async (gameId) => {
@@ -201,10 +203,12 @@ describe('classement vérifié : rejeu, départ manquant, trop rapide', () => {
       entracte: minSolveMs.entracte,
       pausa: minSolveMs.pausa,
       respire: minSolveMs.respire,
+      passerelles: minSolveMs.passerelles,
       sidequest: minSolveMs.sidequest,
       relais: minSolveMs.relais * steps,
       focus: minSolveMs.focus,
       sprint: minSolveMs.sprint * 12,
+      esquisse: minSolveMs.esquisse,
     };
     for (const [gameId, min] of Object.entries(floors) as [GameId, number][]) {
       const p = await newPlayer();
