@@ -354,23 +354,28 @@ function render(
 ): void {
   ctx.render(
     el('p', {}, home),
+    el('p', { className: 'kicker' }, 'Entre nous'),
     el('h1', {}, 'Équipe'),
-    el('h2', {}, 'Mon nom'),
-    el('p', { className: 'muted' }, 'Nom fourni par votre compte Orqea.'),
-    fieldRow('Nom', name),
-    el('h2', {}, 'Séries de jours'),
-    streakEl,
-    el('h2', {}, 'Saison'),
-    season,
-    el('h2', {}, 'Badges'),
-    badges,
-    el('h2', {}, 'Classement du jour'),
-    boards,
-    el('h2', {}, 'Espace d’équipe'),
-    feed,
-    el('h2', {}, 'Défis'),
-    challenges,
-    account,
+    el(
+      'div',
+      { className: 'team' },
+      el('h2', {}, 'Mon nom'),
+      el('p', { className: 'muted' }, 'Nom fourni par votre compte Orqea.'),
+      fieldRow('Nom', name),
+      el('h2', {}, 'Séries de jours'),
+      streakEl,
+      el('h2', {}, 'Saison'),
+      season,
+      el('h2', {}, 'Badges'),
+      badges,
+      el('h2', {}, 'Classement du jour'),
+      boards,
+      el('h2', {}, 'Espace d’équipe'),
+      feed,
+      el('h2', {}, 'Défis'),
+      challenges,
+      account,
+    ),
   );
 }
 
@@ -524,6 +529,7 @@ function playChallenge(
   let lastState: unknown;
   const timerEl = el('span', { className: 'timer', role: 'timer' }, formatDuration(0));
   const stage = el('div', { className: 'stage' });
+  body.dataset.game = game.id;
   body.replaceChildren(el('div', { className: 'bar' }, timerEl), el('h2', {}, game.name), stage);
   const tick = window.setInterval(() => {
     timerEl.textContent = formatDuration(timer.elapsed());

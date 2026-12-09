@@ -19,8 +19,7 @@
 }
 .relais-row input:disabled { opacity: 0.7; }
 .relais-message { min-height: 1.5em; }
-.relais-message.is-error { color: #b3261e; font-weight: 600; }
-@media (prefers-color-scheme: dark) { .relais-message.is-error { color: #ffb4ab; } }
+.relais-message.is-error { color: var(--danger); font-weight: 600; }
 @media (max-width: 26rem) {
   .relais-word { font-size: 1.15rem; padding: 0.3rem 0.5rem; }
   .relais-row { flex-direction: column; }

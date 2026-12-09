@@ -26,6 +26,8 @@ import { createTimer, formatDuration } from './core/timer';
 import { isSoundEnabled, playSound, setSoundEnabled } from './core/sound';
 import { gameIcon, logo } from './ui/icons';
 import { setPageTitle } from './ui/title';
+import { genreOf, roman } from './ui/programme';
+import { applyTheme, effectiveTheme, saveTheme } from './ui/theme';
 import { findLegal, legalPages } from './ui/legal';
 import { startAgentsPoller, type AgentsPoller } from './orqea/agents';
 import { api } from './orqea/api';
@@ -48,6 +50,7 @@ if (!root) throw new Error('#app introuvable');
 const app: HTMLElement = root;
 
 const store = defaultStore();
+applyTheme(store);
 const today = dayKey();
 let cleanup: (() => void) | null = null;
 let homeShown = false;
@@ -71,8 +74,24 @@ function render(...nodes: Node[]): void {
   cleanup?.();
   cleanup = null;
   homeShown = false;
+  delete app.dataset.game;
   app.replaceChildren(...nodes);
+  // Lever de rideau : l'animation (désactivée sous prefers-reduced-motion) repart à chaque changement d'écran.
+  app.classList.remove('lever');
+  void app.offsetWidth;
+  app.classList.add('lever');
   app.focus();
+}
+
+/** Le mouvement (jeu) en cours colore l'écran : accent propre au jeu, voir theme.css. */
+function setMovement(game: AnyGame): void {
+  app.dataset.game = game.id;
+}
+
+/** « Mouvement III » : numéro d'ordre du jeu au programme, en chiffres romains. */
+function movementKicker(game: AnyGame, suffix = ''): HTMLElement {
+  const n = games.findIndex((g) => g.id === game.id) + 1;
+  return el('p', { className: 'kicker' }, `Mouvement ${roman(n)} · ${genreOf(game.id)}${suffix}`);
 }
 
 function showHome(): void {
@@ -85,8 +104,9 @@ function showHome(): void {
       'button',
       { type: 'button', className: 'btn game-card' },
       gameIcon(game.id),
-      el('span', {}, game.name),
+      el('span', { className: 'game-title' }, el('span', { className: 'game-name' }, game.name), el('span', { className: 'game-genre' }, genreOf(game.id))),
     );
+    card.dataset.game = game.id;
     const finished = progress?.solved === true || progress?.failed === true;
     if (progress?.solved) {
       card.append(el('span', { className: 'done' }, `✓ ${formatDuration(progress.timeMs)}`));
@@ -100,7 +120,7 @@ function showHome(): void {
   render(
     soundToggle(),
     relaxedOption(),
-    el('div', { className: 'hero' }, logo(), el('h1', {}, 'Interlude')),
+    el('div', { className: 'hero' }, logo(), el('div', {}, el('p', { className: 'kicker' }, 'Le foyer des agents'), el('h1', {}, 'Interlude'))),
     el('p', { className: 'tagline lead' }, 'Détendez-vous pendant que vos agents traitent vos tâches.'),
     el(
       'p',
@@ -108,10 +128,10 @@ function showHome(): void {
       'Un puzzle par jeu et par jour, identique pour toute l’équipe, à résoudre en 2 à 5 minutes. Votre classement d’équipe se base sur votre compte Orqea.',
     ),
     el('p', { className: 'muted' }, `${today}${streak > 0 ? ` · 🔥 ${streak}` : ''}`),
-    el('h2', {}, 'Les jeux du jour'),
+    el('h2', { className: 'programme-title' }, 'Programme du jour'),
     list,
     ...(about ? [el('details', { className: 'about' }, el('summary', {}, 'À propos d’Interlude'), about)] : []),
-    el('p', {}, el('a', { href: '#/equipe', className: 'btn' }, 'Équipe')),
+    el('p', { className: 'team-link' }, el('a', { href: '#/equipe', className: 'btn' }, 'Équipe')),
     footer(),
   );
   homeShown = true;
@@ -119,7 +139,7 @@ function showHome(): void {
 
 /** Bouton à bascule : libellé fixe « Sons », l'état n'est porté que par `aria-pressed` (l'état affiché est masqué aux lecteurs d'écran). */
 function soundToggle(): HTMLElement {
-  const btn = el('button', { type: 'button', className: 'btn' });
+  const btn = el('button', { type: 'button', className: 'btn subtle' });
   const label = el('span', {}, 'Sons');
   const state = el('span', { className: 'toggle-state' });
   state.setAttribute('aria-hidden', 'true');
@@ -135,7 +155,20 @@ function soundToggle(): HTMLElement {
     playSound('success', store);
   });
   sync();
-  return el('div', { className: 'toolbar' }, btn);
+  return el('div', { className: 'toolbar' }, themeToggle(), btn);
+}
+
+/** Bouton à bascule « Thème clair » : sombre par défaut pour tout le monde, le clair est un choix mémorisé. */
+function themeToggle(): HTMLElement {
+  const btn = el('button', { type: 'button', className: 'btn subtle' }, 'Thème clair');
+  const sync = (): void => btn.setAttribute('aria-pressed', String(effectiveTheme(store) === 'light'));
+  btn.addEventListener('click', () => {
+    saveTheme(effectiveTheme(store) === 'light' ? 'dark' : 'light', store);
+    applyTheme(store);
+    sync();
+  });
+  sync();
+  return btn;
 }
 
 /** Mode détendu (WCAG 2.2.1) : préférence pour Cadence et Sprint, appliquée aux parties pas encore commencées. */
@@ -167,7 +200,7 @@ function showLegal(slug: string): void {
   const back = el('a', { href: '#/' }, '← Accueil');
   render(
     el('p', {}, back),
-    el('article', { className: 'legal' }, el('h1', {}, page.title), ...sections),
+    el('article', { className: 'legal' }, el('p', { className: 'kicker' }, 'Informations'), el('h1', {}, page.title), ...sections),
     footer(),
   );
 }
@@ -302,9 +335,11 @@ function startGame(game: AnyGame): void {
   setPageTitle(game.name);
   render(
     el('div', { className: 'bar' }, back, timerEl),
+    movementKicker(game),
     el('h1', {}, gameIcon(game.id), game.name),
     stage,
   );
+  setMovement(game);
   cleanup = stop;
 
   instance = game.mount(
@@ -366,6 +401,7 @@ function showResult(game: AnyGame, outcome?: { failed: boolean; timeMs: number }
   const home = el('button', { type: 'button', className: 'btn' }, 'Retour à l’accueil');
   home.addEventListener('click', showHome);
   render(
+    movementKicker(game, ` · ${game.name}`),
     el('h1', {}, gameIcon(game.id), failed ? 'Raté…' : 'Bravo !'),
     el('p', { className: 'result-text' }, text),
     el('p', { className: 'muted next-switch' }, formatNextSwitch()),
@@ -384,6 +420,7 @@ function showResult(game: AnyGame, outcome?: { failed: boolean; timeMs: number }
       text,
     ),
   );
+  setMovement(game);
 }
 
 watchStorage(() => {

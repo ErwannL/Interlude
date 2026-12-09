@@ -9,7 +9,7 @@
   overflow: hidden;
 }
 .pausa-cell {
-  --zone-bg: hsl(var(--h) 75% 84%);
+  --zone-bg: hsl(var(--h) var(--zone-s) var(--zone-l));
   position: relative;
   aspect-ratio: 1;
   min-width: 0;
@@ -17,18 +17,12 @@
   font: inherit;
   font-size: clamp(1.1rem, 5vw, 1.7rem);
   line-height: 1;
-  color: #1b1f2a;
+  color: var(--zone-fg);
   background-color: var(--zone-bg);
   /* Motif en plus de la couleur : une trame différente par zone. */
   background-image: var(--pattern, none);
   border: 1px solid var(--fg);
   cursor: pointer;
-}
-@media (prefers-color-scheme: dark) {
-  .pausa-cell {
-    --zone-bg: hsl(var(--h) 35% 30%);
-    color: #eef0f6;
-  }
 }
 /* Bordure épaisse aux frontières de zones. */
 .pausa-cell.b-top { border-top-width: 4px; }
@@ -42,17 +36,14 @@
   opacity: 0.85;
 }
 .pausa-cell.has-piece { font-weight: 700; }
-.pausa-cell.cross { color: #4a5163; }
-@media (prefers-color-scheme: dark) {
-  .pausa-cell.cross { color: #d5d9e6; }
-}
+.pausa-cell.cross { color: var(--cross); }
 .pausa-cell.conflict {
-  outline: 3px solid #b3261e;
+  outline: 3px solid var(--danger);
   outline-offset: -3px;
-  background-image: repeating-linear-gradient(45deg, rgb(179 38 30 / 0.35) 0 4px, transparent 4px 8px);
+  background-image: repeating-linear-gradient(45deg, color-mix(in srgb, var(--danger) 40%, transparent) 0 4px, transparent 4px 8px);
 }
 .pausa-cell:focus-visible {
-  outline: 4px solid var(--accent);
+  outline: 4px solid var(--brass);
   outline-offset: -4px;
   z-index: 1;
 }

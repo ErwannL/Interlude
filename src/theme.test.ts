@@ -8,9 +8,10 @@ function tokens(block: string): Record<string, string> {
   for (const m of block.matchAll(/--([\w-]+):\s*(#[0-9a-fA-F]{6})\s*;/g)) out[m[1] as string] = m[2] as string;
   return out;
 }
-const darkBlock = /@media \(prefers-color-scheme: dark\)\s*\{\s*:root\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
-const light = tokens(css.replace(darkBlock, ''));
-const dark = { ...light, ...tokens(darkBlock) };
+// Sombre = bloc :root de base (thème par défaut) ; clair = bloc :root[data-theme='light'] posé par-dessus.
+const lightBlock = /:root\[data-theme='light'\]\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+const dark = tokens(/:root\s*\{([^}]*)\}/.exec(css)?.[1] ?? '');
+const light = { ...dark, ...tokens(lightBlock) };
 
 function lum(hex: string): number {
   const c = [1, 3, 5].map((i) => {
@@ -25,19 +26,44 @@ function contrast(a: string, b: string): number {
 }
 
 // [premier plan, arrière-plan, seuil] : 4.5 texte, 3 composants graphiques / bordures.
+const MOUVEMENTS = ['pausa', 'respire', 'entracte', 'sidequest', 'sprint', 'relais', 'focus', 'cadence', 'passerelles', 'esquisse'];
 const PAIRS: [string, string, number][] = [
   ['fg', 'bg', 4.5],
   ['fg', 'card', 4.5],
+  ['fg', 'raise', 4.5],
   ['muted', 'bg', 4.5],
   ['muted', 'card', 4.5],
+  ['muted', 'raise', 4.5],
   ['accent', 'bg', 4.5],
   ['accent', 'card', 4.5],
+  ['accent', 'raise', 4.5],
+  ['brass', 'bg', 4.5],
+  ['brass', 'card', 4.5],
   ['accent-fg', 'accent', 4.5],
   ['ok', 'bg', 4.5],
   ['ok', 'card', 4.5],
+  ['ok', 'raise', 4.5],
+  ['danger', 'bg', 4.5],
+  ['danger', 'card', 4.5],
+  ['fg', 'danger-bg', 4.5],
+  ['danger', 'danger-bg', 3],
   ['border', 'bg', 3],
   ['border', 'card', 3],
+  ['border', 'raise', 3],
+  // Chaque mouvement : accent lisible sur les surfaces, et texte sur fond d'accent (boutons du jeu).
+  ...MOUVEMENTS.flatMap((m): [string, string, number][] => [
+    [`mv-${m}`, 'bg', 4.5],
+    [`mv-${m}`, 'card', 4.5],
+    ['mv-fg', `mv-${m}`, 4.5],
+  ]),
 ];
+
+describe('thème', () => {
+  it('sombre par défaut, jamais de clair d’office (aucune media query prefers-color-scheme)', () => {
+    expect(css).toMatch(/color-scheme: dark;/);
+    expect(css).not.toMatch(/@media \(prefers-color-scheme/);
+  });
+});
 
 describe.each([
   ['clair', light],

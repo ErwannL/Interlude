@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { audit, THEMES } from './axe';
+import { audit, THEMES, lightInit } from './axe';
 import { acceptNotice, control, registerUser } from './orqea-login';
 import { playEntracteToVictory } from './play-entracte';
 
@@ -206,7 +206,7 @@ const TASKS = [
 for (const theme of THEMES) {
   test(`overlay des agents, toasts et jeu : axe ${theme}, 360 px puis 1280 px`, async ({ page, request }) => {
     test.setTimeout(120_000);
-    await page.emulateMedia({ colorScheme: theme });
+    if (theme === 'light') await page.context().addInitScript(lightInit);
     await page.setViewportSize({ width: 360, height: 640 });
     const { token } = await registerUser(request, 'Camille Mobile');
     await control(request, '/agents', { tasks: TASKS, done: [] });
