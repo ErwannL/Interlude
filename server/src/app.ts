@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { z } from 'zod';
 import type { Config } from './config.js';
+import { CONSENT_EXEMPT_PATHS, NOTICE_VERSION } from './consent.js';
 import { deriveKey, hashSessionId, newSessionId, seal, unseal } from './crypto.js';
 import type { Player, SessionRow, Store } from './db.js';
 import { GAME_IDS, MAX_MOVES, MAX_NAME, MAX_TEXT, MAX_TIME_MS } from './games.js';
@@ -68,6 +69,7 @@ const tokenSchema = z.string().regex(/^[A-Za-z0-9._~+/=-]{1,8192}$/);
 const sessionBody = z.strictObject({ orqeaToken: tokenSchema });
 /** `timeMs` et `moves` du client sont acceptés (compatibilité) mais ne servent pas au classement : voir /api/results. */
 const resultBody = z.strictObject({ gameId, date: day, timeMs, moves, solved: z.boolean(), solution: z.unknown().optional() });
+const consentBody = z.strictObject({ version: z.number().int().min(1) });
 const leaderboardQuery = z.object({ game: gameId, date: day });
 const feedBody = z.strictObject({
   text: z
@@ -247,6 +249,12 @@ export function createApp(deps: AppDeps): App {
     return null;
   }
 
+  /** Acceptation de la notice : `accepted` est faux tant que le joueur n'a pas accepté la version courante. */
+  const consentOf = (userId: string): { version: number; accepted: boolean } => ({
+    version: NOTICE_VERSION,
+    accepted: (store.getConsentVersion(userId) ?? 0) >= NOTICE_VERSION,
+  });
+
   const playerOf = (s: SessionRow): Player => ({ id: s.userId, displayName: s.displayName });
 
   function checkDateWindow(date: string): void {
@@ -284,7 +292,7 @@ export function createApp(deps: AppDeps): App {
     sendJson(
       res,
       201,
-      { user: playerOf(row), team: { id: row.teamId, name: row.teamName } },
+      { user: playerOf(row), team: { id: row.teamId, name: row.teamName }, consent: consentOf(row.userId) },
       { 'Set-Cookie': cookieHeader(sid, Math.floor(config.sessionTtlMs / 1000)) },
     );
   }
@@ -325,14 +333,26 @@ export function createApp(deps: AppDeps): App {
       if (!allowed.includes(method)) throw new HttpError(405, 'method_not_allowed', { Allow: allowed.join(', ') });
     };
 
+    // Information et acceptation préalables : hors session, compte, export, suppression et acceptation, rien n'est servi avant.
+    if (!CONSENT_EXEMPT_PATHS.includes(pathname) && !consentOf(session.userId).accepted) throw new HttpError(403, 'consent_required');
+
     switch (pathname) {
       case '/api/me':
         only('GET', 'DELETE');
-        if (isGet) return sendJson(res, 200, { user: me, team: { id: session.teamId, name: session.teamName } });
+        if (isGet) return sendJson(res, 200, { user: me, team: { id: session.teamId, name: session.teamName }, consent: consentOf(session.userId) });
         store.deleteUser(session.userId);
         res.writeHead(204, { 'Set-Cookie': cookieHeader('', 0), 'Cache-Control': 'no-store' });
         res.end();
         return;
+
+      case '/api/consent': {
+        only('POST');
+        const { version } = parse(consentBody, await readJsonBody(req));
+        // Le joueur ne peut accepter que la version courante (une notice périmée affichée par un vieil onglet est refusée).
+        if (version !== NOTICE_VERSION) throw new HttpError(409, 'notice_version_mismatch');
+        store.acceptConsent(session.userId, NOTICE_VERSION, nowIso);
+        return sendJson(res, 200, { consent: consentOf(session.userId) });
+      }
 
       case '/api/me/export':
         only('GET');
@@ -543,6 +563,20 @@ export function createApp(deps: AppDeps): App {
   server.requestTimeout = 15_000;
   server.headersTimeout = 10_000;
 
+  /** Dernier passage de la purge des comptes inactifs (au plus une fois par heure). */
+  let lastInactivePurge = 0;
+  const INACTIVE_PURGE_EVERY_MS = 3_600_000;
+
+  /** Supprime les comptes inactifs par le même chemin que la suppression à la demande (`deleteUser`). */
+  function purgeInactiveAccounts(): void {
+    const t = now();
+    if (config.inactivePurgeDays <= 0 || t - lastInactivePurge < INACTIVE_PURGE_EVERY_MS) return;
+    const ids = store.inactiveUsers(t - config.inactivePurgeDays * DAY_MS, t);
+    for (const id of ids) store.deleteUser(id);
+    lastInactivePurge = t;
+    if (ids.length > 0) log(`info purge_inactive_accounts count=${ids.length}`);
+  }
+
   const sweeper = setInterval(() => {
     // Une erreur (p. ex. base verrouillée au-delà de busy_timeout) ne doit jamais arrêter le processus : on journalise et on réessaie au tour suivant.
     try {
@@ -551,6 +585,7 @@ export function createApp(deps: AppDeps): App {
       store.purgeExpiredSessions(now());
       store.purgeStartsBefore(dayKey(now() - (PAST_DAYS + 1) * DAY_MS));
       store.purgeOrphanChallengeStarts();
+      purgeInactiveAccounts();
     } catch (e) {
       log(`error sweeper ${e instanceof Error ? e.name : 'unknown'} (nouvel essai dans 60 s)`);
     }

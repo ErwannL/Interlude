@@ -35,7 +35,11 @@ export const legalPages: readonly LegalPage[] = [
       },
       {
         heading: 'Données sur le serveur d’Interlude',
-        text: 'Quand vous ouvrez Interlude depuis Orqea, le serveur d’Interlude crée une session identifiée par un cookie technique (interlude_sid, HttpOnly, valable 12 h) et conserve : votre identifiant Orqea et votre nom affiché, l’identifiant de votre équipe, vos résultats de jeux, vos messages du fil d’équipe et vos défis. Le jeton Orqea reçu à l’ouverture est conservé chiffré (scellé) côté serveur, n’est jamais renvoyé au navigateur ni journalisé, et ne sert qu’à interroger Orqea, dont à revérifier périodiquement (toutes les 5 minutes environ) que votre identité Orqea est toujours valide. Aucun résultat de jeu n’est transmis à Orqea.',
+        text: 'Quand vous ouvrez Interlude depuis Orqea, le serveur d’Interlude crée une session identifiée par un cookie technique (interlude_sid, HttpOnly, valable 12 h) et conserve : votre identifiant Orqea et votre nom affiché, l’identifiant et le nom de votre équipe, vos résultats de jeux (temps, coups et instants de départ des parties), vos messages du fil d’équipe, vos défis et la date de votre accord (voir ci-dessous). Le jeton Orqea reçu à l’ouverture est conservé chiffré (scellé) côté serveur, n’est jamais renvoyé au navigateur ni journalisé, et ne sert qu’à interroger Orqea, dont à revérifier périodiquement (toutes les 5 minutes environ) que votre identité Orqea est toujours valide. Aucun résultat de jeu n’est transmis à Orqea.',
+      },
+      {
+        heading: 'Information et accord à la première connexion',
+        text: 'À votre première connexion, un écran vous présente les données traitées, la finalité, la durée de conservation et vos droits. Vous devez cliquer sur « J’accepte » pour jouer ; « Refuser et quitter » vous déconnecte sans rien enregistrer. Votre accord (version de la notice et date) est conservé sur le serveur ; il est redemandé si la notice change de façon substantielle. Le traitement repose sur cet accord : vous pouvez le retirer à tout moment en supprimant votre compte.',
       },
       {
         heading: 'Stockage dans votre navigateur',
@@ -43,7 +47,7 @@ export const legalPages: readonly LegalPage[] = [
       },
       {
         heading: 'Finalité et durée de conservation',
-        text: 'Ces données servent uniquement au classement d’équipe, aux séries de jours, au fil d’équipe, aux défis et à l’overlay de progression des agents. Elles sont conservées jusqu’à la suppression de votre compte Interlude.',
+        text: 'Ces données servent uniquement au classement d’équipe, aux séries de jours, au fil d’équipe, aux défis et à l’overlay de progression des agents. Elles sont conservées jusqu’à la suppression de votre compte Interlude. Un compte sans aucune activité (ni connexion, ni résultat, ni message) pendant 12 mois est supprimé automatiquement, avec toutes ses données, comme par une suppression demandée par vous. Cette durée de 12 mois est provisoire et peut être ajustée.',
       },
       {
         heading: 'Aucun suivi',

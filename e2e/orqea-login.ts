@@ -32,16 +32,27 @@ export async function registerUser(
   return { token, userId, boardId };
 }
 
+/** Accepte la notice d'information de première connexion (RGPD) quand elle s'affiche. */
+export async function acceptNotice(page: Pick<Page, 'getByRole'>): Promise<void> {
+  const accept = page.getByRole('button', { name: 'J’accepte' });
+  await expect(accept).toBeVisible();
+  await accept.click();
+  await expect(accept).toBeHidden();
+}
+
 /**
- * Ouvre Interlude comme Orqea le fait : `#orqea_token=<jeton>`. Par défaut, un nouvel utilisateur dans sa propre équipe.
+ * Ouvre Interlude comme Orqea le fait : `#orqea_token=<jeton>`, puis accepte la notice. Par défaut, un nouvel utilisateur dans sa propre équipe.
  */
 export async function login(
   page: Page,
-  opts: { name?: string; boardId?: string } = {},
+  opts: { name?: string; boardId?: string; acceptNotice?: boolean } = {},
 ): Promise<{ token: string; userId: string; boardId: string; name: string }> {
   const name = opts.name ?? 'Alice Martin';
   const user = await registerUser(page.request, name, opts.boardId);
   await page.goto(`/#orqea_token=${user.token}`);
+  // Par défaut, la notice d'information de première connexion est acceptée ; `acceptNotice: false` la laisse affichée.
+  if (opts.acceptNotice === false) return { ...user, name };
+  await acceptNotice(page);
   await expect(page.getByText(`Connecté via Orqea : ${name}`)).toBeVisible();
   return { ...user, name };
 }

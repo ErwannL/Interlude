@@ -55,6 +55,8 @@ test('accueil : Tab atteint le son, chaque jeu, Équipe et les liens légaux', a
 
 test('accueil : chaque carte de jeu reçoit le focus clavier', async ({ page }) => {
   await login(page);
+  // L'accord à la notice se fait à la souris : une touche rend la modalité clavier, sans quoi focus() ne montre pas :focus-visible.
+  await page.keyboard.press('Shift');
   for (const { name } of GAMES) {
     const card = page.getByRole('button', { name: new RegExp(name) });
     await card.focus();

@@ -24,6 +24,7 @@ import { findLegal, legalPages } from './ui/legal';
 import { startAgentsPoller, type AgentsPoller } from './orqea/agents';
 import { api } from './orqea/api';
 import { TAGLINE, buildGate, buildPresentation } from './orqea/gate';
+import { buildConsent } from './orqea/consent';
 import { beginPuzzle } from './orqea/puzzle-start';
 import { getParentWindow, parseAllowedOrigins, startBridge } from './orqea/bridge';
 import { type Connection, getConnection, hasServerSession, onConnectionChange, setConnection } from './orqea/connection';
@@ -46,8 +47,8 @@ let cleanup: (() => void) | null = null;
 let homeShown = false;
 /** Jeu actuellement ouvert : son départ est (re)déclaré au serveur dès qu'une session serveur apparaît. */
 let playingGameId: string | null = null;
-/** Compte Orqea obligatoire : `pending` tant que la session n'est pas résolue, `out` sans session (aucun jeu, aucune API). */
-let authState: 'pending' | 'in' | 'out' = 'pending';
+/** Compte Orqea obligatoire : `pending` tant que la session n'est pas résolue, `consent` tant que la notice d'information n'est pas acceptée, `out` sans session (aucun jeu, aucune API). */
+let authState: 'pending' | 'consent' | 'in' | 'out' = 'pending';
 const OWNER_KEY = 'interlude:v1:owner';
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -164,6 +165,33 @@ function showGate(): void {
   );
 }
 
+/** Notice d'information de première connexion : l'acceptation est enregistrée et exigée par le serveur. */
+function showConsent(): void {
+  const view = buildConsent({
+    onAccept: () => {
+      const c = getConnection();
+      if (!c) return;
+      view.setBusy(true);
+      view.setStatus('');
+      api.acceptConsent(c.consent.version).then(
+        (consent) => setConnection({ ...c, consent }),
+        () => {
+          view.setBusy(false);
+          view.setStatus('Enregistrement impossible pour le moment. Réessayez.');
+        },
+      );
+    },
+    onRefuse: () => {
+      view.setBusy(true);
+      void api.logout().finally(() => {
+        eraseData(defaultFullStore());
+        setConnection(null);
+      });
+    },
+  });
+  render(el('div', { className: 'hero' }, logo(), el('h2', {}, 'Interlude')), ...view.nodes, footer());
+}
+
 function showPending(): void {
   render(el('p', { role: 'status' }, 'Connexion à Orqea…'));
 }
@@ -173,6 +201,7 @@ function route(): void {
   if (legal && findLegal(legal[1] as string)) return showLegal(legal[1] as string);
   if (authState === 'pending') return showPending();
   if (authState === 'out') return showGate();
+  if (authState === 'consent') return showConsent();
   if (location.hash.startsWith(CHALLENGE_PREFIX)) return showChallengeScreen(socialCtx);
   if (location.hash === '#/equipe') return showTeamScreen(socialCtx);
   const m = /^#\/([\w-]+)$/.exec(location.hash);
@@ -345,22 +374,24 @@ let orqeaUi: OrqeaUi | null = null;
 let poller: AgentsPoller | null = null;
 onConnectionChange((c: Connection | null) => {
   const previous = authState;
-  authState = c ? 'in' : 'out';
+  authState = !c ? 'out' : c.consent.accepted ? 'in' : 'consent';
   if (c) adoptOwner(c.user.id);
-  if (c && !orqeaUi) orqeaUi = mountOrqeaUi(document.body, () => playSound('notify', store));
-  else if (!c && orqeaUi) {
+  // Overlay et interrogation des agents seulement une fois la notice acceptée (le serveur refuse tout avant).
+  const ready = authState === 'in';
+  if (ready && !orqeaUi) orqeaUi = mountOrqeaUi(document.body, () => playSound('notify', store));
+  else if (!ready && orqeaUi) {
     orqeaUi.destroy();
     orqeaUi = null;
   }
-  if (c && playingGameId) beginPuzzle(playingGameId);
-  if (c && !poller && orqeaMode === 'token') {
+  if (ready && playingGameId) beginPuzzle(playingGameId);
+  if (ready && !poller && orqeaMode === 'token') {
     poller = startAgentsPoller({
       fetchAgents: () => api.agents(),
       onTasks: (tasks) => orqeaUi?.setProgress(tasks),
       onDone: (d) => orqeaUi?.toast(d),
       intervalMs: parsePollMs(import.meta.env.VITE_AGENTS_POLL_MS),
     });
-  } else if (!c && poller) {
+  } else if (!ready && poller) {
     poller.stop();
     poller = null;
   }
@@ -368,10 +399,11 @@ onConnectionChange((c: Connection | null) => {
   if (previous !== authState) route();
 });
 
-const asConnection = (me: { user: Connection['user']; team: Connection['team'] }): Connection => ({
+const asConnection = (me: { user: Connection['user']; team: Connection['team']; consent: Connection['consent'] }): Connection => ({
   kind: 'server',
   user: me.user,
   team: me.team,
+  consent: me.consent,
 });
 
 if (orqeaMode === 'iframe') {

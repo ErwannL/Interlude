@@ -38,4 +38,15 @@ describe('pages légales', () => {
     expect(t).not.toContain('Aucun compte n’est nécessaire');
     expect(t).not.toMatch(/Rien n’est envoyé à un serveur\.\s*$/m);
   });
+
+  it('confidentialité : notice et accord à la première connexion, conservation de 12 mois, données complètes', () => {
+    const t = text('confidentialite');
+    expect(t).toContain('Information et accord à la première connexion');
+    expect(t).toContain('J’accepte');
+    expect(t).toContain('Refuser et quitter');
+    expect(t).toContain('12 mois');
+    expect(t).toContain('supprimé automatiquement');
+    expect(t).toContain('instants de départ');
+    expect(t).toContain('nom de votre équipe');
+  });
 });

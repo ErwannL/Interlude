@@ -10,6 +10,8 @@ export interface Connection {
   readonly kind: ConnectionKind;
   readonly user: { readonly id: string; readonly displayName: string };
   readonly team: { readonly id: string; readonly name: string };
+  /** Notice d'information : tant que `accepted` est faux, le serveur refuse les routes de jeu (403 `consent_required`). */
+  readonly consent: { readonly version: number; readonly accepted: boolean };
 }
 
 let current: Connection | null = null;

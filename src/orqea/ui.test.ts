@@ -14,7 +14,7 @@ describe('UI Orqea', () => {
     const ui = mountOrqeaUi();
     const status = document.querySelector<HTMLElement>('.orqea-status');
     expect(status?.hidden).toBe(true);
-    setConnection({ kind: 'server', user: { id: 'u', displayName: '<b>Alice</b>' }, team: { id: 't', name: 'E' } });
+    setConnection({ kind: 'server', user: { id: 'u', displayName: '<b>Alice</b>' }, team: { id: 't', name: 'E' }, consent: { version: 1, accepted: true } });
     expect(status?.hidden).toBe(false);
     expect(status?.textContent).toBe('Connecté via Orqea : <b>Alice</b>');
     expect(status?.querySelector('b')).toBeNull();

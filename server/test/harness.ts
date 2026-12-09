@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createApp, type App } from '../src/app.js';
 import type { Config } from '../src/config.js';
+import { NOTICE_VERSION } from '../src/consent.js';
 import { Store } from '../src/db.js';
 import { createOrqeaClient } from '../src/orqea.js';
 import { startFakeOrqea, type FakeOrqea } from './fake-orqea.js';
@@ -24,8 +25,8 @@ export interface Harness {
   config: Config;
   /** Insère directement un résultat résolu (aucune vérification) : prérequis d'un défi, dont la cible est le résultat de l'auteur. */
   seedSolved(user: { id: string; displayName: string }, teamId: string, gameId: string, date: string, timeMs?: number, moves?: number): void;
-  /** Crée une session pour le jeton donné ; renvoie le cookie `interlude_sid=...`. */
-  login(token: string): Promise<string>;
+  /** Crée une session pour le jeton donné ; renvoie le cookie `interlude_sid=...`. La notice est acceptée par défaut (`{ consent: false }` pour la laisser en attente). */
+  login(token: string, opts?: { consent?: boolean }): Promise<string>;
   req(method: string, route: string, opts?: { cookie?: string; body?: unknown; raw?: string; headers?: Record<string, string>; csrf?: boolean }): Promise<{
     status: number;
     body: unknown;
@@ -67,6 +68,7 @@ export async function startHarness(overrides: Partial<Config> = {}): Promise<Har
     rateLimitPerMin: 1000,
     userRateLimitPerMin: 1000,
     sessionRateLimitPerMin: 1000,
+    inactivePurgeDays: 365,
     ...overrides,
   };
   const store = new Store(dbPath);
@@ -106,11 +108,16 @@ export async function startHarness(overrides: Partial<Config> = {}): Promise<Har
     return { status: res.status, body: parsed, headers: res.headers, text };
   };
 
-  const login = async (token: string): Promise<string> => {
+  const login = async (token: string, opts: { consent?: boolean } = {}): Promise<string> => {
     const r = await req('POST', '/api/session', { body: { orqeaToken: token } });
     if (r.status !== 201) throw new Error(`login failed: ${r.status} ${r.text}`);
     const cookie = r.headers.get('set-cookie') ?? '';
-    return cookie.split(';')[0] ?? '';
+    const sid = cookie.split(';')[0] ?? '';
+    if (opts.consent !== false) {
+      const c = await req('POST', '/api/consent', { cookie: sid, body: { version: NOTICE_VERSION } });
+      if (c.status !== 200) throw new Error(`consent failed: ${c.status} ${c.text}`);
+    }
+    return sid;
   };
 
   return {
