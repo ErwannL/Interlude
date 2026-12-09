@@ -488,9 +488,13 @@ function playChallenge(
   finish: (id: string, r: ChallengeResponse) => Promise<void>,
 ): void {
   const puzzle: unknown = game.generate(createRng(dailySeed(game.id, input.date)));
+  const { backend } = services();
+  // Le serveur mesure le temps du défi à partir de ce départ (échec ignoré : la réponse sera alors refusée).
+  void backend.startChallenge(id);
   const timer = createTimer();
   timer.start();
   let moves = 0;
+  let lastState: unknown;
   const timerEl = el('span', { className: 'timer', role: 'timer' }, formatDuration(0));
   const stage = el('div', { className: 'stage' });
   body.replaceChildren(el('div', { className: 'bar' }, timerEl), el('h2', {}, game.name), stage);
@@ -502,9 +506,13 @@ function playChallenge(
     onMove: () => {
       moves += 1;
     },
+    onState: (state) => {
+      lastState = state;
+    },
     onSolved: () => {
       const timeMs = Math.round(timer.stop());
-      timeout = window.setTimeout(() => void finish(id, { solved: true, timeMs, moves }), 600);
+      const solution = lastState;
+      timeout = window.setTimeout(() => void finish(id, { solved: true, timeMs, moves, solution }), 600);
     },
     onFailed: () => {
       const timeMs = Math.round(timer.stop());

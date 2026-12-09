@@ -85,6 +85,12 @@ CREATE TABLE IF NOT EXISTS starts (
   started_at INTEGER NOT NULL,
   PRIMARY KEY (team_id, user_id, game_id, date)
 );
+CREATE TABLE IF NOT EXISTS challenge_starts (
+  challenge_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  started_at INTEGER NOT NULL,
+  PRIMARY KEY (challenge_id, user_id)
+);
 CREATE TABLE IF NOT EXISTS feed (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   team_id TEXT NOT NULL,
@@ -215,6 +221,12 @@ export class Store {
     return this.get('SELECT 1 AS x FROM results WHERE team_id = ? AND user_id = ? AND game_id = ? AND date = ?', teamId, userId, gameId, date) !== undefined;
   }
 
+  /** Résultat du joueur pour ce jeu et ce jour, ou null. */
+  getResult(teamId: string, userId: string, gameId: string, date: string): { timeMs: number; moves: number; solved: boolean } | null {
+    const r = this.get('SELECT time_ms, moves, solved FROM results WHERE team_id = ? AND user_id = ? AND game_id = ? AND date = ?', teamId, userId, gameId, date);
+    return r ? { timeMs: num(r['time_ms']), moves: num(r['moves']), solved: num(r['solved']) === 1 } : null;
+  }
+
   /** Enregistre le départ (ms) d'un puzzle ; le premier départ fait foi. Renvoie l'instant retenu. */
   recordStart(teamId: string, userId: string, gameId: string, date: string, at: number): number {
     this.run('INSERT OR IGNORE INTO starts (team_id, user_id, game_id, date, started_at) VALUES (?, ?, ?, ?, ?)', teamId, userId, gameId, date, at);
@@ -295,9 +307,26 @@ export class Store {
       'DELETE FROM challenges WHERE team_id = ? AND from_user_id = ? AND id NOT IN (SELECT id FROM challenges WHERE team_id = ? AND from_user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?)',
       teamId, p.id, teamId, p.id, MAX_CHALLENGES_PER_USER,
     );
+    this.purgeOrphanChallengeStarts();
     const created = this.getChallenge(teamId, id);
     if (!created) throw new Error('challenge insert failed');
     return created;
+  }
+
+  /** Départ d'un défi pour un joueur : le premier fait foi. Renvoie l'instant retenu. */
+  recordChallengeStart(challengeId: string, userId: string, at: number): number {
+    this.run('INSERT OR IGNORE INTO challenge_starts (challenge_id, user_id, started_at) VALUES (?, ?, ?)', challengeId, userId, at);
+    return this.getChallengeStart(challengeId, userId) ?? at;
+  }
+
+  getChallengeStart(challengeId: string, userId: string): number | null {
+    const r = this.get('SELECT started_at FROM challenge_starts WHERE challenge_id = ? AND user_id = ?', challengeId, userId);
+    return r ? num(r['started_at']) : null;
+  }
+
+  /** Supprime les départs de défis dont le défi n'existe plus (évincé ou supprimé avec son auteur). */
+  purgeOrphanChallengeStarts(): void {
+    this.run('DELETE FROM challenge_starts WHERE challenge_id NOT IN (SELECT id FROM challenges)');
   }
 
   private toChallenge(r: Row): ChallengeOut {
@@ -355,7 +384,7 @@ export class Store {
   // --- RGPD -----------------------------------------------------------------
 
   /** Toutes les données du joueur, dans toutes les équipes où il a joué (l'identifiant Orqea est unique). */
-  exportUser(userId: string): { results: Row[]; starts: Row[]; feed: Row[]; challengesSent: Row[]; challengesAnswered: Row[] } {
+  exportUser(userId: string): { results: Row[]; starts: Row[]; challengeStarts: Row[]; feed: Row[]; challengesSent: Row[]; challengesAnswered: Row[] } {
     return {
       results: this.all(
         'SELECT team_id AS teamId, game_id AS gameId, date, time_ms AS timeMs, moves, solved, created_at AS createdAt FROM results WHERE user_id = ? ORDER BY date, game_id, team_id',
@@ -363,6 +392,10 @@ export class Store {
       ).map((r) => ({ ...r, solved: num(r['solved']) === 1 })),
       starts: this.all(
         'SELECT team_id AS teamId, game_id AS gameId, date, started_at AS startedAt FROM starts WHERE user_id = ? ORDER BY date, game_id, team_id',
+        userId,
+      ).map((r) => ({ ...r, startedAt: new Date(num(r['startedAt'])).toISOString() })),
+      challengeStarts: this.all(
+        'SELECT challenge_id AS challengeId, started_at AS startedAt FROM challenge_starts WHERE user_id = ? ORDER BY started_at, challenge_id',
         userId,
       ).map((r) => ({ ...r, startedAt: new Date(num(r['startedAt'])).toISOString() })),
       feed: this.all('SELECT team_id AS teamId, text, at FROM feed WHERE user_id = ? ORDER BY id', userId),
@@ -385,6 +418,8 @@ export class Store {
       this.run('DELETE FROM starts WHERE user_id = ?', userId);
       this.run('DELETE FROM feed WHERE user_id = ?', userId);
       this.run('DELETE FROM challenges WHERE from_user_id = ?', userId);
+      this.run('DELETE FROM challenge_starts WHERE user_id = ?', userId);
+      this.run('DELETE FROM challenge_starts WHERE challenge_id NOT IN (SELECT id FROM challenges)');
       this.run(
         "UPDATE challenges SET status = 'pending', resp_user_id = NULL, resp_time_ms = NULL, resp_moves = NULL, resp_solved = NULL WHERE resp_user_id = ?",
         userId,

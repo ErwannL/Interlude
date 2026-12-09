@@ -82,9 +82,16 @@ const challengeBody = z.strictObject({
     .transform((s) => cleanText(s, MAX_NAME))
     .pipe(z.string().min(1))
     .optional(),
-  target: z.strictObject({ timeMs, moves }),
+  // Accepté par compatibilité, jamais lu : la cible est le résultat vérifié de l'auteur.
+  target: z.strictObject({ timeMs, moves }).optional(),
 });
-const respondBody = z.strictObject({ timeMs, moves, solved: z.boolean() });
+/** `timeMs` et `moves` du client sont ignorés (sauf `moves` pour Demo et un défi raté) : voir /api/challenges/:id/respond. */
+const respondBody = z.strictObject({
+  timeMs: timeMs.optional(),
+  moves: moves.optional(),
+  solved: z.boolean(),
+  solution: z.unknown().optional(),
+});
 export const CHALLENGE_PAGE_DEFAULT = 20;
 export const CHALLENGE_PAGE_MAX = 50;
 const cursorPayload = z.strictObject({
@@ -385,7 +392,11 @@ export function createApp(deps: AppDeps): App {
         if (method === 'POST') {
           const c = parse(challengeBody, await readJsonBody(req));
           checkDateWindow(c.date);
-          return sendJson(res, 201, store.createChallenge(me, session.teamId, c, nowIso));
+          // La cible est le résultat vérifié de l'auteur pour ce jeu et ce jour, jamais un score déclaré.
+          const own = store.getResult(session.teamId, session.userId, c.gameId, c.date);
+          if (!own?.solved) throw new HttpError(422, 'no_result');
+          const created = store.createChallenge(me, session.teamId, { gameId: c.gameId, date: c.date, ...(c.toName ? { toName: c.toName } : {}), target: { timeMs: own.timeMs, moves: own.moves } }, nowIso);
+          return sendJson(res, 201, created);
         }
         {
           const q = parse(challengesQuery, Object.fromEntries(url.searchParams));
@@ -423,6 +434,18 @@ export function createApp(deps: AppDeps): App {
       return sendJson(res, 200, { startedAt: new Date(at).toISOString(), date });
     }
 
+    const cs = /^\/api\/challenges\/([^/]+)\/start$/.exec(pathname);
+    if (cs) {
+      only('POST');
+      const id = parse(challengeId, cs[1]);
+      const challenge = store.getChallenge(session.teamId, id);
+      if (!challenge) throw new HttpError(404, 'not_found');
+      if (challenge.from.id === session.userId) throw new HttpError(403, 'own_challenge');
+      if (challenge.status !== 'pending') throw new HttpError(409, 'already_answered');
+      const at = store.recordChallengeStart(id, session.userId, now());
+      return sendJson(res, 200, { startedAt: new Date(at).toISOString(), date: challenge.date });
+    }
+
     const m = /^\/api\/challenges\/([^/]+)\/respond$/.exec(pathname);
     if (m) {
       only('POST');
@@ -432,8 +455,29 @@ export function createApp(deps: AppDeps): App {
       if (!challenge) throw new HttpError(404, 'not_found');
       if (challenge.from.id === session.userId) throw new HttpError(403, 'own_challenge');
       if (challenge.status !== 'pending') throw new HttpError(409, 'already_answered');
-      const status = resp.solved ? judge(resp, challenge.target) : 'lost';
-      if (!store.respondChallenge(session.teamId, id, me, resp, status)) throw new HttpError(409, 'already_answered');
+      let outcome: { timeMs: number; moves: number; solved: boolean };
+      const own = store.getResult(session.teamId, session.userId, challenge.gameId, challenge.date);
+      if (own) {
+        // Puzzle déjà joué par ce joueur : son résultat vérifié (le premier fait foi) sert de réponse, le corps est ignoré.
+        outcome = own;
+      } else {
+        const startedAt = store.getChallengeStart(id, session.userId);
+        if (startedAt === null) throw new HttpError(422, 'no_start');
+        // Temps mesuré par le serveur ; solution rejouée ; coups dérivés du journal (comme /api/results).
+        let elapsed = Math.max(0, now() - startedAt);
+        let moves = resp.moves ?? 0;
+        if (resp.solved) {
+          const gid = gameId.parse(challenge.gameId);
+          const v = verifySolution(gid, challenge.date, resp.solution, moves);
+          if (!v) throw new HttpError(422, 'invalid_solution');
+          if (elapsed < v.minMs) throw new HttpError(422, 'too_fast');
+          elapsed += v.penaltyMs;
+          moves = v.moves;
+        }
+        outcome = { timeMs: Math.min(MAX_TIME_MS, Math.round(elapsed)), moves, solved: resp.solved };
+      }
+      const status = outcome.solved ? judge(outcome, challenge.target) : 'lost';
+      if (!store.respondChallenge(session.teamId, id, me, outcome, status)) throw new HttpError(409, 'already_answered');
       return sendJson(res, 200, store.getChallenge(session.teamId, id));
     }
 
@@ -483,6 +527,7 @@ export function createApp(deps: AppDeps): App {
     userLimiter.sweep();
     store.purgeExpiredSessions(now());
     store.purgeStartsBefore(dayKey(now() - (PAST_DAYS + 1) * DAY_MS));
+    store.purgeOrphanChallengeStarts();
   }, 60_000);
   sweeper.unref();
 

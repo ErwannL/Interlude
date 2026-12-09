@@ -26,7 +26,8 @@ async function setClock(t: number): Promise<void> {
 const body = (date: string) => ({ gameId: 'pausa', date, target: { timeMs: 1, moves: 1 } });
 /** Le serveur accepte les dates jusqu'à J+1 (UTC) : sonder deux dates voisines révèle son « aujourd'hui ». */
 async function accepted(date: string): Promise<boolean> {
-  return (await h.req('POST', '/api/challenges', { cookie: alice, body: body(date) })).status === 201;
+  // Fenêtre de dates contrôlée avant le résultat : 422 no_result = date acceptée, 400 = hors fenêtre.
+  return (await h.req('POST', '/api/challenges', { cookie: alice, body: body(date) })).status === 422;
 }
 
 describe('jour du serveur = jour UTC du client', () => {

@@ -155,6 +155,11 @@ export class ApiClient {
     return this.request('POST', `/api/puzzles/${encodeURIComponent(gameId)}/start`, puzzleStartSchema);
   }
 
+  /** Enregistre le départ de la partie d'un défi (idempotent : le premier départ fait foi). */
+  startChallenge(id: string): Promise<z.infer<typeof puzzleStartSchema>> {
+    return this.request('POST', `/api/challenges/${encodeURIComponent(id)}/start`, puzzleStartSchema);
+  }
+
   // --- Agents ------------------------------------------------------------------
 
   agents(): Promise<AgentsSnapshot> {

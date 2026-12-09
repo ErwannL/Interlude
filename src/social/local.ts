@@ -251,8 +251,13 @@ export class LocalTeamBackend implements TeamBackend {
     return { items, nextCursor: more && last ? encodePageCursor(last) : null };
   }
 
+  startChallenge(): Promise<void> {
+    return Promise.resolve();
+  }
+
   async respondChallenge(id: string, result: ChallengeResponse): Promise<Challenge> {
-    const response = parseResponse(result);
+    // Mode local : rien à vérifier, l'état final (`solution`) ne sert qu'au serveur.
+    const response = parseResponse({ timeMs: result.timeMs, moves: result.moves, solved: result.solved });
     if (!response) throw new RangeError('Résultat invalide');
     const all = this.readAll();
     const found = all.find((x) => x.id === id);

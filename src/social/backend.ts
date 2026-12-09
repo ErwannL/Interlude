@@ -58,6 +58,8 @@ export interface ChallengeResponse {
   timeMs: number;
   moves: number;
   solved: boolean;
+  /** État final du jeu (tel qu'émis par `onState`), joint à l'envoi : le serveur le rejoue et mesure lui-même le temps. */
+  solution?: unknown;
 }
 
 export interface Challenge extends ChallengeInput {
@@ -93,6 +95,8 @@ export interface TeamBackend {
   listChallenges(page?: ChallengePageRequest): Promise<ChallengePage>;
   /** Enregistre un défi reçu par lien (le backend réel le retrouvera par son identifiant). */
   receiveChallenge(c: ChallengeInput): Promise<Challenge>;
+  /** Signale le début de la partie d'un défi : le serveur mesure le temps à partir de là (sans effet en local). */
+  startChallenge(id: string): Promise<void>;
   respondChallenge(id: string, result: ChallengeResponse): Promise<Challenge>;
   /** Fil de l'espace d'équipe, du plus récent au plus ancien. */
   listFeed(): Promise<FeedItem[]>;

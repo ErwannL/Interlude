@@ -5,7 +5,7 @@ import { play } from './play.js';
 
 const DAY = '2026-12-09';
 const result = (over: Record<string, unknown> = {}) => ({ gameId: 'pausa', date: DAY, timeMs: 60_000, moves: 20, solved: true, ...over });
-const chal = (over: Record<string, unknown> = {}) => ({ gameId: 'pausa', date: DAY, target: { timeMs: 1, moves: 1 }, ...over });
+const chal = (over: Record<string, unknown> = {}) => ({ gameId: 'pausa', date: DAY, ...over });
 
 let h: Harness;
 let alice: string;
@@ -49,6 +49,7 @@ describe('recette : cloisonnement par équipe (IDOR)', () => {
   });
 
   it('ne laisse pas répondre à un défi d\'une autre équipe, ni le voir', async () => {
+    h.seedSolved({ id: 'u-alice', displayName: 'Alice' }, 'b1', 'pausa', DAY);
     const c = (await h.req('POST', '/api/challenges', { cookie: alice, body: chal() })).body as { id: string };
     const r = await h.req('POST', `/api/challenges/${c.id}/respond`, { cookie: carol, body: { timeMs: 1, moves: 1, solved: true } });
     expect(r.status).toBe(404);
@@ -62,8 +63,10 @@ describe('recette : croissance des écritures', () => {
   it('borne le nombre de défis conservés par joueur sans évincer ceux des autres', async () => {
     h.orqea.addUser('tok-dave', { user: { id: 'u-dave', displayName: 'Dave' }, board: { id: 'b1', name: 'Équipe 1' } });
     const dave = await h.login('tok-dave');
+    h.seedSolved({ id: 'u-dave', displayName: 'Dave' }, 'b1', 'pausa', DAY);
+    h.seedSolved({ id: 'u-alice', displayName: 'Alice' }, 'b1', 'pausa', DAY);
     for (let i = 0; i < 80; i++) {
-      expect((await h.req('POST', '/api/challenges', { cookie: dave, body: chal({ target: { timeMs: i, moves: 1 } }) })).status).toBe(201);
+      expect((await h.req('POST', '/api/challenges', { cookie: dave, body: chal() })).status).toBe(201);
     }
     expect(h.store.exportUser('u-dave').challengesSent.length).toBeLessThanOrEqual(50);
     expect(h.store.exportUser('u-alice').challengesSent.length).toBeGreaterThan(0);
@@ -86,10 +89,11 @@ describe('recette : RGPD multi-équipes', () => {
     await play(h, f1, { gameId: 'sprint' });
     await play(h, f2, { gameId: 'sprint' });
     await h.req('POST', '/api/feed', { cookie: f2, body: { text: 'équipe 9' } });
+    h.seedSolved({ id: 'u-fay', displayName: 'Fay' }, 'b9', 'pausa', DAY);
     await h.req('POST', '/api/challenges', { cookie: f2, body: chal() });
 
     const exp = (await h.req('GET', '/api/me/export', { cookie: f1 })).body as { results: unknown[]; feed: unknown[]; challengesSent: unknown[] };
-    expect(exp.results).toHaveLength(2);
+    expect(exp.results).toHaveLength(3);
     expect(exp.feed).toHaveLength(1);
     expect(exp.challengesSent).toHaveLength(1);
 

@@ -75,7 +75,7 @@ Le serveur sert aussi `dist/` (résolution de chemin sûre, CSP `default-src 'se
 | `GET /api/leaderboard?game&date` | Classement d'équipe |
 | `GET /api/streaks` | `{ current, best }` |
 | `GET /api/feed`, `POST /api/feed` | Fil d'équipe (280 caractères, 50 derniers) |
-| `GET /api/challenges?cursor&limit`, `POST /api/challenges`, `POST /api/challenges/:id/respond` | Défis d'équipe. Le `GET` est paginé : `limit` de 1 à 50 (20 par défaut), réponse `{ items, nextCursor }` triée par `createdAt` puis `id` décroissants ; `nextCursor` est opaque (`null` en fin de liste) et un curseur falsifié donne 400. Les pages restent limitées à l'équipe de la session. |
+| `GET /api/challenges?cursor&limit`, `POST /api/challenges`, `POST /api/challenges/:id/respond` | Défis d'équipe. Le `GET` est paginé : `limit` de 1 à 50 (20 par défaut), réponse `{ items, nextCursor }` triée par `createdAt` puis `id` décroissants ; `nextCursor` est opaque (`null` en fin de liste) et un curseur falsifié donne 400. Les pages restent limitées à l'équipe de la session. `POST` : la cible est le résultat résolu de l'auteur (`422 no_result` sinon). `POST /api/challenges/:id/start` et `/respond` : voir « Défis vérifiés » ci-dessous. |
 | `GET /api/agents` | Proxy validé vers Orqea : `{ tasks, done }` |
 
 Les dates de résultats et de défis doivent être comprises entre J-30 et J+1 (UTC) ; `gameId` doit figurer dans `server/src/games.ts`.
@@ -105,6 +105,16 @@ Le classement ne repose plus sur le temps déclaré par le navigateur (le tablea
    Une reprise de partie (sauvegarde locale) rejoue aussi le journal ; une sauvegarde sans journal valide, par exemple écrite avant ce changement, est ignorée et la partie repart de zéro.
 4. **Refus** (422) : `no_start` (aucun départ pour ce jeu et ce jour), `invalid_solution`, `too_fast` (temps mesuré inférieur au plancher ci-dessous). Rejeu : une seconde soumission du même joueur pour le même jeu et jour répond `200 { accepted: false }` sans rien modifier ; renvoyer le corps d'un autre joueur ne change rien pour lui (chaque joueur est classé avec son propre départ). Une partie « ratée » (`solved: false`) n'a pas d'état final à vérifier mais exige un départ.
 
+#### Défis vérifiés
+
+Les défis suivent le même principe que le classement : aucun score déclaré par le navigateur n'est cru.
+
+- **Création** (`POST /api/challenges`) : la cible (`target`) est le **résultat résolu de l'auteur** pour ce jeu et ce jour, lu en base (déjà vérifié). Un `target` envoyé par le client est accepté par compatibilité mais ignoré. Sans résultat résolu pour ce jeu et ce jour : `422 no_result`.
+- **Départ** : `POST /api/challenges/:id/start` (session + `X-Interlude: 1`, équipe du défi, pas son auteur, défi encore en attente) enregistre l'instant pour (défi, joueur) ; le premier départ fait foi ; réponse `{ startedAt, date }` (`date` = jour du puzzle du défi, qui peut être passé). Le front l'appelle à l'ouverture de la partie du défi. Les départs de défis sont inclus dans l'export RGPD (`challengeStarts`) et supprimés avec le compte, ou avec le défi (évincé ou supprimé avec son auteur).
+- **Réponse** (`POST /api/challenges/:id/respond`, corps `{ solved, solution?, timeMs?, moves? }`, zod strict) : sans départ de défi, `422 no_start` (résolu ou non). Le temps = réponse - départ, mesuré par le serveur ; pour `solved: true`, `solution` (même état final et mêmes schémas que `/api/results`) est rejoué sur le puzzle **du jour du défi** via `verifySolution` : `422 invalid_solution`, `422 too_fast` (plancher `MIN_SOLVE_MS`), pénalité Sprint ajoutée, coups dérivés du journal. `timeMs` et `moves` du client sont ignorés (Demo : `moves` déclaré, plancher 1, comme pour les résultats ; partie ratée : `moves` déclaré). Le verdict est calculé avec ces valeurs.
+- **Puzzle déjà joué** : si le répondant a déjà un résultat pour ce jeu et ce jour (le premier résultat fait foi), ce résultat vérifié sert de réponse, sans départ ni solution, et le corps est ignoré (le front fait de même quand le défi porte sur le puzzle du jour déjà joué).
+- Limites de débit inchangées (IP et utilisateur). Un défi ne reçoit qu'une réponse (`409 already_answered`).
+
 Planchers de plausibilité (`MIN_SOLVE_MS` dans `server/src/verify.ts`) :
 
 | Jeu | Plancher |
@@ -119,7 +129,7 @@ Planchers de plausibilité (`MIN_SOLVE_MS` dans `server/src/verify.ts`) :
 | Sprint | 1 s par carte (12 s) |
 | Cadence | durée de la séquence (≈ 14 s, jusqu'à la dernière balise + délai de grâce), au moins 10 s |
 
-Limites assumées : le serveur ne peut pas prouver qu'un humain a joué. Les puzzles sont publics (graine du jour) : un script qui appelle `start`, résout avec le solveur, attend le plancher puis soumet sera accepté ; un journal de coups est rejoué mais ne prouve pas qu'un humain l'a joué (un script qui rejoue la solution produit un journal parfait) ; seuls les coups de Demo sont déclaratifs ; les défis (`POST /api/challenges/:id/respond`) acceptent encore `timeMs` et `moves` du client, sans vérification ; le temps inclut les pauses (onglet masqué) et se compte depuis la première ouverture du jeu ce jour-là. Le mode invité reste local et inchangé.
+Limites assumées : le serveur ne peut pas prouver qu'un humain a joué. Les puzzles sont publics (graine du jour) : un script qui appelle `start`, résout avec le solveur, attend le plancher puis soumet sera accepté ; un journal de coups est rejoué mais ne prouve pas qu'un humain l'a joué (un script qui rejoue la solution produit un journal parfait) ; seuls les coups de Demo sont déclaratifs ; un script peut aussi appeler le départ d'un défi, le résoudre avec le solveur et répondre après le plancher ; le temps inclut les pauses (onglet masqué) et se compte depuis la première ouverture du jeu ce jour-là. Le mode invité reste local et inchangé.
 
 ## Guide de mise en service
 

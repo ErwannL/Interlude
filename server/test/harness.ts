@@ -22,6 +22,8 @@ export interface Harness {
   logs: string[];
   clock: { t: number };
   config: Config;
+  /** Insère directement un résultat résolu (aucune vérification) : prérequis d'un défi, dont la cible est le résultat de l'auteur. */
+  seedSolved(user: { id: string; displayName: string }, teamId: string, gameId: string, date: string, timeMs?: number, moves?: number): void;
   /** Crée une session pour le jeton donné ; renvoie le cookie `interlude_sid=...`. */
   login(token: string): Promise<string>;
   req(method: string, route: string, opts?: { cookie?: string; body?: unknown; raw?: string; headers?: Record<string, string>; csrf?: boolean }): Promise<{
@@ -112,6 +114,9 @@ export async function startHarness(overrides: Partial<Config> = {}): Promise<Har
 
   return {
     base, orqea, store, app, dir, dbPath, logs, clock, config, login, req,
+    seedSolved: (user, teamId, gameId, date, timeMs = 60_000, moves = 20) => {
+      store.submitResult(user, teamId, { gameId, date, timeMs, moves, solved: true }, new Date(clock.t).toISOString());
+    },
     close: async () => {
       await app.close();
       store.close();

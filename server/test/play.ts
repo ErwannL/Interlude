@@ -51,3 +51,42 @@ export async function play(h: Harness, cookie: string, o: PlayOptions = {}): Pro
     h.clock.t = saved;
   }
 }
+
+export interface PlayChallengeOptions {
+  /** Temps réellement écoulé entre le départ du défi et la réponse (horloge simulée). */
+  elapsedMs?: number;
+  solved?: boolean;
+  /** Valeurs envoyées par le client (le serveur doit les ignorer). */
+  timeMs?: number;
+  moves?: number;
+  /** Remplace l'état final calculé. */
+  solution?: unknown;
+  /** Ne pas appeler /start. */
+  skipStart?: boolean;
+}
+
+/** Démarre un défi, laisse passer `elapsedMs`, puis répond. L'horloge est ensuite restaurée. */
+export async function playChallenge(
+  h: Harness,
+  cookie: string,
+  c: { id: string; gameId: string; date: string },
+  o: PlayChallengeOptions = {},
+): Promise<{ status: number; body: unknown }> {
+  const saved = h.clock.t;
+  const noon = Date.parse(`${c.date}T12:00:00Z`);
+  try {
+    h.clock.t = noon;
+    if (!o.skipStart) {
+      const s = await h.req('POST', `/api/challenges/${c.id}/start`, { cookie });
+      if (s.status !== 200) throw new Error(`challenge start failed: ${s.status} ${s.text}`);
+    }
+    h.clock.t = noon + (o.elapsedMs ?? 60_000);
+    const solved = o.solved ?? true;
+    const body: Record<string, unknown> = { timeMs: o.timeMs ?? 1, moves: o.moves ?? 500, solved };
+    if (solved) body['solution'] = o.solution ?? solutionOf(c.gameId as GameId, c.date);
+    const r = await h.req('POST', `/api/challenges/${c.id}/respond`, { cookie, body });
+    return { status: r.status, body: r.body };
+  } finally {
+    h.clock.t = saved;
+  }
+}

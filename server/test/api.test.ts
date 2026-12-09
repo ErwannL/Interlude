@@ -3,7 +3,7 @@ import { request } from 'node:http';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startHarness, type Harness } from './harness.js';
-import { play, solutionOf } from './play.js';
+import { play, playChallenge, solutionOf } from './play.js';
 
 const DAY = '2026-12-09';
 const result = (over: Record<string, unknown> = {}) => ({ gameId: 'pausa', date: DAY, timeMs: 60_000, moves: 20, solved: true, ...over });
@@ -325,32 +325,45 @@ describe('fil d\'équipe', () => {
 });
 
 describe('défis', () => {
-  const input = { gameId: 'pausa', date: DAY, toName: 'Bob', target: { timeMs: 60_000, moves: 20 } };
+  const input = { gameId: 'pausa', date: DAY, toName: 'Bob' };
+  const ALICE = { id: 'u-alice', displayName: 'Alice' };
 
-  it('crée, liste, répond une seule fois', async () => {
-    const created = await h.req('POST', '/api/challenges', { cookie: alice, body: input });
+  it('crée (cible = résultat vérifié de l\'auteur), liste, répond une seule fois', async () => {
+    h.seedSolved(ALICE, 'b1', 'pausa', DAY, 60_000, 20);
+    const created = await h.req('POST', '/api/challenges', { cookie: alice, body: { ...input, target: { timeMs: 1, moves: 1 } } });
     expect(created.status).toBe(201);
-    const c = created.body as { id: string; status: string; from: { id: string } };
+    const c = created.body as { id: string; status: string; from: { id: string }; target: unknown };
     expect(c.status).toBe('pending');
     expect(c.from.id).toBe('u-alice');
+    // Le score déclaré est ignoré : la cible est le résultat stocké.
+    expect(c.target).toEqual({ timeMs: h.store.getResult('b1', 'u-alice', 'pausa', DAY)?.timeMs, moves: h.store.getResult('b1', 'u-alice', 'pausa', DAY)?.moves });
 
     const list = await h.req('GET', '/api/challenges', { cookie: bob });
     expect((list.body as { items: { id: string }[] }).items.some((x) => x.id === c.id)).toBe(true);
     expect(((await h.req('GET', '/api/challenges', { cookie: carol })).body as { items: unknown[] }).items.length).toBe(0);
 
-    expect((await h.req('POST', `/api/challenges/${c.id}/respond`, { cookie: alice, body: { timeMs: 1, moves: 1, solved: true } })).status).toBe(403);
-    expect((await h.req('POST', `/api/challenges/${c.id}/respond`, { cookie: carol, body: { timeMs: 1, moves: 1, solved: true } })).status).toBe(404);
+    const ok = { timeMs: 1, moves: 1, solved: true };
+    expect((await h.req('POST', `/api/challenges/${c.id}/respond`, { cookie: alice, body: ok })).status).toBe(403);
+    expect((await h.req('POST', `/api/challenges/${c.id}/start`, { cookie: alice })).status).toBe(403);
+    expect((await h.req('POST', `/api/challenges/${c.id}/respond`, { cookie: carol, body: ok })).status).toBe(404);
+    expect((await h.req('POST', `/api/challenges/${c.id}/start`, { cookie: carol })).status).toBe(404);
 
-    const won = await h.req('POST', `/api/challenges/${c.id}/respond`, { cookie: bob, body: { timeMs: 59_000, moves: 25, solved: true } });
+    const won = await playChallenge(h, bob, { id: c.id, gameId: 'pausa', date: DAY }, { elapsedMs: 40_000 });
     expect(won.status).toBe(200);
-    expect((won.body as { status: string; response: unknown }).status).toBe('won');
-    expect((won.body as { response: unknown }).response).toEqual({ timeMs: 59_000, moves: 25, solved: true });
-    expect((await h.req('POST', `/api/challenges/${c.id}/respond`, { cookie: bob, body: { timeMs: 1, moves: 1, solved: true } })).status).toBe(409);
+    const body = won.body as { status: string; response: { timeMs: number; moves: number; solved: boolean } };
+    expect(body.status).toBe('won');
+    expect(body.response).toMatchObject({ timeMs: 40_000, solved: true });
+    expect(body.response.moves).toBe((solutionOf('pausa', DAY) as { clicks: number[] }).clicks.length);
+    expect((await h.req('POST', `/api/challenges/${c.id}/respond`, { cookie: bob, body: ok })).status).toBe(409);
+    expect((await h.req('POST', `/api/challenges/${c.id}/start`, { cookie: bob })).status).toBe(409);
   });
 
-  it('verdict perdu quand non résolu', async () => {
-    const c = (await h.req('POST', '/api/challenges', { cookie: alice, body: { ...input, gameId: 'focus' } })).body as { id: string };
-    const r = await h.req('POST', `/api/challenges/${c.id}/respond`, { cookie: bob, body: { timeMs: 1, moves: 1, solved: false } });
+  it('verdict perdu quand non résolu (le départ est exigé)', async () => {
+    h.seedSolved(ALICE, 'b1', 'relais', DAY);
+    const c = (await h.req('POST', '/api/challenges', { cookie: alice, body: { ...input, gameId: 'relais' } })).body as { id: string; gameId: string; date: string };
+    const nos = await playChallenge(h, bob, c, { solved: false, skipStart: true });
+    expect(nos, JSON.stringify(h.clock)).toEqual({ status: 422, body: { error: 'no_start' } });
+    const r = await playChallenge(h, bob, c, { solved: false });
     expect((r.body as { status: string }).status).toBe('lost');
   });
 
@@ -360,6 +373,7 @@ describe('défis', () => {
       { ...input, date: 'hier' },
       { ...input, target: { timeMs: -5, moves: 1 } },
       { ...input, target: { timeMs: 5 } },
+      { ...input, solution: [] },
       { ...input, from: { id: 'u-bob', displayName: 'Bob' } },
       { ...input, toName: '   ' },
     ]) {

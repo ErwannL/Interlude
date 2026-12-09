@@ -19,11 +19,12 @@ async function control(request: APIRequestContext, path: string, body: unknown):
 async function registerUser(
   request: APIRequestContext,
   displayName: string,
+  sharedBoardId?: string,
 ): Promise<{ token: string; userId: string; boardId: string }> {
   const id = unique();
   const token = `tok-${id}`;
   const userId = `user-${id}`;
-  const boardId = `board-${id}`;
+  const boardId = sharedBoardId ?? `board-${id}`;
   await control(request, '/users', {
     token,
     who: { user: { id: userId, displayName }, board: { id: boardId, name: 'Équipe e2e' } },
@@ -142,10 +143,17 @@ test('défis paginés : 20 affichés, « Voir plus » charge la suite (serveur r
   await page.goto(`/#orqea_token=${token}`);
   await expect(page.getByRole('heading', { name: 'Interlude' }).first()).toBeVisible();
   const date = new Date().toISOString().slice(0, 10);
+  // Un défi a pour cible le résultat vérifié de son auteur : une partie de Demo jouée d'abord.
+  await page.getByRole('button', { name: /Demo/ }).click();
+  await playDemoToVictory(page);
+  await expect(page.getByRole('heading', { name: /Bravo/ })).toBeVisible();
+  await expect
+    .poll(async () => JSON.stringify(await (await page.request.get(`/api/leaderboard?game=demo&date=${date}`)).json()))
+    .toContain('Eli Vasseur');
   for (let i = 0; i < 25; i++) {
     const r = await page.request.post('/api/challenges', {
       headers: { 'X-Interlude': '1' },
-      data: { gameId: 'focus', date, target: { timeMs: 10_000 + i, moves: 5 } },
+      data: { gameId: 'demo', date },
     });
     expect(r.status()).toBe(201);
   }
@@ -156,6 +164,38 @@ test('défis paginés : 20 affichés, « Voir plus » charge la suite (serveur r
   await more.click();
   await expect(items).toHaveCount(25);
   await expect(more).toBeHidden();
+});
+
+test('défi connecté : départ et solution rejoués par le serveur, temps mesuré côté serveur', async ({ page, browser, baseURL, request }) => {
+  const first = await registerUser(request, 'Ana Defi');
+  const second = await registerUser(request, 'Ben Defi', first.boardId);
+  await page.goto(`/#orqea_token=${first.token}`);
+  await page.getByRole('button', { name: /Demo/ }).click();
+  await playDemoToVictory(page);
+  await expect(page.getByRole('heading', { name: /Bravo/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Défier un membre' }).click();
+  await page.getByRole('button', { name: 'Créer le défi' }).click();
+  const link = await page.getByLabel('Lien du défi').inputValue();
+  expect(link).toContain('#/defi/');
+
+  const other = await browser.newContext({ baseURL: baseURL ?? 'http://localhost:4173' });
+  const recipient = await other.newPage();
+  const starts: string[] = [];
+  recipient.on('request', (r) => {
+    if (/\/api\/challenges\/[^/]+\/start$/.test(r.url())) starts.push(r.url());
+  });
+  await recipient.goto(`/#orqea_token=${second.token}`);
+  await expect(recipient.getByText('Connecté via Orqea : Ben Defi')).toBeVisible();
+  await recipient.goto(link);
+  await recipient.reload();
+  await expect(recipient.getByText(/vous défie à Demo/)).toBeVisible();
+  await recipient.getByRole('button', { name: 'Relever le défi' }).click();
+  await playDemoToVictory(recipient);
+  await expect(recipient.getByRole('status').filter({ hasText: /Gagné|Perdu|Égalité/ })).toBeVisible();
+  expect(starts).toHaveLength(1);
+  await recipient.goto('/#/equipe');
+  await expect(recipient.locator('.challenges')).toContainText(/gagné|perdu|égalité/);
+  await other.close();
 });
 
 test('mode connecté : refus serveur 422 no_start affiche l’alerte et le bouton de rechargement', async ({

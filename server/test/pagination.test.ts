@@ -3,7 +3,7 @@ import { encodeCursor } from '../src/app.js';
 import { startHarness, T0, type Harness } from './harness.js';
 
 const DAY = '2026-12-09';
-const chal = (n: number) => ({ gameId: 'pausa', date: DAY, target: { timeMs: n, moves: 1 } });
+const chal = () => ({ gameId: 'pausa', date: DAY });
 
 interface Item {
   id: string;
@@ -33,15 +33,19 @@ beforeAll(async () => {
   alice = await h.login('tok-alice');
   bob = await h.login('tok-bob');
   carol = await h.login('tok-carol');
+  const ALICE = { id: 'u-alice', displayName: 'Alice' };
+  const BOB = { id: 'u-bob', displayName: 'Bob' };
+  const CAROL = { id: 'u-carol', displayName: 'Carol' };
+  for (const [u, t] of [[ALICE, 'b1'], [BOB, 'b1'], [CAROL, 'b2']] as const) h.seedSolved(u, t, 'pausa', DAY);
   // 40 défis pour l'équipe 1 (alice/bob), plusieurs par milliseconde pour exercer le départage par id ; 6 pour l'équipe 2.
   for (let i = 0; i < 40; i++) {
     h.clock.t = T0 + Math.floor(i / 4) * 1000;
-    const r = await h.req('POST', '/api/challenges', { cookie: i % 2 ? alice : bob, body: chal(i) });
+    const r = await h.req('POST', '/api/challenges', { cookie: i % 2 ? alice : bob, body: chal() });
     team1.push((r.body as { id: string }).id);
   }
   for (let i = 0; i < 6; i++) {
     h.clock.t = T0 + 5000 + i * 1000; // au milieu de la plage de l'équipe 1
-    const r = await h.req('POST', '/api/challenges', { cookie: carol, body: chal(100 + i) });
+    const r = await h.req('POST', '/api/challenges', { cookie: carol, body: chal() });
     team2.push((r.body as { id: string }).id);
   }
 });

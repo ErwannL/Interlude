@@ -29,6 +29,8 @@ import { cleanText, MAX_TEXT } from './validate';
 const MAX_LOOKUP_PAGES = 10;
 
 export class HttpTeamBackend implements TeamBackend {
+  private readonly starts = new Map<string, Promise<void>>();
+
   constructor(private readonly api: ApiClient) {}
 
   async submitResult(r: ResultSubmission): Promise<void> {
@@ -101,10 +103,25 @@ export class HttpTeamBackend implements TeamBackend {
     throw new RangeError('Défi introuvable dans cette équipe');
   }
 
-  respondChallenge(id: string, result: ChallengeResponse): Promise<Challenge> {
-    return this.api.request('POST', `/api/challenges/${encodeURIComponent(id)}/respond`, challengeSchema, {
-      body: { timeMs: Math.round(result.timeMs), moves: result.moves, solved: result.solved },
-    });
+  /** Départ du défi : demandé à l'ouverture de la partie ; la réponse attend qu'il soit enregistré. */
+  startChallenge(id: string): Promise<void> {
+    const request = this.api.startChallenge(id).then(
+      () => undefined,
+      () => {
+        // Échec (réseau, session perdue) : la réponse sera refusée par le serveur, le verdict local reste valable.
+        this.starts.delete(id);
+      },
+    );
+    this.starts.set(id, request);
+    return request;
+  }
+
+  async respondChallenge(id: string, result: ChallengeResponse): Promise<Challenge> {
+    await this.starts.get(id);
+    // Temps et coups du client sont indicatifs : le serveur mesure le temps et rejoue la solution.
+    const body: Record<string, unknown> = { timeMs: Math.round(result.timeMs), moves: result.moves, solved: result.solved };
+    if (result.solved && result.solution !== undefined) body['solution'] = result.solution;
+    return this.api.request('POST', `/api/challenges/${encodeURIComponent(id)}/respond`, challengeSchema, { body });
   }
 
   listFeed(): Promise<FeedItem[]> {
