@@ -1,6 +1,9 @@
 services:
   interlude:
-    build: .
+    build:
+      context: .
+      args:
+        VITE_ORQEA_APP_URL: ${VITE_ORQEA_APP_URL:-}
     image: interlude:latest
     restart: unless-stopped
     # Écoute locale uniquement : placer un reverse proxy TLS devant (voir README).

@@ -1,4 +1,4 @@
-/** Pages légales statiques (contenu provisoire mais honnête : invité local, ou connecté via Orqea). */
+/** Pages légales statiques (contenu provisoire mais honnête : compte Orqea obligatoire). */
 
 export interface LegalPage {
   slug: string;
@@ -30,12 +30,16 @@ export const legalPages: readonly LegalPage[] = [
     title: 'Confidentialité',
     sections: [
       {
-        heading: 'Mode invité : tout reste dans votre navigateur',
-        text: 'Sans connexion Orqea, Interlude enregistre votre progression, vos séries de jours, votre équipe locale et votre choix de son dans le stockage local de votre navigateur (localStorage). Aucun cookie n’est déposé et rien n’est envoyé à un serveur.',
+        heading: 'Compte Orqea obligatoire',
+        text: 'Interlude ne se joue qu’avec un compte Orqea : il n’existe aucun mode invité, aucun pseudonyme local et aucune partie sans connexion. Sans session Orqea, seules la page d’invitation à ouvrir Interlude depuis Orqea et les pages légales sont affichées, et rien n’est enregistré.',
       },
       {
-        heading: 'Connecté via Orqea : données sur le serveur d’Interlude',
+        heading: 'Données sur le serveur d’Interlude',
         text: 'Quand vous ouvrez Interlude depuis Orqea, le serveur d’Interlude crée une session identifiée par un cookie technique (interlude_sid, HttpOnly, valable 12 h) et conserve : votre identifiant Orqea et votre nom affiché, l’identifiant de votre équipe, vos résultats de jeux, vos messages du fil d’équipe et vos défis. Le jeton Orqea reçu à l’ouverture est conservé chiffré (scellé) côté serveur, n’est jamais renvoyé au navigateur ni journalisé, et ne sert qu’à interroger Orqea, dont à revérifier périodiquement (toutes les 5 minutes environ) que votre identité Orqea est toujours valide. Aucun résultat de jeu n’est transmis à Orqea.',
+      },
+      {
+        heading: 'Stockage dans votre navigateur',
+        text: 'Une fois connecté, votre navigateur garde localement (localStorage) la reprise de la partie en cours, vos jours résolus et votre choix de son. Ces données sont effacées quand vous vous déconnectez, supprimez votre compte ou ouvrez Interlude avec un autre compte Orqea. Aucun autre cookie n’est déposé.',
       },
       {
         heading: 'Finalité et durée de conservation',
@@ -47,7 +51,7 @@ export const legalPages: readonly LegalPage[] = [
       },
       {
         heading: 'Vos droits',
-        text: 'Connecté, l’écran Équipe permet d’exporter vos données au format JSON et de supprimer votre compte Interlude et ses données. En mode invité, videz les données du site dans votre navigateur pour tout effacer.',
+        text: 'L’écran Équipe permet d’exporter vos données au format JSON et de supprimer votre compte Interlude et ses données (la suppression efface aussi les données locales de ce navigateur).',
       },
       {
         heading: 'Hébergement des données',

@@ -6,6 +6,9 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
+# URL d'Orqea du lien de la page « Interlude s'ouvre depuis Orqea » (variable de build du front).
+ARG VITE_ORQEA_APP_URL=
+ENV VITE_ORQEA_APP_URL=$VITE_ORQEA_APP_URL
 RUN npm run build && npm run build:server
 # Ne garde que les dépendances d'exécution (zod).
 RUN npm prune --omit=dev

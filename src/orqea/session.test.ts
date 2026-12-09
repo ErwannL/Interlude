@@ -21,7 +21,7 @@ describe('session Orqea (mémoire)', () => {
     vi.useRealTimers();
   });
 
-  it('mode invité par défaut', () => {
+  it('aucune session par défaut', () => {
     expect(getSession()).toBeNull();
     expect(isAuthenticated()).toBe(false);
   });

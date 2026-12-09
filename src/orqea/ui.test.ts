@@ -9,7 +9,7 @@ afterEach(() => {
 });
 
 describe('UI Orqea', () => {
-  it('affiche le statut connecté puis le retire (invité)', () => {
+  it('affiche le statut connecté puis le retire (déconnexion)', () => {
     document.body.append(document.createElement('main'));
     const ui = mountOrqeaUi();
     const status = document.querySelector<HTMLElement>('.orqea-status');

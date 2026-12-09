@@ -106,7 +106,7 @@ describe('pont postMessage', () => {
     expect(getSession()).toBeNull();
   });
 
-  it('mode invité : progression et fin de tâche sans session sont ignorées', () => {
+  it('sans session : progression et fin de tâche sans session sont ignorées', () => {
     const { deliver, events } = setup();
     deliver(progress);
     deliver(done);

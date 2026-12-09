@@ -23,15 +23,18 @@ import { gameIcon, logo } from './ui/icons';
 import { findLegal, legalPages } from './ui/legal';
 import { startAgentsPoller, type AgentsPoller } from './orqea/agents';
 import { api } from './orqea/api';
+import { buildGate } from './orqea/gate';
 import { beginPuzzle } from './orqea/puzzle-start';
 import { getParentWindow, parseAllowedOrigins, startBridge } from './orqea/bridge';
-import { type Connection, onConnectionChange, setConnection } from './orqea/connection';
+import { type Connection, getConnection, hasServerSession, onConnectionChange, setConnection } from './orqea/connection';
 import { parseMode, parsePollMs } from './orqea/mode';
 import { onSessionChange } from './orqea/session';
 import { takeTokenFromUrl } from './orqea/token';
 import { type OrqeaUi, mountOrqeaUi } from './orqea/ui';
 import { resultSocialBlock, showChallengeScreen, showTeamScreen, type SocialContext } from './social/ui';
 import { CHALLENGE_PREFIX } from './social/challenge';
+import { eraseData } from './social/data';
+import { defaultFullStore } from './social/store';
 
 const root = document.getElementById('app');
 if (!root) throw new Error('#app introuvable');
@@ -43,6 +46,9 @@ let cleanup: (() => void) | null = null;
 let homeShown = false;
 /** Jeu actuellement ouvert : son départ est (re)déclaré au serveur dès qu'une session serveur apparaît. */
 let playingGameId: string | null = null;
+/** Compte Orqea obligatoire : `pending` tant que la session n'est pas résolue, `out` sans session (aucun jeu, aucune API). */
+let authState: 'pending' | 'in' | 'out' = 'pending';
+const OWNER_KEY = 'interlude:v1:owner';
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -89,7 +95,7 @@ function showHome(): void {
     el(
       'p',
       {},
-      'Un puzzle par jeu et par jour, identique pour toute l’équipe, à résoudre en 2 à 5 minutes. Votre progression reste dans votre navigateur.',
+      'Un puzzle par jeu et par jour, identique pour toute l’équipe, à résoudre en 2 à 5 minutes. Votre classement d’équipe se base sur votre compte Orqea.',
     ),
     el('p', { className: 'muted' }, `${today}${streak > 0 ? ` · 🔥 ${streak}` : ''}`),
     el('h2', {}, 'Les jeux du jour'),
@@ -146,7 +152,25 @@ const socialCtx: SocialContext = {
   showHome,
 };
 
+/** Sans session Orqea : page d'invitation, aucun jeu ni progression locale. Les pages légales restent publiques. */
+function showGate(): void {
+  render(
+    el('div', { className: 'hero' }, logo(), el('h2', {}, 'Interlude')),
+    el('p', { className: 'tagline lead' }, 'Détendez-vous pendant que vos agents traitent vos tâches.'),
+    ...buildGate(import.meta.env.VITE_ORQEA_APP_URL),
+    footer(),
+  );
+}
+
+function showPending(): void {
+  render(el('p', { role: 'status' }, 'Connexion à Orqea…'));
+}
+
 function route(): void {
+  const legal = /^#\/([\w-]+)$/.exec(location.hash);
+  if (legal && findLegal(legal[1] as string)) return showLegal(legal[1] as string);
+  if (authState === 'pending') return showPending();
+  if (authState === 'out') return showGate();
   if (location.hash.startsWith(CHALLENGE_PREFIX)) return showChallengeScreen(socialCtx);
   if (location.hash === '#/equipe') return showTeamScreen(socialCtx);
   const m = /^#\/([\w-]+)$/.exec(location.hash);
@@ -296,42 +320,67 @@ watchStorage(() => {
 window.addEventListener('hashchange', route);
 
 // --- Intégration Orqea ---------------------------------------------------------------------
+// Un compte Orqea est obligatoire : sans session serveur, seule la page « Interlude s'ouvre depuis Orqea » (et les
+// pages légales) est affichée.
 // Mode « token » (défaut) : Orqea ouvre Interlude avec `#orqea_token=<jeton>`. Le jeton est lu, effacé de l'URL
 // aussitôt, puis envoyé une seule fois au serveur Interlude (cookie de session HttpOnly en retour). Il n'est ni
-// journalisé ni stocké. Sans jeton, la session est restaurée depuis le cookie ; sans serveur, mode invité.
-// Mode « iframe » (VITE_ORQEA_MODE=iframe, inactif par défaut) : ancien pont postMessage.
+// journalisé ni stocké. Sans jeton, la session est restaurée depuis le cookie ; sans cookie valide, page Orqea.
+// Mode « iframe » (VITE_ORQEA_MODE=iframe, inactif par défaut) : le jeton reçu par postMessage est échangé contre la
+// même session serveur ; sans elle, page Orqea. La progression des agents vient alors uniquement du pont postMessage.
 const orqeaMode = parseMode(import.meta.env.VITE_ORQEA_MODE);
 const urlToken = orqeaMode === 'token' ? takeTokenFromUrl() : null;
 route();
 
+/** Un autre compte que le précédent sur ce navigateur : on n'hérite pas de sa progression locale. */
+function adoptOwner(userId: string): void {
+  const full = defaultFullStore();
+  if (full.getItem(OWNER_KEY) === userId) return;
+  eraseData(full);
+  full.setItem(OWNER_KEY, userId);
+}
+
 let orqeaUi: OrqeaUi | null = null;
 let poller: AgentsPoller | null = null;
 onConnectionChange((c: Connection | null) => {
+  const previous = authState;
+  authState = c ? 'in' : 'out';
+  if (c) adoptOwner(c.user.id);
   if (c && !orqeaUi) orqeaUi = mountOrqeaUi(document.body, () => playSound('notify', store));
   else if (!c && orqeaUi) {
     orqeaUi.destroy();
     orqeaUi = null;
   }
-  if (c?.kind === 'server' && playingGameId) beginPuzzle(playingGameId);
-  if (c?.kind === 'server' && !poller) {
+  if (c && playingGameId) beginPuzzle(playingGameId);
+  if (c && !poller && orqeaMode === 'token') {
     poller = startAgentsPoller({
       fetchAgents: () => api.agents(),
       onTasks: (tasks) => orqeaUi?.setProgress(tasks),
       onDone: (d) => orqeaUi?.toast(d),
       intervalMs: parsePollMs(import.meta.env.VITE_AGENTS_POLL_MS),
     });
-  } else if (c?.kind !== 'server' && poller) {
+  } else if (!c && poller) {
     poller.stop();
     poller = null;
   }
-  // Les écrans d'équipe et de défi dépendent du backend actif : on les redessine au changement de session.
-  if (location.hash === '#/equipe' || location.hash.startsWith(CHALLENGE_PREFIX)) route();
+  // Entrée ou sortie de session : on redessine l'écran courant (jamais en cours de partie sur un simple rafraîchissement).
+  if (previous !== authState) route();
+});
+
+const asConnection = (me: { user: Connection['user']; team: Connection['team'] }): Connection => ({
+  kind: 'server',
+  user: me.user,
+  team: me.team,
 });
 
 if (orqeaMode === 'iframe') {
-  onSessionChange((session) =>
-    setConnection(session ? { kind: 'iframe', user: session.user, team: session.team } : null),
-  );
+  onSessionChange((session) => {
+    if (session && !hasServerSession()) {
+      void api.createSession(session.token).then(
+        (me) => setConnection(asConnection(me)),
+        () => setConnection(null),
+      );
+    }
+  });
   startBridge({
     allowedOrigins: parseAllowedOrigins(import.meta.env.VITE_ORQEA_ORIGINS),
     parent: getParentWindow(),
@@ -341,9 +390,18 @@ if (orqeaMode === 'iframe') {
       onTaskDone: (msg) => orqeaUi?.toast(msg),
     },
   });
+  void api.me().then(
+    (me) => setConnection(asConnection(me)),
+    () => {
+      // Pas de session par cookie : on attend le jeton d'Orqea quelques secondes, puis page Orqea.
+      window.setTimeout(() => {
+        if (!getConnection()) setConnection(null);
+      }, 3000);
+    },
+  );
 } else {
   void (urlToken === null ? api.me() : api.createSession(urlToken)).then(
-    (me) => setConnection({ kind: 'server', user: me.user, team: me.team }),
-    () => undefined, // pas de session, jeton refusé ou serveur injoignable : mode invité
+    (me) => setConnection(asConnection(me)),
+    () => setConnection(null), // pas de session, jeton refusé ou serveur injoignable : page Orqea
   );
 }

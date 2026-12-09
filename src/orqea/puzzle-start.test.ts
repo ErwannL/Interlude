@@ -16,7 +16,7 @@ beforeEach(() => {
 });
 
 describe('beginPuzzle', () => {
-  it('ne fait rien en mode invité', async () => {
+  it('ne fait rien sans session serveur', async () => {
     beginPuzzle('pausa');
     await awaitPuzzleStart('pausa');
     expect(startPuzzle).not.toHaveBeenCalled();

@@ -1,30 +1,9 @@
-/** RGPD en local : export JSON et effacement de toutes les clés `interlude:v1:*`. */
+/** Effacement de toutes les clés locales `interlude:v1:*` (sortie de session) et téléchargement JSON de l'export serveur. */
 
 import { NAMESPACE, type FullStore } from './store';
 
-export interface DataExport {
-  app: 'interlude';
-  version: 1;
-  exportedAt: string;
-  data: Record<string, unknown>;
-}
-
 function ownKeys(store: FullStore): string[] {
   return store.keys().filter((k) => k.startsWith(NAMESPACE)).sort();
-}
-
-export function exportData(store: FullStore, now: Date = new Date()): DataExport {
-  const data: Record<string, unknown> = {};
-  for (const key of ownKeys(store)) {
-    const raw = store.getItem(key);
-    if (raw === null) continue;
-    try {
-      data[key] = JSON.parse(raw) as unknown;
-    } catch {
-      data[key] = raw;
-    }
-  }
-  return { app: 'interlude', version: 1, exportedAt: now.toISOString(), data };
 }
 
 /** Supprime toutes les données Interlude ; renvoie le nombre de clés effacées. */

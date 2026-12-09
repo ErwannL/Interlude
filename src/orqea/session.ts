@@ -51,7 +51,7 @@ export function setSession(msg: AuthMessage, now: number = Date.now()): boolean 
   return true;
 }
 
-/** Session courante, ou null (mode invité) si absente ou expirée. */
+/** Session courante, ou null si absente ou expirée. */
 export function getSession(now: number = Date.now()): OrqeaSession | null {
   if (current && now >= current.expiresAt) {
     clearSession();

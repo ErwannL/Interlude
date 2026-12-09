@@ -40,7 +40,7 @@ export interface ParentLike {
 
 export interface BridgeOptions {
   allowedOrigins: readonly string[];
-  /** Fenêtre parente ; `null` hors iframe (mode invité, le pont ne fait rien). */
+  /** Fenêtre parente ; `null` hors iframe (le pont ne fait rien). */
   parent: ParentLike | null;
   /** Fenêtre qui reçoit les événements `message`. */
   target: Pick<Window, 'addEventListener' | 'removeEventListener'>;
@@ -65,7 +65,7 @@ export function startBridge(opts: BridgeOptions): () => void {
       setSession(msg, now());
       return;
     }
-    // Sans session valide (invité ou jeton expiré), progression et notifications sont ignorées.
+    // Sans session valide (absente ou jeton expiré), progression et notifications sont ignorées.
     if (!getSession(now())) return;
     if (msg.type === 'orqea:agent-progress') events.onProgress(msg);
     else events.onTaskDone(msg);

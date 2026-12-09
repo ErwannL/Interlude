@@ -1,10 +1,10 @@
 /**
- * État de connexion Orqea côté navigateur : qui est connecté, par quel canal.
+ * État de connexion Orqea côté navigateur : qui est connecté. Sans connexion (null), aucun jeu n'est accessible.
  * Aucun jeton ici : en mode « token », le navigateur ne garde jamais le jeton Orqea
  * (la session serveur est portée par un cookie HttpOnly).
  */
 
-export type ConnectionKind = 'server' | 'iframe';
+export type ConnectionKind = 'server';
 
 export interface Connection {
   readonly kind: ConnectionKind;

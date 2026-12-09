@@ -22,9 +22,12 @@ describe('pages légales', () => {
     expect(legalPages.map((p) => p.slug)).toEqual(['mentions-legales', 'confidentialite', 'cgu']);
   });
 
-  it('confidentialité : mode invité et mode connecté décrits, sans affirmation périmée', () => {
+  it('confidentialité : compte Orqea obligatoire, sans mode invité ni affirmation périmée', () => {
     const t = text('confidentialite');
-    expect(t).toContain('Mode invité');
+    expect(t).toContain('Compte Orqea obligatoire');
+    expect(t).toContain('aucun mode invité');
+    expect(t).not.toMatch(/Sans connexion Orqea, Interlude enregistre/);
+    expect(t).not.toContain('équipe locale');
     expect(t).toContain('interlude_sid');
     expect(t).toContain('12 h');
     for (const k of ['identifiant Orqea', 'résultats de jeux', 'messages du fil', 'défis', 'scellé', 'revérifier périodiquement', 'exporter', 'supprimer', 'entraîner un modèle']) {

@@ -25,7 +25,7 @@ export interface OrqeaUi {
   destroy(): void;
 }
 
-/** Monte l'UI hors de `#app` (uniquement une fois connecté : aucun nœud en mode invité) (elle survit aux changements d'écran). Les textes distants passent par textContent. */
+/** Monte l'UI hors de `#app` (uniquement une fois connecté) (elle survit aux changements d'écran). Les textes distants passent par textContent. */
 export function mountOrqeaUi(host: HTMLElement = document.body, onNotify?: () => void): OrqeaUi {
   const status = el('p', { className: 'orqea-status', hidden: true });
   const header = el('header', { className: 'site-header' }, status);

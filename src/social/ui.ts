@@ -7,14 +7,13 @@ import { createRng, dailySeed } from '../core/seed';
 import { loadProgress } from '../core/storage';
 import { createTimer, formatDuration } from '../core/timer';
 import { api } from '../orqea/api';
-import { getConnection, hasServerSession, setConnection } from '../orqea/connection';
+import { getConnection, setConnection } from '../orqea/connection';
 import type { Challenge, ChallengeInput, ChallengeResponse, Entry, Player, TeamBackend } from './backend';
 import { challengeLink, codeFromHash, decodeChallenge } from './challenge';
-import { downloadJson, eraseData, exportData } from './data';
+import { downloadJson, eraseData } from './data';
 import { HttpTeamBackend } from './http';
-import { ensurePlayer, LocalTeamBackend, setDisplayName } from './local';
 import { judge, type Verdict } from './ranking';
-import { defaultFullStore, type FullStore } from './store';
+import { defaultFullStore } from './store';
 import { MAX_NAME } from './validate';
 
 export interface SocialContext {
@@ -26,20 +25,16 @@ export interface SocialContext {
   showHome(): void;
 }
 
-/** Services partagés : l'adaptateur HTTP quand une session serveur est active, sinon l'adaptateur local (mode invité). */
-let shared: { store: FullStore; local: LocalTeamBackend; http: HttpTeamBackend } | null = null;
-function services(): { store: FullStore; backend: TeamBackend; me: () => Player } {
-  if (!shared) {
-    const store = defaultFullStore();
-    shared = { store, local: new LocalTeamBackend(store), http: new HttpTeamBackend(api) };
-  }
-  const { store, local, http } = shared;
+/** Services partagés : toujours l'adaptateur HTTP (compte Orqea obligatoire, jamais de mode local). */
+const http = new HttpTeamBackend(api);
+function services(): { backend: TeamBackend; me: () => Player } {
   return {
-    store,
-    backend: hasServerSession() ? http : local,
+    backend: http,
     me: () => {
       const c = getConnection();
-      return c?.kind === 'server' ? { id: c.user.id, displayName: c.user.displayName } : ensurePlayer(store);
+      // Les écrans ne sont atteignables qu'avec une session : sinon on retombe sur la page Orqea (voir main.ts).
+      if (!c) throw new Error('session Orqea requise');
+      return { id: c.user.id, displayName: c.user.displayName };
     },
   };
 }
@@ -205,24 +200,12 @@ function challengePanel(panel: HTMLElement, ctx: SocialContext, game: AnyGame, r
 // --- Écran Équipe ---------------------------------------------------------------
 
 export function showTeamScreen(ctx: SocialContext): void {
-  const { backend, store, me: getMe } = services();
+  const { backend, me: getMe } = services();
   const me = getMe();
-  const connected = hasServerSession();
   const home = el('a', { href: '#/' }, '← Accueil');
 
-  const name = el('input', { type: 'text', maxLength: MAX_NAME, value: me.displayName });
-  const save = button('Enregistrer');
-  const nameStatus = el('span', { role: 'status' });
-  if (connected) {
-    // Le nom vient d'Orqea : il n'est pas modifiable ici.
-    name.readOnly = true;
-    save.hidden = true;
-  }
-  save.addEventListener('click', () => {
-    const p = setDisplayName(store, name.value);
-    nameStatus.textContent = p ? 'Pseudonyme enregistré.' : 'Pseudonyme invalide.';
-    if (p) name.value = p.displayName;
-  });
+  // Le nom vient d'Orqea : il n'est pas modifiable ici.
+  const name = el('input', { type: 'text', maxLength: MAX_NAME, value: me.displayName, readOnly: true });
 
   const streakEl = el('p', {}, 'Série : …');
   const boards = el('div', {});
@@ -233,40 +216,44 @@ export function showTeamScreen(ctx: SocialContext): void {
   const challengesBox = el('div', {}, challenges, more);
 
   void (async () => {
-    const streaks = await backend.getStreaks();
-    streakEl.textContent = `Série en cours : ${streaks.current} jour(s) · meilleure série : ${streaks.best}`;
-    const current = getMe();
-    for (const game of ctx.games) {
-      const entries = await backend.getLeaderboard(game.id, ctx.today);
-      boards.append(el('h3', {}, game.name), leaderboardList(entries, current));
+    try {
+      const streaks = await backend.getStreaks();
+      streakEl.textContent = `Série en cours : ${streaks.current} jour(s) · meilleure série : ${streaks.best}`;
+      for (const game of ctx.games) {
+        const entries = await backend.getLeaderboard(game.id, ctx.today);
+        boards.append(el('h3', {}, game.name), leaderboardList(entries, getMe()));
+      }
+      const items = await backend.listFeed();
+      if (items.length === 0) feed.append(el('li', { className: 'muted' }, 'Rien pour le moment.'));
+      for (const it of items) feed.append(el('li', {}, el('strong', {}, it.player.displayName), ` : ${it.text}`));
+      let cursor: string | null = null;
+      const loadPage = async (): Promise<void> => {
+        const page = await backend.listChallenges(cursor === null ? {} : { cursor });
+        if (cursor === null && page.items.length === 0) challenges.append(el('li', { className: 'muted' }, 'Aucun défi.'));
+        for (const c of page.items) challenges.append(el('li', {}, challengeLabel(ctx, c)));
+        cursor = page.nextCursor;
+        more.hidden = cursor === null;
+      };
+      more.addEventListener('click', () => {
+        more.disabled = true;
+        loadPage().then(
+          () => {
+            more.disabled = false;
+          },
+          () => {
+            more.disabled = false;
+            challenges.append(el('li', { className: 'muted' }, 'Chargement impossible, réessayez.'));
+          },
+        );
+      });
+      await loadPage();
+    } catch {
+      // Session perdue : la page Orqea prend déjà le relais ; autre erreur : message ci-dessous.
+      boards.append(el('p', { className: 'muted' }, 'Chargement impossible pour le moment.'));
     }
-    const items = await backend.listFeed();
-    if (items.length === 0) feed.append(el('li', { className: 'muted' }, 'Rien pour le moment.'));
-    for (const it of items) feed.append(el('li', {}, el('strong', {}, it.player.displayName), ` : ${it.text}`));
-    let cursor: string | null = null;
-    const loadPage = async (): Promise<void> => {
-      const page = await backend.listChallenges(cursor === null ? {} : { cursor });
-      if (cursor === null && page.items.length === 0) challenges.append(el('li', { className: 'muted' }, 'Aucun défi.'));
-      for (const c of page.items) challenges.append(el('li', {}, challengeLabel(ctx, c)));
-      cursor = page.nextCursor;
-      more.hidden = cursor === null;
-    };
-    more.addEventListener('click', () => {
-      more.disabled = true;
-      loadPage().then(
-        () => {
-          more.disabled = false;
-        },
-        () => {
-          more.disabled = false;
-          challenges.append(el('li', { className: 'muted' }, 'Chargement impossible, réessayez.'));
-        },
-      );
-    });
-    await loadPage();
   })();
 
-  render(ctx, home, name, save, nameStatus, streakEl, boards, feed, challengesBox, dataSection(ctx, store), connected);
+  render(ctx, home, name, streakEl, boards, feed, challengesBox, accountSection(ctx));
 }
 
 function challengeLabel(ctx: SocialContext, c: Challenge): string {
@@ -279,28 +266,18 @@ function render(
   ctx: SocialContext,
   home: HTMLElement,
   name: HTMLInputElement,
-  save: HTMLElement,
-  nameStatus: HTMLElement,
   streakEl: HTMLElement,
   boards: HTMLElement,
   feed: HTMLElement,
   challenges: HTMLElement,
-  data: HTMLElement,
-  connected: boolean,
+  account: HTMLElement,
 ): void {
   ctx.render(
     el('p', {}, home),
     el('h1', {}, 'Équipe'),
-    el('h2', {}, 'Mon pseudonyme'),
-    el(
-      'p',
-      { className: 'muted' },
-      connected
-        ? 'Nom fourni par votre compte Orqea.'
-        : 'Stocké uniquement dans ce navigateur. Aucune autre donnée personnelle.',
-    ),
-    fieldRow('Pseudonyme', name),
-    el('div', { className: 'actions' }, save, nameStatus),
+    el('h2', {}, 'Mon nom'),
+    el('p', { className: 'muted' }, 'Nom fourni par votre compte Orqea.'),
+    fieldRow('Nom', name),
     el('h2', {}, 'Séries de jours'),
     streakEl,
     el('h2', {}, 'Classement du jour'),
@@ -309,12 +286,11 @@ function render(
     feed,
     el('h2', {}, 'Défis'),
     challenges,
-    ...(connected ? [accountSection(ctx)] : []),
-    data,
+    account,
   );
 }
 
-/** RGPD et session côté serveur (uniquement connecté) : export, suppression du compte, déconnexion. */
+/** RGPD et session côté serveur : export, suppression du compte, déconnexion. Les données locales sont effacées à la sortie. */
 function accountSection(ctx: SocialContext): HTMLElement {
   const status = el('p', { role: 'status' });
   const exportBtn = button('Exporter mes données du serveur (JSON)');
@@ -345,8 +321,8 @@ function accountSection(ctx: SocialContext): HTMLElement {
   confirm.addEventListener('click', () => {
     api.deleteAccount().then(
       () => {
+        eraseData(defaultFullStore());
         setConnection(null);
-        ctx.showHome();
       },
       () => {
         confirmBox.hidden = true;
@@ -357,8 +333,8 @@ function accountSection(ctx: SocialContext): HTMLElement {
   const signOut = button('Se déconnecter');
   signOut.addEventListener('click', () => {
     void api.logout().finally(() => {
+      eraseData(defaultFullStore());
       setConnection(null);
-      ctx.showHome();
     });
   });
   return el(
@@ -371,43 +347,6 @@ function accountSection(ctx: SocialContext): HTMLElement {
       'Vos résultats, messages et défis d’équipe sont conservés sur le serveur Interlude. Vous pouvez les exporter ou les supprimer.',
     ),
     el('div', { className: 'actions' }, exportBtn, del, signOut),
-    confirmBox,
-    status,
-  );
-}
-
-function dataSection(ctx: SocialContext, store: FullStore): HTMLElement {
-  const status = el('p', { role: 'status' });
-  const exportBtn = button('Exporter mes données (JSON)');
-  exportBtn.addEventListener('click', () => {
-    downloadJson(exportData(store), `interlude-${ctx.today}.json`);
-    status.textContent = 'Export téléchargé.';
-  });
-  const erase = button('Effacer mes données');
-  const confirm = button('Confirmer l’effacement', true);
-  const cancel = button('Annuler');
-  const confirmBox = el('div', { className: 'actions' }, confirm, cancel);
-  confirmBox.hidden = true;
-  erase.addEventListener('click', () => {
-    confirmBox.hidden = false;
-    status.textContent = 'Cela supprime progression, séries, classement local et défis de ce navigateur.';
-  });
-  cancel.addEventListener('click', () => {
-    confirmBox.hidden = true;
-    status.textContent = '';
-  });
-  confirm.addEventListener('click', () => {
-    const n = eraseData(store);
-    confirmBox.hidden = true;
-    status.textContent = `${n} élément(s) effacé(s).`;
-    window.setTimeout(ctx.showHome, 800);
-  });
-  return el(
-    'section',
-    { className: 'data-section' },
-    el('h2', {}, 'Mes données'),
-    el('p', { className: 'muted' }, 'Export et suppression de tout ce qu’Interlude garde dans ce navigateur.'),
-    el('div', { className: 'actions' }, exportBtn, erase),
     confirmBox,
     status,
   );
@@ -468,7 +407,7 @@ export function showChallengeScreen(ctx: SocialContext, hash: string = location.
       return;
     }
     // Même jour déjà joué : on compare directement avec la partie terminée.
-    const done = input.date === ctx.today ? loadProgress(game.id, ctx.today, services().store) : null;
+    const done = input.date === ctx.today ? loadProgress(game.id, ctx.today, defaultFullStore()) : null;
     if (done && (done.solved || done.failed)) {
       await finish(challenge.id, { solved: done.solved, timeMs: Math.round(done.timeMs), moves: done.moves });
       return;

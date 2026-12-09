@@ -32,6 +32,7 @@ jobs:
         env:
           # Origines Orqea autorisées (variable de dépôt Actions, séparées par des virgules).
           VITE_ORQEA_ORIGINS: ${{ vars.VITE_ORQEA_ORIGINS }}
+          VITE_ORQEA_APP_URL: ${{ vars.VITE_ORQEA_APP_URL }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

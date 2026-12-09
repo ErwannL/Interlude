@@ -50,7 +50,7 @@ h1 .icon { margin-right: var(--space-2); color: var(--accent); }
 
 /* Intégration Orqea */
 .site-header { max-width: 36rem; margin: 0 auto; padding: var(--space-2) var(--space-4) 0; }
-.orqea-status { margin: 0; color: var(--muted); font-size: 0.9rem; }
+.orqea-status { margin: 0; color: var(--muted); font-size: 0.9rem; overflow-wrap: anywhere; }
 .orqea-overlay {
   position: fixed; right: var(--space-3); bottom: var(--space-3); z-index: 5; max-width: min(20rem, calc(100vw - 2rem));
   background: var(--card); color: var(--fg); border: 2px solid var(--border); border-radius: var(--radius); padding: var(--space-2);
