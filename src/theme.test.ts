@@ -10,7 +10,6 @@ function tokens(block: string): Record<string, string> {
 }
 // Sombre = bloc :root de base (thème par défaut) ; clair = bloc :root[data-theme='light'] posé par-dessus.
 const lightBlock = /:root\[data-theme='light'\]\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
-const lightMedia = /@media \(prefers-color-scheme: light\)\s*\{\s*:root:not\(\[data-theme='dark'\]\)\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
 const dark = tokens(/:root\s*\{([^}]*)\}/.exec(css)?.[1] ?? '');
 const light = { ...dark, ...tokens(lightBlock) };
 
@@ -59,12 +58,10 @@ const PAIRS: [string, string, number][] = [
   ]),
 ];
 
-describe('thème clair : bloc de l’attribut et bloc prefers-color-scheme identiques', () => {
-  it('mêmes jetons', () => {
-    expect(tokens(lightMedia)).toEqual(tokens(lightBlock));
-  });
-  it('sombre par défaut', () => {
+describe('thème', () => {
+  it('sombre par défaut, jamais de clair d’office (aucune media query prefers-color-scheme)', () => {
     expect(css).toMatch(/color-scheme: dark;/);
+    expect(css).not.toMatch(/@media \(prefers-color-scheme/);
   });
 });
 

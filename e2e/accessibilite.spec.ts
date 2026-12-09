@@ -1,8 +1,8 @@
 // Audit d'accessibilité automatisé (axe-core, WCAG 2.0/2.1 A et AA) de l'état initial + parcours 100 % clavier.
 // Les états en cours de partie, écrans « Raté », défis, overlay et toasts sont dans accessibilite-jeu.spec.ts et serveur.spec.ts.
-// Thème sombre : src/theme.css le pilote via prefers-color-scheme, donc page.emulateMedia({ colorScheme }).
+// Thème : sombre par défaut ; le clair s'active par le bouton « Thème clair » (clé locale interlude:v1:theme, posée ici avant chaque page).
 import { expect, test } from '@playwright/test';
-import { audit, THEMES, WIDTHS } from './axe';
+import { audit, THEMES, WIDTHS, useTheme } from './axe';
 import { login } from './orqea-login';
 import { playEntracteToVictory } from './play-entracte';
 import { createRng, dailySeed, dayKey } from '../src/core/seed';
@@ -13,7 +13,8 @@ const GAMES = ['Pausa', 'Respire', 'Entracte', 'Sidequest', 'Sprint', 'Relais', 
 for (const theme of THEMES) {
   for (const vp of WIDTHS) {
     test.describe(`axe, thème ${theme}, ${vp.label}`, () => {
-      test.use({ viewport: { width: vp.width, height: vp.height }, colorScheme: theme });
+      test.use({ viewport: { width: vp.width, height: vp.height } });
+      useTheme(theme);
 
       test('sans session : écran et pages légales', async ({ page }) => {
         await page.goto('/');

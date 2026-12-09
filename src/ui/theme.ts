@@ -1,4 +1,4 @@
-/** Thème : sombre par défaut ; le clair suit prefers-color-scheme: light, ou le choix du joueur (persisté, prioritaire). */
+/** Thème : sombre par défaut pour tout le monde (quelle que soit la préférence du système) ; le clair n'existe que par choix explicite du joueur. */
 
 import { type KeyValueStore, defaultStore } from '../core/storage';
 
@@ -6,7 +6,7 @@ export const THEME_KEY = 'interlude:v1:theme';
 
 export type Theme = 'dark' | 'light';
 
-/** Choix explicite du joueur, ou null s'il suit les préférences du système. */
+/** Choix explicite du joueur, ou null (= sombre). */
 export function loadTheme(store: KeyValueStore = defaultStore()): Theme | null {
   try {
     const v = store.getItem(THEME_KEY);
@@ -24,14 +24,13 @@ export function saveTheme(theme: Theme, store: KeyValueStore = defaultStore()): 
   }
 }
 
-/** Thème effectivement affiché : choix explicite, sinon préférence du système, sinon sombre. */
-export function effectiveTheme(store: KeyValueStore = defaultStore(), systemPrefersLight = false): Theme {
-  return loadTheme(store) ?? (systemPrefersLight ? 'light' : 'dark');
+/** Thème affiché : le choix du joueur, sinon sombre. */
+export function effectiveTheme(store: KeyValueStore = defaultStore()): Theme {
+  return loadTheme(store) ?? 'dark';
 }
 
-/** Pose `data-theme` sur <html> quand le joueur a choisi ; sinon laisse la feuille de style suivre le système. */
+/** Pose `data-theme="light"` sur <html> si le joueur a choisi le clair ; sinon le sombre de la feuille de style s'applique. */
 export function applyTheme(store: KeyValueStore = defaultStore(), doc: Document = document): void {
-  const chosen = loadTheme(store);
-  if (chosen) doc.documentElement.dataset.theme = chosen;
+  if (effectiveTheme(store) === 'light') doc.documentElement.dataset.theme = 'light';
   else delete doc.documentElement.dataset.theme;
 }

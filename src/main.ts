@@ -158,13 +158,12 @@ function soundToggle(): HTMLElement {
   return el('div', { className: 'toolbar' }, themeToggle(), btn);
 }
 
-/** Bouton à bascule « Thème clair » : sombre par défaut, le choix est mémorisé et prime sur le système. */
+/** Bouton à bascule « Thème clair » : sombre par défaut pour tout le monde, le clair est un choix mémorisé. */
 function themeToggle(): HTMLElement {
   const btn = el('button', { type: 'button', className: 'btn subtle' }, 'Thème clair');
-  const systemLight = (): boolean => window.matchMedia?.('(prefers-color-scheme: light)').matches === true;
-  const sync = (): void => btn.setAttribute('aria-pressed', String(effectiveTheme(store, systemLight()) === 'light'));
+  const sync = (): void => btn.setAttribute('aria-pressed', String(effectiveTheme(store) === 'light'));
   btn.addEventListener('click', () => {
-    saveTheme(effectiveTheme(store, systemLight()) === 'light' ? 'dark' : 'light', store);
+    saveTheme(effectiveTheme(store) === 'light' ? 'dark' : 'light', store);
     applyTheme(store);
     sync();
   });

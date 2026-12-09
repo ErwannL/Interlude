@@ -7,13 +7,12 @@ describe('thème', () => {
   beforeEach(() => {
     delete document.documentElement.dataset.theme;
   });
-  it('sombre par défaut, clair si le système le demande, le choix du joueur prime', () => {
+  it('sombre par défaut, clair seulement sur choix du joueur', () => {
     const store = createMemoryStore();
     expect(loadTheme(store)).toBeNull();
     expect(effectiveTheme(store)).toBe('dark');
-    expect(effectiveTheme(store, true)).toBe('light');
     saveTheme('dark', store);
-    expect(effectiveTheme(store, true)).toBe('dark');
+    expect(effectiveTheme(store)).toBe('dark');
     saveTheme('light', store);
     expect(effectiveTheme(store)).toBe('light');
   });

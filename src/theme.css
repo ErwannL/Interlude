@@ -1,6 +1,6 @@
 /*
  * Charte Interlude, direction « Entracte » : le foyer feutré d'une petite salle de concert, la nuit.
- * Sombre par défaut (comme Orqea) ; le clair suit prefers-color-scheme: light, ou le bouton « Thème » (data-theme).
+ * Sombre par défaut pour tout le monde (comme Orqea), quelle que soit la préférence du système ; le clair n'existe que via le bouton « Thème clair » (data-theme).
  * Paires vérifiées AA par theme.test.ts. Police : Fraunces (variable, OFL, sous-ensemble latin) ; le corps reste en police système.
  */
 @font-face {
@@ -70,47 +70,7 @@
   font-family: var(--font);
 }
 
-/* Clair : papier de programme, encre prune, laiton bruni. */
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme='dark']) {
-    --bg: #f2e9d6;
-    --card: #faf4e6;
-    --raise: #fffaf0;
-    --fg: #231b2b;
-    --muted: #5b4f66;
-    --border: #857a8f;
-    --accent: #86560f;
-    --accent-fg: #fffaf0;
-    --brass: #86560f;
-    --ok: #1d6a3a;
-    --danger: #a3271d;
-    --danger-bg: #fbe0db;
-    --rule: rgb(134 86 15 / 0.5);
-    --hair: rgb(35 27 43 / 0.12);
-    --glint: rgb(255 255 255 / 0.7);
-    --shadow: 0 1px 0 rgb(255 255 255 / 0.6) inset, 0 8px 18px -8px rgb(60 40 20 / 0.35), 0 1px 3px rgb(60 40 20 / 0.2);
-    --pool-a: rgb(224 180 106 / 0.28);
-    --pool-b: rgb(160 90 130 / 0.1);
-    --grain: 0.09;
-    --vig: 0.1;
-    --mv-fg: #fffaf0;
-    --mv-pausa: #9c3b30;
-    --mv-respire: #1f6b58;
-    --mv-entracte: #85457a;
-    --mv-sidequest: #365d99;
-    --mv-sprint: #7d5a0a;
-    --mv-relais: #1f6070;
-    --mv-focus: #55701f;
-    --mv-cadence: #9a4a1c;
-    --mv-passerelles: #5b4f9a;
-    --mv-esquisse: #5a5346;
-    --zone-s: 55%;
-    --zone-l: 82%;
-    --zone-fg: #231b2b;
-    --cross: #4a4054;
-    color-scheme: light;
-  }
-}
+/* Clair : papier de programme, encre prune, laiton bruni. Uniquement via le bouton « Thème clair » (data-theme), jamais d'office. */
 :root[data-theme='light'] {
   --bg: #f2e9d6;
   --card: #faf4e6;

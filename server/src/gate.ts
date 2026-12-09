@@ -13,10 +13,9 @@ const TITLE = 'Interlude s’ouvre depuis Orqea';
 const SENTENCE =
   'Interlude se joue avec votre compte Orqea : ouvrez-le depuis votre espace Orqea, sans nouvelle connexion. Si votre session a expiré, rouvrez Interlude depuis Orqea.';
 
-/** Mêmes jetons que src/theme.css (direction « Entracte » : sombre par défaut, clair via prefers-color-scheme ; paires vérifiées AA). */
+/** Mêmes jetons que src/theme.css (direction « Entracte » : toujours sombre, comme le front par défaut ; paires vérifiées AA). */
 const STYLE = `
 :root{--bg:#0e0c14;--card:#17131f;--raise:#211b2c;--fg:#f3ead9;--muted:#b9afc2;--border:#7c7089;--accent:#e0b46a;--accent-fg:#17110a;--rule:rgb(224 180 106/.45);--hair:rgb(243 234 217/.1);--glint:rgb(255 244 224/.07);--pool-a:rgb(224 180 106/.1);--pool-b:rgb(110 58 98/.22);--grain:.07;--vig:.5;--shadow:0 1px 0 rgb(0 0 0/.5),0 10px 24px -8px rgb(0 0 0/.65),0 2px 6px rgb(0 0 0/.4);--display:'Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;color-scheme:dark;font-family:system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif}
-@media (prefers-color-scheme:light){:root{--bg:#f2e9d6;--card:#faf4e6;--raise:#fffaf0;--fg:#231b2b;--muted:#5b4f66;--border:#857a8f;--accent:#86560f;--accent-fg:#fffaf0;--rule:rgb(134 86 15/.5);--hair:rgb(35 27 43/.12);--glint:rgb(255 255 255/.7);--pool-a:rgb(224 180 106/.28);--pool-b:rgb(160 90 130/.1);--grain:.09;--vig:.1;--shadow:0 8px 18px -8px rgb(60 40 20/.35),0 1px 3px rgb(60 40 20/.2);color-scheme:light}}
 *{box-sizing:border-box}
 html{background:var(--bg)}
 body{margin:0;background:transparent;color:var(--fg);line-height:1.55;font-size:1.0625rem}

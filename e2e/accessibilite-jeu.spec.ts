@@ -2,7 +2,7 @@
 // et les écrans de défi ; mouvement réduit ; titres de page ; bouton Sons. L'overlay des agents et les toasts sont dans
 // serveur.spec.ts (l'état des agents du faux Orqea est global, ces tests y sont sérialisés).
 import { expect, test, type Page } from '@playwright/test';
-import { audit, THEMES, WIDTHS } from './axe';
+import { audit, THEMES, WIDTHS, useTheme } from './axe';
 import { login } from './orqea-login';
 import { playEntracteToVictory } from './play-entracte';
 import { createRng, dailySeed, dayKey } from '../src/core/seed';
@@ -95,7 +95,8 @@ for (const theme of THEMES) {
   for (const vp of WIDTHS) {
     const heavy = (theme === 'light') === (vp.width === 1280);
     test.describe(`axe en jeu, thème ${theme}, ${vp.label}`, () => {
-      test.use({ viewport: { width: vp.width, height: vp.height }, colorScheme: theme });
+      test.use({ viewport: { width: vp.width, height: vp.height } });
+      useTheme(theme);
 
       test('10 jeux après quelques coups', async ({ page }) => {
         test.setTimeout(180_000);
@@ -162,7 +163,8 @@ for (const theme of THEMES) {
           const link = await page.getByLabel('Lien du défi').inputValue();
           await audit(page, 'résultat, panneau de défi ouvert et lien créé');
 
-          const other = await browser.newContext({ baseURL: baseURL ?? 'http://localhost:4173', viewport: { width: vp.width, height: vp.height }, colorScheme: theme });
+          const other = await browser.newContext({ baseURL: baseURL ?? 'http://localhost:4173', viewport: { width: vp.width, height: vp.height } });
+          if (theme === 'light') await other.addInitScript(() => localStorage.setItem('interlude:v1:theme', 'light'));
           const recipient = await other.newPage();
           await login(recipient, { name: 'Ben Défi', boardId: author.boardId });
           await recipient.goto(link);
