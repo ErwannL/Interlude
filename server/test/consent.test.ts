@@ -97,6 +97,22 @@ describe('acceptation de la notice', () => {
     expect((await h.req('GET', '/api/feed', { cookie })).status).toBe(200);
   });
 
+  it('un joueur qui avait accepté la v1 est de nouveau sollicité (403 consent_required) puis accepte la version courante', async () => {
+    expect(NOTICE_VERSION).toBeGreaterThanOrEqual(2);
+    const cookie = await h.login('tok-bob', { consent: false });
+    h.store.acceptConsent('u-bob', 1, new Date(T0).toISOString());
+    for (const route of ['/api/season', '/api/badges', '/api/feed']) {
+      const r = await h.req('GET', route, { cookie });
+      expect([r.status, (r.body as { error: string }).error], route).toEqual([403, 'consent_required']);
+    }
+    expect((await h.req('GET', '/api/me', { cookie })).body).toMatchObject({ consent: { version: NOTICE_VERSION, accepted: false } });
+    // L'acceptation de l'ancienne version est refusée, la courante passe.
+    expect((await accept(cookie, 1)).status).toBe(409);
+    expect((await accept(cookie, NOTICE_VERSION)).status).toBe(200);
+    expect(h.store.getConsentVersion('u-bob')).toBe(NOTICE_VERSION);
+    expect((await h.req('GET', '/api/season', { cookie })).status).toBe(200);
+  });
+
   it('la suppression du compte efface l’acceptation', async () => {
     const cookie = await h.login('tok-bob');
     expect(h.store.getConsentVersion('u-bob')).toBe(NOTICE_VERSION);

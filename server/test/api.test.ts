@@ -1,3 +1,4 @@
+import { NOTICE_VERSION } from '../src/consent.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { request } from 'node:http';
 import path from 'node:path';
@@ -100,7 +101,7 @@ describe('session', () => {
     expect(r.body).toEqual({
       user: { id: 'u-alice', displayName: 'Alice' },
       team: { id: 'b1', name: 'Équipe 1' },
-      consent: { version: 1, accepted: true }, // acceptée par la connexion de test (déjà acceptée)
+      consent: { version: NOTICE_VERSION, accepted: true }, // acceptée par la connexion de test (déjà acceptée)
     });
     const cookie = r.headers.get('set-cookie') ?? '';
     expect(cookie).toMatch(/^interlude_sid=[A-Za-z0-9_-]{43};/);
@@ -185,7 +186,7 @@ describe('session', () => {
     expect(r.body).toEqual({
       user: { id: 'u-alice', displayName: 'Alice' },
       team: { id: 'b1', name: 'Équipe 1' },
-      consent: { version: 1, accepted: true },
+      consent: { version: NOTICE_VERSION, accepted: true },
     });
   });
 
