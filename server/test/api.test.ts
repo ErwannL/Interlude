@@ -97,7 +97,11 @@ describe('session', () => {
   it('crée une session : cookie durci, jeton absent de la réponse', async () => {
     const r = await h.req('POST', '/api/session', { body: { orqeaToken: 'tok-alice' } });
     expect(r.status).toBe(201);
-    expect(r.body).toEqual({ user: { id: 'u-alice', displayName: 'Alice' }, team: { id: 'b1', name: 'Équipe 1' } });
+    expect(r.body).toEqual({
+      user: { id: 'u-alice', displayName: 'Alice' },
+      team: { id: 'b1', name: 'Équipe 1' },
+      consent: { version: 1, accepted: true }, // acceptée par la connexion de test (déjà acceptée)
+    });
     const cookie = r.headers.get('set-cookie') ?? '';
     expect(cookie).toMatch(/^interlude_sid=[A-Za-z0-9_-]{43};/);
     expect(cookie).toContain('HttpOnly');
@@ -178,7 +182,11 @@ describe('session', () => {
     expect((await h.req('GET', '/api/me', { cookie: 'interlude_sid=' + 'a'.repeat(43) })).status).toBe(401);
     const r = await h.req('GET', '/api/me', { cookie: alice });
     expect(r.status).toBe(200);
-    expect(r.body).toEqual({ user: { id: 'u-alice', displayName: 'Alice' }, team: { id: 'b1', name: 'Équipe 1' } });
+    expect(r.body).toEqual({
+      user: { id: 'u-alice', displayName: 'Alice' },
+      team: { id: 'b1', name: 'Équipe 1' },
+      consent: { version: 1, accepted: true },
+    });
   });
 
   it('DELETE /api/session déconnecte', async () => {
@@ -530,12 +538,12 @@ describe('limitation de débit', () => {
   it('limite les requêtes par utilisateur', async () => {
     const l = await startHarness({ userRateLimitPerMin: 3 });
     try {
-      const cookie = await l.login('tok-alice');
+      const cookie = await l.login('tok-alice', { consent: false });
       const codes: number[] = [];
       for (let i = 0; i < 5; i++) codes.push((await l.req('GET', '/api/me', { cookie })).status);
       expect(codes).toEqual([200, 200, 200, 429, 429]);
       // Un autre utilisateur n'est pas affecté.
-      const bobCookie = await l.login('tok-bob');
+      const bobCookie = await l.login('tok-bob', { consent: false });
       expect((await l.req('GET', '/api/me', { cookie: bobCookie })).status).toBe(200);
     } finally {
       await l.close();
@@ -545,7 +553,7 @@ describe('limitation de débit', () => {
   it('limite les requêtes par IP', async () => {
     const l = await startHarness({ rateLimitPerMin: 4 });
     try {
-      const cookie = await l.login('tok-alice');
+      const cookie = await l.login('tok-alice', { consent: false });
       const codes: number[] = [];
       for (let i = 0; i < 8; i++) codes.push((await l.req('GET', '/api/me', { cookie })).status);
       // La connexion a consommé 1 requête de la fenêtre de l'IP (limite 4).

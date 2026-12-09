@@ -94,6 +94,13 @@ describe('config', () => {
     expect(() => loadConfig({ ...base, ORQEA_API_URL: '' })).toThrow();
     expect(() => loadConfig({ ...base, ORQEA_API_URL: 'ftp://x' })).toThrow();
   });
+  it('INACTIVE_PURGE_DAYS : 365 par défaut, configurable, 0 pour désactiver, invalide refusé', () => {
+    expect(loadConfig(base).inactivePurgeDays).toBe(365);
+    expect(loadConfig({ ...base, INACTIVE_PURGE_DAYS: '90' }).inactivePurgeDays).toBe(90);
+    expect(loadConfig({ ...base, INACTIVE_PURGE_DAYS: '0' }).inactivePurgeDays).toBe(0);
+    expect(() => loadConfig({ ...base, INACTIVE_PURGE_DAYS: '-1' })).toThrow();
+    expect(() => loadConfig({ ...base, INACTIVE_PURGE_DAYS: 'abc' })).toThrow();
+  });
   it('applique les valeurs par défaut sûres', () => {
     const c = loadConfig(base);
     expect(c.cookieSecure).toBe(true);

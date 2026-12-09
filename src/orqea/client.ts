@@ -10,9 +10,13 @@ const player = z.object({ id, displayName: name });
 const timeMs = z.number().int().min(0);
 const moves = z.number().int().min(0);
 
+/** Acceptation de la notice d'information : `accepted` est faux tant que la version courante n'est pas acceptée. */
+export const consentSchema = z.object({ version: z.number().int().min(1), accepted: z.boolean() });
+
 export const meSchema = z.object({
   user: player,
   team: z.object({ id, name }),
+  consent: consentSchema,
 });
 
 export const entrySchema = z.object({ player, timeMs, moves, solved: z.boolean() });
@@ -59,6 +63,8 @@ export interface ApiClientOptions {
   fetch?: typeof fetch;
   /** Appelé sur un 401 d'une route authentifiée (session absente, expirée ou révoquée). */
   onUnauthorized?: () => void;
+  /** Appelé sur un 403 `consent_required` (notice d'information non acceptée ou nouvelle version). */
+  onConsentRequired?: () => void;
   timeoutMs?: number;
 }
 
@@ -100,6 +106,7 @@ export class ApiClient {
       } catch {
         /* corps non JSON : on garde le code générique */
       }
+      if (res.status === 403 && code === 'consent_required') this.opts.onConsentRequired?.();
       throw new ApiError(res.status, code);
     }
     return res;
@@ -139,6 +146,11 @@ export class ApiClient {
   }
 
   // --- RGPD --------------------------------------------------------------------
+
+  /** Enregistre l'acceptation de la notice d'information (version affichée). */
+  acceptConsent(version: number): Promise<z.infer<typeof consentSchema>> {
+    return this.request('POST', '/api/consent', z.object({ consent: consentSchema }), { body: { version } }).then((r) => r.consent);
+  }
 
   exportData(): Promise<unknown> {
     return this.request('GET', '/api/me/export', z.unknown());

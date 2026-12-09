@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { control, registerUser } from './orqea-login';
+import { acceptNotice, control, registerUser } from './orqea-login';
 import { playEntracteToVictory } from './play-entracte';
 
 // Le vrai serveur Interlude tourne sur 4173 (baseURL) et appelle le faux Orqea (4177), piloté par HTTP sur 4178.
@@ -12,6 +12,7 @@ test('lancement d’un jeu sans nouvelle connexion (jeton dans le fragment, serv
   await control(request, '/agents', { tasks: [{ id: 'a1', title: 'Rédiger le rapport', progress: 0.4 }], done: [] });
 
   await page.goto(`/#orqea_token=${token}`);
+  await acceptNotice(page);
 
   // Le jeton disparaît de l'URL et n'est stocké nulle part.
   await expect(page.getByText('Connecté via Orqea : Alice Martin')).toBeVisible();
@@ -55,6 +56,7 @@ test('lancement d’un jeu sans nouvelle connexion (jeton dans le fragment, serv
 test('rechargement sans jeton : la session est restaurée par le cookie', async ({ page, request }) => {
   const { token } = await registerUser(request, 'Bob Durand');
   await page.goto(`/#orqea_token=${token}`);
+  await acceptNotice(page);
   await expect(page.getByText('Connecté via Orqea : Bob Durand')).toBeVisible();
   await page.goto('/');
   await expect(page.getByText('Connecté via Orqea : Bob Durand')).toBeVisible();
@@ -74,6 +76,7 @@ test('jeton invalide : page « Interlude s’ouvre depuis Orqea », aucun jeu ni
 test('le reste du fragment (route) est conservé quand le jeton est retiré', async ({ page, request }) => {
   const { token } = await registerUser(request, 'Chloé Petit');
   await page.goto(`/#/equipe&orqea_token=${token}`);
+  await acceptNotice(page);
   await expect(page.getByText('Connecté via Orqea : Chloé Petit')).toBeVisible();
   expect(new URL(page.url()).hash).toBe('#/equipe');
   await expect(page.getByRole('heading', { name: 'Équipe', level: 1 })).toBeVisible();
@@ -82,6 +85,7 @@ test('le reste du fragment (route) est conservé quand le jeton est retiré', as
 test('RGPD connecté : export serveur, puis suppression du compte', async ({ page, request }) => {
   const { token } = await registerUser(request, 'Dana Roche');
   await page.goto(`/#orqea_token=${token}`);
+  await acceptNotice(page);
   await expect(page.getByText('Connecté via Orqea : Dana Roche')).toBeVisible();
   await page.getByRole('link', { name: 'Équipe' }).click();
   await expect(page.getByLabel('Nom', { exact: true })).toHaveValue('Dana Roche');
@@ -100,6 +104,7 @@ test('RGPD connecté : export serveur, puis suppression du compte', async ({ pag
 test('défis paginés : 20 affichés, « Voir plus » charge la suite (serveur réel)', async ({ page, request }) => {
   const { token } = await registerUser(request, 'Eli Vasseur');
   await page.goto(`/#orqea_token=${token}`);
+  await acceptNotice(page);
   await expect(page.getByRole('heading', { name: 'Interlude' }).first()).toBeVisible();
   const date = new Date().toISOString().slice(0, 10);
   // Un défi a pour cible le résultat vérifié de son auteur : une partie d'Entracte jouée d'abord.
@@ -130,6 +135,7 @@ test('défi connecté : départ et solution rejoués par le serveur, temps mesur
   const first = await registerUser(request, 'Ana Defi');
   const second = await registerUser(request, 'Ben Defi', first.boardId);
   await page.goto(`/#orqea_token=${first.token}`);
+  await acceptNotice(page);
   await page.getByRole('button', { name: /Entracte/ }).click();
   await playEntracteToVictory(page, { open: false });
   await expect(page.getByRole('heading', { name: /Bravo/ })).toBeVisible();
@@ -145,6 +151,7 @@ test('défi connecté : départ et solution rejoués par le serveur, temps mesur
     if (/\/api\/challenges\/[^/]+\/start$/.test(r.url())) starts.push(r.url());
   });
   await recipient.goto(`/#orqea_token=${second.token}`);
+  await acceptNotice(recipient);
   await expect(recipient.getByText('Connecté via Orqea : Ben Defi')).toBeVisible();
   await recipient.goto(link);
   await recipient.reload();
@@ -175,6 +182,7 @@ test('mode connecté : refus serveur 422 no_start affiche l’alerte et le bouto
   });
 
   await page.goto(`/#orqea_token=${token}`);
+  await acceptNotice(page);
   await expect(page.getByText('Connecté via Orqea : Bob Durand')).toBeVisible();
   await page.getByRole('button', { name: /Entracte/ }).click();
   await expect(page.getByRole('timer')).toBeVisible();

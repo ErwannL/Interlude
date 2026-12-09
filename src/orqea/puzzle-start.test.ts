@@ -8,7 +8,7 @@ import { setConnection } from './connection';
 import { awaitPuzzleStart, beginPuzzle } from './puzzle-start';
 import { HttpTeamBackend } from '../social/http';
 
-const server = { kind: 'server', user: { id: 'u', displayName: 'U' }, team: { id: 't', name: 'T' } } as const;
+const server = { kind: 'server', user: { id: 'u', displayName: 'U' }, team: { id: 't', name: 'T' }, consent: { version: 1, accepted: true } } as const;
 
 beforeEach(() => {
   startPuzzle.mockReset();

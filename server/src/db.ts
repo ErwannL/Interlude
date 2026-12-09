@@ -118,6 +118,11 @@ CREATE TABLE IF NOT EXISTS challenges (
   resp_solved INTEGER
 );
 CREATE INDEX IF NOT EXISTS challenges_team ON challenges (team_id, created_at);
+CREATE TABLE IF NOT EXISTS consents (
+  user_id TEXT PRIMARY KEY,
+  notice_version INTEGER NOT NULL,
+  accepted_at TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS challenges_team_page ON challenges (team_id, created_at, id);
 `;
 
@@ -383,12 +388,55 @@ export class Store {
 
   // --- RGPD -----------------------------------------------------------------
 
+  /** Version de la notice acceptée par le joueur, ou null s'il n'a rien accepté. */
+  getConsentVersion(userId: string): number | null {
+    const r = this.get('SELECT notice_version FROM consents WHERE user_id = ?', userId);
+    return r ? num(r['notice_version']) : null;
+  }
+
+  /** Enregistre (ou remplace) l'acceptation de la notice : un seul enregistrement par joueur, la version la plus récente. */
+  acceptConsent(userId: string, version: number, atIso: string): void {
+    this.run(
+      'INSERT INTO consents (user_id, notice_version, accepted_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET notice_version = excluded.notice_version, accepted_at = excluded.accepted_at',
+      userId, version, atIso,
+    );
+  }
+
+  /**
+   * Comptes sans activité depuis `cutoffMs` : dernière session créée ou revalidée, dernier départ, dernier résultat,
+   * dernier message, dernier défi, dernière acceptation. Une session encore valide compte comme activité.
+   */
+  inactiveUsers(cutoffMs: number, now: number): string[] {
+    const last = new Map<string, number>();
+    const bump = (id: unknown, ms: number): void => {
+      const k = str(id);
+      last.set(k, Math.max(last.get(k) ?? 0, Number.isFinite(ms) ? ms : 0));
+    };
+    for (const r of this.all('SELECT user_id, MAX(created_at) AS a, MAX(last_validated_at) AS b, MAX(expires_at) AS c FROM sessions GROUP BY user_id')) {
+      bump(r['user_id'], num(r['a']));
+      bump(r['user_id'], num(r['b']));
+      // Une session encore valide est une activité en cours.
+      if (num(r['c']) > now) bump(r['user_id'], now);
+    }
+    for (const r of this.all('SELECT user_id, MAX(started_at) AS a FROM starts GROUP BY user_id')) bump(r['user_id'], num(r['a']));
+    for (const r of this.all('SELECT user_id, MAX(started_at) AS a FROM challenge_starts GROUP BY user_id')) bump(r['user_id'], num(r['a']));
+    const iso = (sql: string): void => {
+      for (const r of this.all(sql)) bump(r['user_id'], Date.parse(str(r['a'])));
+    };
+    iso('SELECT user_id, MAX(created_at) AS a FROM results GROUP BY user_id');
+    iso('SELECT user_id, MAX(at) AS a FROM feed GROUP BY user_id');
+    iso('SELECT from_user_id AS user_id, MAX(created_at) AS a FROM challenges GROUP BY from_user_id');
+    iso('SELECT user_id, MAX(accepted_at) AS a FROM consents GROUP BY user_id');
+    return [...last].filter(([, ms]) => ms < cutoffMs).map(([id]) => id).sort();
+  }
+
   /** Toutes les données du joueur, dans toutes les équipes où il a joué (l'identifiant Orqea est unique). */
   exportUser(userId: string): {
     sessions: Row[];
     results: Row[];
     starts: Row[];
     challengeStarts: Row[];
+    consents: Row[];
     feed: Row[];
     challengesSent: Row[];
     challengesAnswered: Row[];
@@ -416,6 +464,7 @@ export class Store {
         'SELECT challenge_id AS challengeId, started_at AS startedAt FROM challenge_starts WHERE user_id = ? ORDER BY started_at, challenge_id',
         userId,
       ).map((r) => ({ ...r, startedAt: new Date(num(r['startedAt'])).toISOString() })),
+      consents: this.all('SELECT notice_version AS noticeVersion, accepted_at AS acceptedAt FROM consents WHERE user_id = ?', userId),
       feed: this.all('SELECT team_id AS teamId, text, at FROM feed WHERE user_id = ? ORDER BY id', userId),
       challengesSent: this.all('SELECT * FROM challenges WHERE from_user_id = ? ORDER BY created_at', userId).map((r) => ({
         teamId: str(r['team_id']),
@@ -443,6 +492,7 @@ export class Store {
         userId,
       );
       this.run('DELETE FROM sessions WHERE user_id = ?', userId);
+      this.run('DELETE FROM consents WHERE user_id = ?', userId);
       this.db.exec('COMMIT');
     } catch (e) {
       this.db.exec('ROLLBACK');

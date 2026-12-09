@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { registerUser } from './orqea-login';
+import { acceptNotice, registerUser } from './orqea-login';
 
 // Build « iframe » d'Interlude : http://localhost:4176 (API proxifiée vers le vrai serveur, voir vite.config.ts).
 // Hôte Orqea simulé : http://localhost:4174 (autorisé) ; http://localhost:4175 (non autorisé).
@@ -12,6 +12,7 @@ test('lancement d’un jeu sans nouvelle connexion (jeton postMessage échangé 
   await page.goto(`${HOST}?token=${token}`);
   const app = page.frameLocator('#interlude');
 
+  await acceptNotice(app);
   await expect(app.getByText('Connecté via Orqea : Alice Martin')).toBeVisible();
 
   // Un jeu se lance dans l'iframe sans écran de connexion.
@@ -62,6 +63,7 @@ test('un message invalide de l’hôte autorisé est ignoré', async ({ page, re
   const { token } = await registerUser(request, 'Alice Martin');
   await page.goto(`${HOST}?token=${token}`);
   const app = page.frameLocator('#interlude');
+  await acceptNotice(app);
   await expect(app.getByText('Connecté via Orqea : Alice Martin')).toBeVisible();
   await page.getByRole('button', { name: 'Envoyer auth invalide' }).click();
   await expect(app.getByText('Connecté via Orqea : Alice Martin')).toBeVisible();

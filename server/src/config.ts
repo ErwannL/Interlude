@@ -20,6 +20,8 @@ export interface Config {
   userRateLimitPerMin: number;
   /** Requêtes par minute et par IP sur POST /api/session. */
   sessionRateLimitPerMin: number;
+  /** Purge des comptes sans activité depuis ce nombre de jours (0 = désactivée). Décision provisoire : 365. */
+  inactivePurgeDays: number;
 }
 
 function bool(v: string | undefined, fallback: boolean): boolean {
@@ -74,5 +76,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     rateLimitPerMin: int(env['RATE_LIMIT_PER_MIN'], 60),
     userRateLimitPerMin: int(env['USER_RATE_LIMIT_PER_MIN'], 60),
     sessionRateLimitPerMin: int(env['SESSION_RATE_LIMIT_PER_MIN'], 10),
+    inactivePurgeDays: int(env['INACTIVE_PURGE_DAYS'], 365),
   };
 }
