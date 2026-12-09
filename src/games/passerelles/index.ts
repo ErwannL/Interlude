@@ -1,4 +1,5 @@
 import type { GameDefinition } from '../../core/game';
+import { t, tn } from '../../i18n';
 import './passerelles.css';
 import {
   type PasserellesPuzzle,
@@ -31,7 +32,6 @@ const DIR_STEP: Record<Dir, [number, number]> = {
   ArrowDown: [1, 0],
   ArrowLeft: [0, -1],
 };
-const DIR_WORD: Record<Dir, string> = { ArrowUp: 'haut', ArrowRight: 'droite', ArrowDown: 'bas', ArrowLeft: 'gauche' };
 
 /** Reprise : le journal est rejoué ; sans journal valide, la partie repart de zéro. */
 function readResume(puzzle: PasserellesPuzzle, resume: unknown): { bridges: number[]; actions: number[] } {
@@ -83,16 +83,13 @@ export const passerellesGame: GameDefinition<PasserellesPuzzle, PasserellesState
 
     const rule = document.createElement('p');
     rule.className = 'pass-rule';
-    rule.textContent =
-      'Reliez les îlots par des ponts droits, sans croisement : chaque îlot porte autant de ponts que son numéro (2 au plus entre deux îlots) et tous forment un seul réseau. ' +
-      'Souris ou doigt : touchez un îlot puis un voisin, encore pour 2 ponts, encore pour les retirer. ' +
-      'Clavier : Tab ou flèches pour changer d’îlot, Espace pour le sélectionner, puis une flèche pour poser un pont ; Échap désélectionne.';
+    rule.textContent = t('passerelles.rule');
 
     const board = document.createElement('div');
     board.className = 'pass-board';
     board.style.setProperty('--n', String(n));
     board.setAttribute('role', 'group');
-    board.setAttribute('aria-label', `Plan Passerelles ${n} par ${n}, ${puzzle.islands.length} îlots`);
+    board.setAttribute('aria-label', t('passerelles.board', { n, islands: puzzle.islands.length }));
     const svg = document.createElementNS(SVG_NS, 'svg');
     svg.setAttribute('viewBox', `0 0 ${n} ${n}`);
     svg.setAttribute('class', 'pass-svg');
@@ -108,7 +105,7 @@ export const passerellesGame: GameDefinition<PasserellesPuzzle, PasserellesState
     const resetBtn = document.createElement('button');
     resetBtn.type = 'button';
     resetBtn.className = 'btn';
-    resetBtn.textContent = 'Recommencer';
+    resetBtn.textContent = t('passerelles.reset');
     actionsBar.append(resetBtn);
 
     const buttons: HTMLButtonElement[] = [];
@@ -152,18 +149,22 @@ export const passerellesGame: GameDefinition<PasserellesPuzzle, PasserellesState
         b.setAttribute('aria-disabled', String(solved));
         b.setAttribute(
           'aria-label',
-          `Îlot ligne ${Math.floor(isl.cell / n) + 1}, colonne ${(isl.cell % n) + 1}, ${isl.count} pont${isl.count > 1 ? 's' : ''} : ` +
-            (state === 'done' ? 'complet' : state === 'over' ? `${d - isl.count} en trop` : `${isl.count - d} à poser`) +
-            (i === selected ? ', sélectionné' : ''),
+          tn('passerelles.island', isl.count, {
+            r: Math.floor(isl.cell / n) + 1,
+            c: (isl.cell % n) + 1,
+            count: isl.count,
+            state: state === 'done' ? t('passerelles.state.done') : state === 'over' ? t('passerelles.state.over', { n: d - isl.count }) : t('passerelles.state.open', { n: isl.count - d }),
+            selected: i === selected ? t('passerelles.selected') : '',
+          }),
         );
         b.tabIndex = i === active ? 0 : -1;
       });
       resetBtn.disabled = log.length === 0 || bridges.every((w) => w === 0);
-      if (solved) status.textContent = 'Bravo, tous les îlots sont reliés !';
+      if (solved) status.textContent = t('passerelles.win');
       else if (message) status.textContent = message;
       else if (selected >= 0)
-        status.textContent = 'Îlot sélectionné : touchez un voisin (ou une flèche) pour poser, doubler ou retirer un pont.';
-      else status.textContent = `Îlots complets : ${done} / ${puzzle.islands.length}.`;
+        status.textContent = t('passerelles.selectedHint');
+      else status.textContent = t('passerelles.progress', { done, total: puzzle.islands.length });
     };
 
     const emit = (): void => {
@@ -200,7 +201,7 @@ export const passerellesGame: GameDefinition<PasserellesPuzzle, PasserellesState
         bridge(selected, i);
         return;
       } else {
-        if (selected >= 0) message = 'Ces deux îlots ne sont pas voisins : sélection déplacée.';
+        if (selected >= 0) message = t('passerelles.notNeighbours');
         selected = i;
       }
       refresh();
@@ -247,10 +248,10 @@ export const passerellesGame: GameDefinition<PasserellesPuzzle, PasserellesState
         if (!(e.key in DIR_STEP)) return;
         const dir = e.key as Dir;
         e.preventDefault();
-        const t = neighbour(i, dir);
-        if (t < 0) {
+        const to = neighbour(i, dir);
+        if (to < 0) {
           if (selected >= 0 && selected === i) {
-            message = `Aucun îlot à ${DIR_WORD[dir]}.`;
+            message = t('passerelles.none', { dir: t(`passerelles.dir.${dir}` as const) });
             refresh();
           }
           return;
@@ -258,10 +259,10 @@ export const passerellesGame: GameDefinition<PasserellesPuzzle, PasserellesState
         // Îlot sélectionné : la flèche pose le pont ; sinon elle déplace le focus.
         if (selected === i && !solved) {
           message = '';
-          bridge(i, t);
+          bridge(i, to);
           buttons[i]?.focus();
         } else {
-          buttons[t]?.focus();
+          buttons[to]?.focus();
         }
       });
       buttons.push(b);

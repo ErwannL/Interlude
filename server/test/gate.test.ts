@@ -115,6 +115,59 @@ describe('pages légales : lisibles sans session', () => {
   });
 });
 
+describe('écran sans session : version anglaise', () => {
+  const FRENCH = /[àâçéèêëîïôùûü]|Ouvrir Orqea|s’ouvre depuis|Détendez/;
+  /** Texte de l'écran hors attributs de lien et de style (le nom « Français » du lien de bascule est volontaire). */
+  const visible = (html: string): string => html.replace(/<style>[\s\S]*?<\/style>/, '').replace(/<a [^>]*lang="fr"[^>]*>[\s\S]*?<\/a>/g, '');
+
+  it('?lang=en : écran, bouton, liens et messages du script en anglais, CSP inchangée', async () => {
+    const fr = await h.req('GET', '/');
+    const r = await h.req('GET', '/?lang=en');
+    expect(r.status).toBe(200);
+    expect(r.text).toContain('<html lang="en">');
+    expect(r.text).toContain('<h1>Interlude opens from Orqea</h1>');
+    expect(r.text).toContain('rel="noopener noreferrer">Open Orqea</a>');
+    expect(r.text).toContain('href="/mentions-legales?lang=en">Legal notice</a>');
+    expect(r.text).toContain('data-invalid="Invalid opening link');
+    expect(visible(r.text)).not.toMatch(FRENCH);
+    expect(r.text).toContain('href="/?lang=fr"');
+    expect(r.headers.get('content-security-policy')).toBe(fr.headers.get('content-security-policy'));
+  });
+
+  it('Accept-Language: en-US choisit l’anglais ; ?lang=fr l’emporte ; le défaut reste le français', async () => {
+    const en = await h.req('GET', '/', { headers: { 'Accept-Language': 'en-US,en;q=0.9,fr;q=0.8' } });
+    expect(en.text).toContain('<html lang="en">');
+    const back = await h.req('GET', '/?lang=fr', { headers: { 'Accept-Language': 'en-US' } });
+    expect(back.text).toContain('<html lang="fr">');
+    expect(back.text).toContain('<h1>Interlude s’ouvre depuis Orqea</h1>');
+    const fr = await h.req('GET', '/', { headers: { 'Accept-Language': 'fr-FR,fr;q=0.9,en;q=0.5' } });
+    expect(fr.text).toContain('<html lang="fr">');
+    expect((await h.req('GET', '/?lang=de')).text).toContain('<html lang="fr">');
+  });
+
+  it('refus sur un autre chemin : 401, écran en anglais', async () => {
+    const r = await h.req('GET', '/pausa?lang=en');
+    expect(r.status).toBe(401);
+    expect(r.text).toContain('Interlude opens from Orqea');
+  });
+
+  it.each(legalPages.map((p) => p.slug))('/%s?lang=en : titre et résumé anglais, texte français balisé lang="fr"', async (slug) => {
+    const r = await h.req('GET', `/${slug}?lang=en`);
+    expect(r.status).toBe(200);
+    expect(r.text).toContain('<html lang="en">');
+    expect(r.text).toContain('This page is only available in French. Summary in English:');
+    expect(r.text).toContain('<div lang="fr">');
+    expect(r.text).not.toContain('<script');
+    expect(r.text).not.toMatch(GAME_NAMES);
+  });
+
+  it('pages légales en français : aucun résumé anglais', async () => {
+    const r = await h.req('GET', '/confidentialite');
+    expect(r.text).not.toContain('Summary in English');
+    expect(r.text).not.toContain('<div lang="fr">');
+  });
+});
+
 describe('avec session : le front est servi', () => {
   it('/ et les ressources', async () => {
     const r = await h.req('GET', '/', { cookie });

@@ -4,14 +4,23 @@
  * du build du front, aucun nom de jeu. Les pages légales (même source que le front : src/ui/legal.ts) restent lisibles.
  */
 import { createHash } from 'node:crypto';
-import { legalPages, type LegalPage } from '../../src/ui/legal.js';
+import { type Lang, detectLang, isLang, tIn } from '../../src/i18n/index.js';
+import { legalPages, legalSummary, legalTitle, type LegalPage } from '../../src/ui/legal.js';
 
 export const ROBOTS_TXT = 'User-agent: *\nDisallow: /\n';
 export const ROBOTS_TAG = 'noindex, nofollow';
 
-const TITLE = 'Interlude s’ouvre depuis Orqea';
-const SENTENCE =
-  'Interlude se joue avec votre compte Orqea : ouvrez-le depuis votre espace Orqea, sans nouvelle connexion. Si votre session a expiré, rouvrez Interlude depuis Orqea.';
+/**
+ * Langue de la page : `?lang=fr|en` si présent (bascule FR/EN de la page), sinon l'en-tête `Accept-Language` du navigateur
+ * (anglais s'il commence par « en »), sinon le français. Aucun cookie : la langue n'est pas mémorisée côté serveur.
+ */
+export function pickLang(query: string | null, acceptLanguage: string | undefined): Lang {
+  if (isLang(query)) return query;
+  return detectLang(acceptLanguage?.split(',')[0]);
+}
+
+/** Lien de bascule de langue, conservé d'une page à l'autre par `?lang=`. */
+const withLang = (path: string, lang: Lang): string => (lang === 'fr' ? path : `${path}?lang=${lang}`);
 
 /** Mêmes jetons que src/theme.css (direction « Entracte » : toujours sombre, comme le front par défaut ; paires vérifiées AA). */
 const STYLE = `
@@ -70,12 +79,12 @@ var t='';try{t=decodeURIComponent(tok);}catch(e){}
 history.replaceState(null,'',location.pathname+location.search+rest);
 var out=document.getElementById('msg');
 function fail(s){out.textContent=s;}
-if(!/^[A-Za-z0-9._~+\\/=-]{1,8192}$/.test(t)){fail('Lien d’ouverture invalide : rouvrez Interlude depuis Orqea.');return;}
+if(!/^[A-Za-z0-9._~+\\/=-]{1,8192}$/.test(t)){fail(out.getAttribute('data-invalid'));return;}
 fetch('/api/session',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Interlude':'1'},body:JSON.stringify({orqeaToken:t})}).then(function(r){
 if(r.ok){location.reload();}
-else if(r.status===401){fail('Session Orqea refusée : rouvrez Interlude depuis Orqea.');}
-else{fail('Interlude est momentanément indisponible : réessayez dans un instant.');}
-},function(){fail('Interlude est momentanément indisponible : réessayez dans un instant.');});
+else if(r.status===401){fail(out.getAttribute('data-refused'));}
+else{fail(out.getAttribute('data-down'));}
+},function(){fail(out.getAttribute('data-down'));});
 })();
 `
   .trim()
@@ -92,14 +101,20 @@ export function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c);
 }
 
-function legalLinks(): string {
-  const items = legalPages.map((p) => `<li><a href="/${p.slug}">${escapeHtml(p.title)}</a></li>`).join('');
-  return `<footer><nav aria-label="Informations légales"><ul>${items}</ul></nav></footer>`;
+function legalLinks(lang: Lang): string {
+  const items = legalPages.map((p) => `<li><a href="${withLang(`/${p.slug}`, lang)}">${escapeHtml(legalTitle(p, lang))}</a></li>`).join('');
+  return `<footer><nav aria-label="${escapeHtml(tIn(lang, 'footer.legal'))}"><ul>${items}</ul></nav></footer>`;
 }
 
-function document(title: string, body: string, withScript: boolean): string {
+/** Lien vers l'autre langue (même page). */
+function langLink(path: string, lang: Lang): string {
+  const other: Lang = lang === 'fr' ? 'en' : 'fr';
+  return `<p class="muted"><a href="${path}?lang=${other}" hreflang="${other}" lang="${other}" aria-label="${escapeHtml(tIn(lang, 'lang.switchLabel'))}">${escapeHtml(tIn(lang, 'lang.switch'))}</a></p>`;
+}
+
+function document(title: string, body: string, withScript: boolean, lang: Lang): string {
   return `<!doctype html>
-<html lang="fr">
+<html lang="${lang}">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -116,12 +131,17 @@ function document(title: string, body: string, withScript: boolean): string {
 }
 
 /** Écran sans session : nom, une phrase, bouton « Ouvrir Orqea » (si l'URL est configurée), liens légaux. */
-export function renderGate(orqeaAppUrl: string | null): string {
-  const cta = orqeaAppUrl ? `<p><a class="btn" href="${escapeHtml(orqeaAppUrl)}" rel="noopener noreferrer">Ouvrir Orqea</a></p>` : '';
+export function renderGate(orqeaAppUrl: string | null, lang: Lang = 'fr'): string {
+  const title = tIn(lang, 'gate.title');
+  const cta = orqeaAppUrl ? `<p><a class="btn" href="${escapeHtml(orqeaAppUrl)}" rel="noopener noreferrer">${escapeHtml(tIn(lang, 'gate.open'))}</a></p>` : '';
+  const messages = (['invalid', 'refused', 'down'] as const)
+    .map((k) => `data-${k}="${escapeHtml(tIn(lang, `gate.err.${k}`))}"`)
+    .join(' ');
   return document(
-    TITLE,
-    `<div class="hero">${LOGO}<div><p class="kicker">Le foyer des agents</p><p class="name">Interlude</p></div></div><h1>${TITLE}</h1><p>${escapeHtml(SENTENCE)}</p>${cta}<p id="msg" role="status" class="muted"></p>${legalLinks()}`,
+    title,
+    `<div class="hero">${LOGO}<div><p class="kicker">${escapeHtml(tIn(lang, 'home.kicker'))}</p><p class="name">Interlude</p></div></div><h1>${escapeHtml(title)}</h1><p>${escapeHtml(tIn(lang, 'gate.message'))}</p>${cta}<p id="msg" role="status" class="muted" ${messages}></p>${langLink('/', lang)}${legalLinks(lang)}`,
     true,
+    lang,
   );
 }
 
@@ -129,11 +149,17 @@ export function findLegalByPath(rawPath: string): LegalPage | undefined {
   return legalPages.find((p) => rawPath === `/${p.slug}`);
 }
 
-export function renderLegal(page: LegalPage): string {
+/** Page légale : le texte reste en français ; en anglais, un résumé le précède et le texte français porte `lang="fr"`. */
+export function renderLegal(page: LegalPage, lang: Lang = 'fr'): string {
   const sections = page.sections.map((s) => `<h2>${escapeHtml(s.heading)}</h2><p>${escapeHtml(s.text)}</p>`).join('');
+  const title = legalTitle(page, lang);
+  const summary = legalSummary(page, lang);
+  const intro = summary === null ? '' : `<p class="legal-summary"><strong>${escapeHtml(tIn(lang, 'legal.frenchOnly'))}</strong> ${escapeHtml(summary)}</p>`;
+  const body = summary === null ? sections : `<div lang="fr">${sections}</div>`;
   return document(
-    `${page.title} · Interlude`,
-    `<p><a href="/">← Interlude</a></p><article class="legal"><p class="kicker">Informations</p><h1>${escapeHtml(page.title)}</h1>${sections}</article>${legalLinks()}`,
+    `${title} · Interlude`,
+    `<p><a href="${withLang('/', lang)}">← Interlude</a></p>${langLink(`/${page.slug}`, lang)}<article class="legal"><p class="kicker">${escapeHtml(tIn(lang, 'legal.kicker'))}</p><h1>${escapeHtml(title)}</h1>${intro}${body}</article>${legalLinks(lang)}`,
     false,
+    lang,
   );
 }

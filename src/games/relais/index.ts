@@ -1,4 +1,5 @@
 import type { GameCallbacks, GameDefinition, GameInstance, MountOptions } from '../../core/game';
+import { t, tn } from '../../i18n';
 import { generate, normalize, solve, validateStep } from './logic';
 import type { RelaisPuzzle } from './logic';
 import './relais.css';
@@ -40,27 +41,27 @@ function mount(
   const intro = document.createElement('p');
   intro.className = 'relais-intro';
   intro.append(
-    'Passez de ',
+    t('relais.introA'),
     strong(puzzle.start),
-    ' à ',
+    t('relais.introB'),
     strong(puzzle.end),
-    ' en changeant une seule lettre à chaque étape. Chaque mot doit exister.',
+    t('relais.introC'),
   );
 
   const optimal = document.createElement('p');
   optimal.className = 'muted relais-optimal';
-  optimal.textContent = `Longueur optimale : ${puzzle.optimal} étapes.`;
+  optimal.textContent = t('relais.optimal', { n: puzzle.optimal });
 
   const list = document.createElement('ol');
   list.className = 'relais-chain';
-  list.setAttribute('aria-label', 'Chaîne de mots');
+  list.setAttribute('aria-label', t('relais.chain'));
 
   const form = document.createElement('form');
   form.className = 'relais-form';
   form.noValidate = true;
   const label = document.createElement('label');
   label.htmlFor = 'relais-input';
-  label.textContent = 'Mot suivant (4 lettres)';
+  label.textContent = t('relais.next');
   const input = document.createElement('input');
   input.id = 'relais-input';
   input.type = 'text';
@@ -73,7 +74,7 @@ function mount(
   const submit = document.createElement('button');
   submit.type = 'submit';
   submit.className = 'btn primary';
-  submit.textContent = 'Valider';
+  submit.textContent = t('relais.submit');
   const row = document.createElement('div');
   row.className = 'relais-row';
   row.append(input, submit);
@@ -82,7 +83,7 @@ function mount(
   const undo = document.createElement('button');
   undo.type = 'button';
   undo.className = 'btn';
-  undo.textContent = 'Annuler le dernier mot';
+  undo.textContent = t('relais.undo');
 
   const message = document.createElement('p');
   message.id = 'relais-message';
@@ -116,7 +117,7 @@ function mount(
       const goal = document.createElement('li');
       goal.className = 'relais-word is-goal';
       goal.textContent = puzzle.end;
-      goal.setAttribute('aria-label', `Objectif : ${puzzle.end}`);
+      goal.setAttribute('aria-label', t('relais.goal', { word: puzzle.end }));
       list.append(goal);
     }
     const solved = isSolved();
@@ -148,14 +149,14 @@ function mount(
     if (word === puzzle.end) {
       message.textContent =
         steps === puzzle.optimal
-          ? `Bravo ! Arrivé en ${steps} coups, c’est l’optimum.`
-          : `Terminé en ${steps} coups (optimum : ${puzzle.optimal}).`;
+          ? t('relais.winOptimal', { steps })
+          : t('relais.win', { steps, optimal: puzzle.optimal });
       render();
       emitState();
       callbacks.onSolved();
       return;
     }
-    message.textContent = `« ${word} » ajouté (${steps} coup${steps > 1 ? 's' : ''}).`;
+    message.textContent = tn('relais.added', steps, { word });
     render();
     emitState();
     input.focus();
@@ -165,7 +166,7 @@ function mount(
     if (chain.length <= 1 || isSolved()) return;
     const removed = chain[chain.length - 1] as string;
     chain = chain.slice(0, -1);
-    message.textContent = `« ${removed} » retiré.`;
+    message.textContent = t('relais.removed', { word: removed });
     message.classList.remove('is-error');
     render();
     emitState();

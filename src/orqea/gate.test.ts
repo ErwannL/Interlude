@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { GAME_BLURBS, TAGLINE, buildGate, buildPresentation, gateContent, parseOrqeaAppUrl, presentedGames } from './gate';
+import { GAME_BLURBS, tagline, buildGate, buildPresentation, gateContent, parseOrqeaAppUrl, presentedGames } from './gate';
 
 describe('parseOrqeaAppUrl', () => {
   it('accepte http et https, normalise', () => {
@@ -73,7 +73,7 @@ describe('présentation de l’accueil (derrière la session)', () => {
     expect(text).toMatch(/classement d’équipe/);
     expect(text).toMatch(/série/);
     expect(text).toMatch(/défis/);
-    expect(TAGLINE).toBe('Détendez-vous pendant que vos agents traitent vos tâches.');
+    expect(tagline()).toBe('Détendez-vous pendant que vos agents traitent vos tâches.');
   });
   it('rien à présenter sans jeu décrit ; ne monte aucun jeu', () => {
     expect(buildPresentation([{ id: 'inconnu', name: 'Inconnu' }])).toBeNull();

@@ -1,11 +1,11 @@
 import type { GameDefinition } from '../../core/game';
+import { t } from '../../i18n';
 import './esquisse.css';
 import { type EsquissePuzzle, type Mark, generate, isSolved, nextMark, replayClicks, satisfiedLines, solve } from './logic';
 
 export type { EsquissePuzzle, Mark } from './logic';
 export { generate, isSolved, solve, solveOne } from './logic';
 
-const LABELS: Record<Mark, string> = { 0: 'vide', 1: 'noire', 2: 'croix' };
 
 export interface EsquisseState {
   marks: Mark[];
@@ -38,13 +38,12 @@ export const esquisseGame: GameDefinition<EsquissePuzzle, EsquisseState> = {
 
     const rule = document.createElement('p');
     rule.className = 'esquisse-rule';
-    rule.textContent =
-      'Noircissez les cases d’après les indices : chaque nombre est la longueur d’un bloc de cases noires consécutives, dans l’ordre. Un clic : noire, deux : croix, trois : vide.';
+    rule.textContent = t('esquisse.rule');
     const grid = document.createElement('div');
     grid.className = 'esquisse-grid';
     grid.style.setProperty('--n', String(n));
     grid.setAttribute('role', 'grid');
-    grid.setAttribute('aria-label', `Grille Esquisse ${n} par ${n}`);
+    grid.setAttribute('aria-label', t('esquisse.grid', { n }));
     grid.setAttribute('aria-rowcount', String(n + 1));
     grid.setAttribute('aria-colcount', String(n + 1));
     const status = document.createElement('p');
@@ -65,10 +64,10 @@ export const esquisseGame: GameDefinition<EsquissePuzzle, EsquisseState> = {
         b.dataset.mark = String(v);
         b.textContent = v === 2 ? '×' : '';
         b.setAttribute('aria-disabled', String(solved));
-        b.setAttribute('aria-label', `Ligne ${Math.floor(i / n) + 1}, colonne ${(i % n) + 1} : ${LABELS[v]}`);
+        b.setAttribute('aria-label', t('esquisse.cell', { r: Math.floor(i / n) + 1, c: (i % n) + 1, mark: t(`esquisse.mark.${v}` as const) }));
         b.tabIndex = i === active ? 0 : -1;
       });
-      status.textContent = solved ? 'Bravo, l’image est révélée !' : '';
+      status.textContent = solved ? t('esquisse.win') : '';
     };
 
     const cycle = (i: number): void => {
@@ -88,13 +87,13 @@ export const esquisseGame: GameDefinition<EsquissePuzzle, EsquisseState> = {
     const corner = document.createElement('div');
     corner.className = 'esquisse-corner';
     corner.setAttribute('role', 'columnheader');
-    corner.setAttribute('aria-label', 'Indices');
+    corner.setAttribute('aria-label', t('esquisse.clues'));
     header.appendChild(corner);
     puzzle.cols.forEach((clue, c) => {
       const h = document.createElement('div');
       h.className = 'esquisse-clue esquisse-clue-col';
       h.setAttribute('role', 'columnheader');
-      h.setAttribute('aria-label', `Colonne ${c + 1} : ${clue.length === 0 ? 'aucune case' : clue.join(', ')}`);
+      h.setAttribute('aria-label', t('esquisse.col', { n: c + 1, clue: clue.length === 0 ? t('esquisse.noCell') : clue.join(', ') }));
       for (const v of clue.length === 0 ? [0] : clue) {
         const s = document.createElement('span');
         s.textContent = String(v);
@@ -114,7 +113,7 @@ export const esquisseGame: GameDefinition<EsquissePuzzle, EsquisseState> = {
       head.className = 'esquisse-clue esquisse-clue-row';
       head.setAttribute('role', 'rowheader');
       const clue = puzzle.rows[r] as number[];
-      head.setAttribute('aria-label', `Ligne ${r + 1} : ${clue.length === 0 ? 'aucune case' : clue.join(', ')}`);
+      head.setAttribute('aria-label', t('esquisse.row', { n: r + 1, clue: clue.length === 0 ? t('esquisse.noCell') : clue.join(', ') }));
       head.textContent = clueText(clue);
       rowHeads.push(head);
       row.appendChild(head);

@@ -17,6 +17,8 @@ export default defineConfig({
   reporter: process.env['CI'] ? 'github' : 'list',
   use: {
     baseURL: 'http://localhost:4173',
+    // Les parcours sont écrits pour l'interface française : on ne dépend pas de la langue du navigateur de la machine (voir e2e/anglais.spec.ts pour l'anglais).
+    locale: 'fr-FR',
     trace: 'on-first-retry',
   },
   projects: [

@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js';
 import type { Rng } from '../../core/seed.js';
 
 /** Case ordinaire du souffle. */
@@ -314,22 +315,22 @@ export function stepPath(
   const same = (message: string) => ({ path, changed: false, message });
   if (v === undefined) return same('');
   if (path.length === 0) {
-    return v === 1 ? { path: [i], changed: true, message: '' } : same('Le tracé commence sur la case 1.');
+    return v === 1 ? { path: [i], changed: true, message: '' } : same(t('respire.msg.start'));
   }
   const head = path[path.length - 1] as number;
   if (i === head) return same('');
   const at = path.indexOf(i);
   if (at >= 0) return { path: path.slice(0, at + 1), changed: true, message: '' };
-  if (!areAdjacent(head, i, n)) return same('Prolongez le tracé depuis son extrémité, case voisine.');
+  if (!areAdjacent(head, i, n)) return same(t('respire.msg.adjacent'));
   const next = nextNumber(puzzle, path);
-  if (v !== 0 && v !== next) return same(`Passez d’abord par le numéro ${next}.`);
+  if (v !== 0 && v !== next) return same(t('respire.msg.number', { next }));
   if (path.length >= 2) {
     const kind = kindAt(puzzle, head);
     if (!kindOk(kind, path[path.length - 2] as number, head, i)) {
-      return same(kind === PAUSE ? 'Une pause se traverse tout droit.' : 'Sur un virage, le souffle doit tourner.');
+      return same(kind === PAUSE ? t('respire.msg.pause') : t('respire.msg.turn'));
     }
   }
-  if (v === k && path.length !== n * n - 1) return same(`Le ${k} termine le tracé : couvrez d’abord toutes les autres cases.`);
+  if (v === k && path.length !== n * n - 1) return same(t('respire.msg.last', { k }));
   return { path: [...path, i], changed: true, message: '' };
 }
 

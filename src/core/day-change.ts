@@ -1,9 +1,10 @@
 /** Changement de jour UTC pendant qu'un onglet reste ouvert : détection et heure de la prochaine bascule. */
 
+import { localeOf, t } from '../i18n';
 import { dayKey } from './seed';
 
 /** Message affiché quand le puzzle chargé n'est plus celui du jour. */
-export const DAY_CHANGED_MESSAGE = 'Le puzzle du jour a changé';
+export const dayChangedMessage = (): string => t('day.changed');
 
 /** Vrai si le puzzle chargé (jour UTC `loadedDay`) n'est plus celui du jour UTC courant. */
 export function isStaleDay(loadedDay: string, now: Date = new Date()): boolean {
@@ -23,12 +24,12 @@ export function nextUtcMidnight(now: Date = new Date()): Date {
 }
 
 /** « Prochain puzzle à 01:00 (heure locale) » : minuit UTC exprimé dans le fuseau du navigateur (ou `timeZone`). */
-export function formatNextSwitch(now: Date = new Date(), locale?: string, timeZone?: string): string {
+export function formatNextSwitch(now: Date = new Date(), locale: string = localeOf(), timeZone?: string): string {
   const time = nextUtcMidnight(now).toLocaleTimeString(locale, {
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',
     ...(timeZone ? { timeZone } : {}),
   });
-  return `Prochain puzzle à ${time} (heure locale)`;
+  return t('result.nextSwitch', { time });
 }

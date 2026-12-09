@@ -1,33 +1,46 @@
 /** Saisons et badges : textes accessibles et logique d'affichage (sans DOM), testés à part. */
 
+import { localeOf, t, tn } from '../i18n';
 import type { BadgeId, BadgeMember, EarnedBadge, Season } from './backend';
 
-export const BADGE_INFO: Readonly<Record<BadgeId, { label: string; hint: string }>> = {
-  'streak-7': { label: 'Série de 7 jours', hint: 'Au moins un jeu résolu 7 jours de suite.' },
-  'streak-30': { label: 'Série de 30 jours', hint: 'Au moins un jeu résolu 30 jours de suite.' },
-  'all-games': { label: 'Tous les jeux du jour', hint: 'Les 10 jeux du jour résolus le même jour.' },
-  'first-of-team': { label: 'Premier de l’équipe', hint: 'Première place du classement du jour d’un jeu résolu par au moins 2 membres.' },
+/** Nom et description d'un badge, lus dans la langue courante à chaque accès. */
+function badgeInfoFor(id: BadgeId): { readonly label: string; readonly hint: string } {
+  return {
+    get label() {
+      return t(`badge.${id}`);
+    },
+    get hint() {
+      return t(`badge.${id}.hint`);
+    },
+  };
+}
+
+export const BADGE_INFO: Readonly<Record<BadgeId, { readonly label: string; readonly hint: string }>> = {
+  'streak-7': badgeInfoFor('streak-7'),
+  'streak-30': badgeInfoFor('streak-30'),
+  'all-games': badgeInfoFor('all-games'),
+  'first-of-team': badgeInfoFor('first-of-team'),
 };
 
 export const BADGE_ORDER: readonly BadgeId[] = ['streak-7', 'streak-30', 'all-games', 'first-of-team'];
 
 /** « décembre 2026 » depuis l'identifiant de saison (YYYY-MM), en UTC. */
-export function monthName(id: string, locale = 'fr-FR'): string {
+export function monthName(id: string, locale: string = localeOf()): string {
   const [y, m] = id.split('-').map(Number) as [number, number];
   return new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, 1)));
 }
 
 export function daysLeftText(daysLeft: number): string {
-  if (daysLeft === 0) return 'dernier jour de la saison';
-  return daysLeft === 1 ? '1 jour restant' : `${daysLeft} jours restants`;
+  if (daysLeft === 0) return t('season.lastDay');
+  return tn('season.daysLeft', daysLeft);
 }
 
 export function seasonHeading(s: Season['season']): string {
-  return `Saison de ${monthName(s.id)}, ${daysLeftText(s.daysLeft)}`;
+  return t('season.heading', { month: monthName(s.id), left: daysLeftText(s.daysLeft) });
 }
 
 export function scoringText(sc: Season['scoring']): string {
-  return `Barème par jeu et par jour : 1er ${sc.first} pts, 2e ${sc.second} pts, 3e ${sc.third} pts, autres joueurs ayant résolu ${sc.other} pts. Le mode détendu n’est pas classé.`;
+  return t('season.scoring', { first: sc.first, second: sc.second, third: sc.third, other: sc.other });
 }
 
 /** Badges obtenus dans `after` et absents de `before` : à annoncer. */
@@ -39,17 +52,17 @@ export function newBadges(before: readonly EarnedBadge[], after: readonly Earned
 export function newBadgesAnnouncement(ids: readonly BadgeId[]): string {
   if (ids.length === 0) return '';
   const names = ids.map((id) => BADGE_INFO[id].label).join(', ');
-  return ids.length === 1 ? `Nouveau badge obtenu : ${names}.` : `Nouveaux badges obtenus : ${names}.`;
+  return tn('badge.new', ids.length, { names });
 }
 
 /** Libellé lisible par un lecteur d'écran : nom, état et date d'obtention. */
 export function badgeLabel(id: BadgeId, earned: EarnedBadge | undefined): string {
   const info = BADGE_INFO[id];
-  return earned ? `Badge ${info.label}, obtenu le ${earned.earnedOn}. ${info.hint}` : `Badge ${info.label}, pas encore obtenu. ${info.hint}`;
+  return earned ? t('badge.earned', { label: info.label, date: earned.earnedOn, hint: info.hint }) : t('badge.locked', { label: info.label, hint: info.hint });
 }
 
 /** Badges d'un coéquipier, dans l'ordre fixe, sous forme de texte. */
 export function memberBadgesText(m: BadgeMember): string {
   const ids = BADGE_ORDER.filter((id) => m.badges.some((b) => b.id === id));
-  return ids.length === 0 ? 'aucun badge' : ids.map((id) => BADGE_INFO[id].label).join(', ');
+  return ids.length === 0 ? t('badge.none') : ids.map((id) => BADGE_INFO[id].label).join(', ');
 }

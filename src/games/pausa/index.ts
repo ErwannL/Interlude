@@ -1,4 +1,5 @@
 import type { GameDefinition } from '../../core/game';
+import { type MessageKey, t, tn } from '../../i18n';
 import './pausa.css';
 import { SECTIONS, findConflicts, generate, isSolved, replayClicks, solve, type PausaPuzzle } from './logic';
 
@@ -12,7 +13,6 @@ export interface PausaState {
 
 const HUES = [210, 35, 130, 330, 55, 270, 175, 0, 100];
 const GLYPH = ['', '✕', '🎼'];
-const LABEL = ['vide', 'marque', 'pupitre'];
 /** Trames CSS par zone, pour ne pas dépendre de la couleur seule. */
 const PATTERNS = [
   'none',
@@ -28,7 +28,7 @@ const PATTERNS = [
 
 /** Nom de la section de l'orchestre (zone z). */
 function sectionName(z: number): string {
-  return SECTIONS[z] ?? `n° ${z + 1}`;
+  return SECTIONS[z] === undefined ? t('pausa.sectionN', { n: z + 1 }) : t(`pausa.section.${z}` as MessageKey);
 }
 
 /** Reprise : le journal de clics est rejoué ; sans journal valide, la partie repart de zéro. */
@@ -55,15 +55,11 @@ export const pausaGame: GameDefinition<PausaPuzzle, PausaState> = {
 
     const help = document.createElement('p');
     help.className = 'pausa-help';
-    help.textContent =
-      `Installez ${size} pupitres 🎼 : un par ligne, un par colonne et un par section de l’orchestre (zone colorée). ` +
-      'Deux pupitres ne se touchent jamais, même en diagonale. ' +
-      'Un chiffre sur un siège indique combien de pupitres l’entourent (8 cases voisines) ; on ne pose rien sur un siège. ' +
-      'Flèches pour se déplacer, Espace pour alterner vide, croix, pupitre.';
+    help.textContent = t('pausa.help', { size });
     const grid = document.createElement('div');
     grid.className = 'pausa-grid';
     grid.setAttribute('role', 'group');
-    grid.setAttribute('aria-label', `Grille Pausa ${size} par ${size}`);
+    grid.setAttribute('aria-label', t('pausa.grid', { size }));
     grid.style.setProperty('--n', String(size));
     const status = document.createElement('p');
     status.className = 'pausa-status';
@@ -91,16 +87,17 @@ export const pausaGame: GameDefinition<PausaPuzzle, PausaState> = {
         const bad = conflicts.has(i);
         cell.classList.toggle('conflict', bad);
         const clue = clues[i] as number;
-        const where = `Ligne ${r}, colonne ${c}, section ${sectionName(zones[i] as number)}`;
+        const where = t('pausa.where', { r, c, section: sectionName(zones[i] as number) });
+        const conflict = bad ? t('pausa.conflict') : '';
         cell.setAttribute(
           'aria-label',
           clue >= 0
-            ? `${where} : siège, ${clue} pupitre${clue > 1 ? 's' : ''} autour${bad ? ', en conflit' : ''}`
-            : `${where} : ${LABEL[m]}${bad ? ', en conflit' : ''}`,
+            ? tn('pausa.seat', clue, { where, conflict })
+            : t('pausa.cell', { where, state: t(`pausa.state.${m}` as const), conflict }),
         );
       });
       if (!solved) {
-        status.textContent = `${pieces().length} / ${size} pupitres${conflicts.size > 0 ? ' · conflit signalé' : ''}`;
+        status.textContent = t('pausa.status', { count: pieces().length, size }) + (conflicts.size > 0 ? t('pausa.statusConflict') : '');
       }
     };
 
@@ -159,7 +156,7 @@ export const pausaGame: GameDefinition<PausaPuzzle, PausaState> = {
         callbacks.onState?.({ marks: [...marks], clicks: [...clicks] } satisfies PausaState);
         if (isSolved(puzzle, pieces())) {
           solved = true;
-          status.textContent = 'Bravo, l’orchestre est en place !';
+          status.textContent = t('pausa.win');
           callbacks.onSolved();
         }
       });
@@ -179,7 +176,7 @@ export const pausaGame: GameDefinition<PausaPuzzle, PausaState> = {
     solved = isSolved(puzzle, pieces());
     refresh();
     if (solved) {
-      status.textContent = 'Bravo, l’orchestre est en place !';
+      status.textContent = t('pausa.win');
       callbacks.onSolved();
     }
     container.append(help, grid, status);

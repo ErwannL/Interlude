@@ -1,4 +1,5 @@
 import type { GameCallbacks, GameDefinition, GameInstance, MountOptions } from '../../core/game';
+import { t } from '../../i18n';
 import './cadence.css';
 import { LEAD_IN, accuracy, beatTimes, generate, judge, markerPosition, passed, solve, timingFor } from './logic';
 import type { CadencePuzzle } from './logic';
@@ -36,10 +37,8 @@ function mount(
   root.className = 'cadence' + (reduced ? ' is-static' : '');
 
   const intro = document.createElement('p');
-  const cue = reduced ? 'l’indicateur passe à ●' : 'le marqueur atteint la zone verte';
-  intro.textContent = relaxed
-    ? `Mode détendu : tapez (clic, toucher ou Espace) quand ${cue}. Le rythme est ralenti et les fenêtres sont larges ; visez 70 % de réussite. Ce résultat ne sera pas classé.`
-    : `Tapez (clic, toucher ou Espace) quand ${cue}. Le rythme s’accélère : visez 70 % de réussite.`;
+  const cue = reduced ? t('cadence.cueStatic') : t('cadence.cueMoving');
+  intro.textContent = relaxed ? t('cadence.introRelaxed', { cue }) : t('cadence.introNormal', { cue });
 
   const track = document.createElement('div');
   track.className = 'cadence-track';
@@ -106,12 +105,12 @@ function mount(
     stopLoops();
     finished = true;
     pad.disabled = true;
-    pad.textContent = 'Terminé';
+    pad.textContent = t('cadence.done');
     const pct = Math.round(accuracy(hits, strays, total) * 100);
     const win = passed(hits, strays, total);
     status.textContent = win
-      ? `Bravo ! ${hits} balises sur ${total} (${pct} %).`
-      : `Raté : ${hits} balises sur ${total} (${pct} %). Il fallait 70 %.`;
+      ? t('cadence.win', { hits, total, pct })
+      : t('cadence.lose', { hits, total, pct });
     callbacks.onState?.({ outcome: win ? 'solved' : 'failed', taps } satisfies CadenceState);
     if (win) callbacks.onSolved();
     else callbacks.onFailed?.();
@@ -124,8 +123,8 @@ function mount(
     taps = [];
     running = true;
     startedAt = performance.now();
-    pad.textContent = 'Taper !';
-    status.textContent = 'Préparez-vous…';
+    pad.textContent = t('cadence.tap');
+    status.textContent = t('cadence.ready');
     endTimer = window.setTimeout(finish, endAt);
     frame();
   };
@@ -138,18 +137,18 @@ function mount(
       start();
       return;
     }
-    const t = elapsed();
-    taps.push(Math.round(t));
+    const at = elapsed();
+    taps.push(Math.round(at));
     callbacks.onMove();
-    const j = judge(t, times, tolerance, used);
+    const j = judge(at, times, tolerance, used);
     if (j.hit) {
       used.add(j.index);
       hits++;
-      status.textContent = `Réussi : ${hits} sur ${total}.`;
+      status.textContent = t('cadence.hit', { hits, total });
     } else {
       // Avant la 1re balise, un tap prématuré n'est pas puni.
-      if (t >= LEAD_IN * scale - tolerance) strays++;
-      status.textContent = 'Raté.';
+      if (at >= LEAD_IN * scale - tolerance) strays++;
+      status.textContent = t('cadence.miss');
     }
   };
 
@@ -178,16 +177,16 @@ function mount(
   if (prior) {
     finished = true;
     pad.disabled = true;
-    pad.textContent = 'Terminé';
+    pad.textContent = t('cadence.done');
     if (prior === 'solved') {
-      status.textContent = 'Séquence déjà réussie.';
+      status.textContent = t('cadence.alreadyWon');
       callbacks.onSolved();
     } else {
-      status.textContent = 'Séquence déjà jouée : objectif non atteint.';
+      status.textContent = t('cadence.alreadyLost');
       callbacks.onFailed?.();
     }
   } else {
-    pad.textContent = 'Taper pour commencer';
+    pad.textContent = t('cadence.start');
     pad.focus();
   }
 

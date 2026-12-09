@@ -21,6 +21,8 @@ export default defineConfig({
   reporter: 'list',
   use: {
     baseURL: 'http://localhost:4173',
+    // Les parcours sont écrits pour l'interface française : on ne dépend pas de la langue du navigateur de la machine (voir e2e/anglais.spec.ts pour l'anglais).
+    locale: 'fr-FR',
     viewport: { width: 1280, height: 720 },
     trace: 'off',
     actionTimeout: 30_000, // une action bloquée échoue vite au lieu d'attendre la fin du test
