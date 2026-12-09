@@ -11,6 +11,7 @@ const GAMES: { name: string; control: string }[] = [
   { name: 'Sprint', control: '.sprint-col' },
   { name: 'Cadence', control: '.cadence-pad' },
   { name: 'Passerelles', control: '.pass-island' },
+  { name: 'Esquisse', control: '.esquisse-cell' },
 ];
 
 const isActive = (page: Page, selector: string): Promise<boolean> =>

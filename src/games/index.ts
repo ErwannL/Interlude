@@ -2,6 +2,7 @@ import type { AnyGame } from '../core/game';
 import { cadenceGame } from './cadence';
 import { demoGame } from './demo';
 import { entracteGame } from './entracte';
+import { esquisseGame } from './esquisse';
 import { focusGame } from './focus';
 import { passerellesGame } from './passerelles';
 import { pausaGame } from './pausa';
@@ -22,4 +23,5 @@ export const games: readonly AnyGame[] = [
   sprintGame,
   cadenceGame,
   passerellesGame,
+  esquisseGame,
 ];

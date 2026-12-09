@@ -2,6 +2,7 @@
 import type { DemoPuzzle } from '../../src/games/demo-logic.js';
 import { beatTimes, type CadencePuzzle } from '../../src/games/cadence/logic.js';
 import { solveOne, type EntractePuzzle } from '../../src/games/entracte/logic.js';
+import { solveOne as solveEsquisse, type EsquissePuzzle } from '../../src/games/esquisse/logic.js';
 import type { FocusPuzzle } from '../../src/games/focus/logic.js';
 import { findConflicts, type PausaPuzzle } from '../../src/games/pausa/logic.js';
 import { ACCEPTED } from '../../src/games/relais/accepted.js';
@@ -102,6 +103,12 @@ export function solutionFor(gameId: string, puzzle: unknown): unknown {
       const given = (puzzle as EntractePuzzle).cells;
       // Vide -> soleil (1 clic) -> lune (2 clics).
       return { clicks: cells.flatMap((v, i) => (given[i] !== -1 ? [] : v === 0 ? [i] : [i, i])) };
+    }
+    case 'esquisse': {
+      const image = solveEsquisse(puzzle as EsquissePuzzle);
+      if (!image) throw new Error('esquisse : aucune solution');
+      // Un clic par case noire.
+      return { clicks: image.flatMap((v, i) => (v === 1 ? [i] : [])) };
     }
     case 'pausa':
       return solvePausa(puzzle as PausaPuzzle);

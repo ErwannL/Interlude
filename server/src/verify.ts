@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { createRng, dailySeed } from '../../src/core/seed.js';
 import { END_GRACE, beatTimes, evaluateTaps, generate as generateCadence } from '../../src/games/cadence/logic.js';
 import { generate as generateDemo } from '../../src/games/demo-logic.js';
+import { MAX_CLICKS as ESQUISSE_MAX_CLICKS, generate as generateEsquisse, isSolved as esquisseSolved, replayClicks as replayEsquisse } from '../../src/games/esquisse/logic.js';
 import { MAX_CLICKS as ENTRACTE_MAX_CLICKS, generate as generateEntracte, isSolved as entracteSolved, replayClicks as replayEntracte } from '../../src/games/entracte/logic.js';
 import { MAX_FLIPS, generate as generateFocus, replayFlips } from '../../src/games/focus/logic.js';
 import { MAX_ACTIONS as PASSERELLES_MAX_ACTIONS, generate as generatePasserelles, isSolved as passerellesSolved, replayActions as replayPasserelles } from '../../src/games/passerelles/logic.js';
@@ -41,6 +42,8 @@ export const MIN_SOLVE_MS: Readonly<Record<GameId, number>> = {
   cadence: 10_000,
   // 10 à 16 îlots, au moins une vingtaine de ponts à poser.
   passerelles: 8_000,
+  // Au moins une trentaine de cases à noircir.
+  esquisse: 12_000,
 };
 
 export interface Verified {
@@ -65,6 +68,7 @@ const GENERATORS: Readonly<Record<GameId, (rng: ReturnType<typeof createRng>) =>
   sprint: generateSprint,
   cadence: generateCadence,
   passerelles: (rng) => generatePasserelles(rng),
+  esquisse: (rng) => generateEsquisse(rng),
 };
 
 const CACHE_MAX = 64;
@@ -96,6 +100,7 @@ const SCHEMAS = {
   }),
   passerelles: z.object({ actions: z.array(int.min(-1).max(999)).max(PASSERELLES_MAX_ACTIONS) }),
   cadence: z.object({ outcome: z.enum(['solved', 'failed']), taps: z.array(z.number().finite().min(0).max(120_000)).max(300) }),
+  esquisse: z.object({ clicks: z.array(int.min(0).max(99)).max(ESQUISSE_MAX_CLICKS) }),
 } as const satisfies Record<GameId, z.ZodType>;
 
 const clamp = (v: number, min: number): number => Math.min(MAX_MOVES, Math.max(min, v));
@@ -122,6 +127,13 @@ export function verifySolution(gameId: GameId, date: string, solution: unknown, 
       const { clicks } = data as z.infer<typeof SCHEMAS.entracte>;
       const cells = replayEntracte(p, clicks);
       if (!cells || !entracteSolved(cells, p.size)) return null;
+      return { moves: clicks.length, penaltyMs: 0, minMs: base };
+    }
+    case 'esquisse': {
+      const p = puzzle as ReturnType<typeof generateEsquisse>;
+      const { clicks } = data as z.infer<typeof SCHEMAS.esquisse>;
+      const marks = replayEsquisse(p, clicks);
+      if (!marks || !esquisseSolved(p, marks)) return null;
       return { moves: clicks.length, penaltyMs: 0, minMs: base };
     }
     case 'pausa': {

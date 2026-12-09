@@ -10,6 +10,7 @@ export const GAME_IDS = [
   'sprint',
   'cadence',
   'passerelles',
+  'esquisse',
 ] as const;
 
 export type GameId = (typeof GAME_IDS)[number];

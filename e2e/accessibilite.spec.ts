@@ -12,7 +12,7 @@ const WIDTHS = [
   { label: '1280 px', width: 1280, height: 800 },
   { label: '360 px', width: 360, height: 640 },
 ];
-const GAMES = ['Pausa', 'Respire', 'Entracte', 'Sidequest', 'Sprint', 'Relais', 'Focus', 'Cadence', 'Passerelles'];
+const GAMES = ['Pausa', 'Respire', 'Entracte', 'Sidequest', 'Sprint', 'Relais', 'Focus', 'Cadence', 'Esquisse', 'Passerelles'];
 
 async function audit(page: Page, where: string): Promise<void> {
   const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
@@ -36,7 +36,7 @@ for (const theme of THEMES) {
         }
       });
 
-      test('connecté : accueil, 9 jeux, résultat, Équipe', async ({ page }) => {
+      test('connecté : accueil, 10 jeux, résultat, Équipe', async ({ page }) => {
         test.setTimeout(90_000);
         await login(page);
         await expect(page.getByRole('heading', { name: 'Interlude', level: 1 })).toBeVisible();

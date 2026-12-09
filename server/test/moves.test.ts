@@ -10,6 +10,7 @@ import type { GameId } from '../src/games.js';
 import { COLUMNS, MAX_PLACEMENTS } from '../../src/games/sprint/logic.js';
 import { MAX_FLIPS } from '../../src/games/focus/logic.js';
 import { MAX_CLICKS as PAUSA_MAX } from '../../src/games/pausa/logic.js';
+import { MAX_CLICKS as ESQUISSE_MAX } from '../../src/games/esquisse/logic.js';
 import { MAX_CLICKS as ENTRACTE_MAX } from '../../src/games/entracte/logic.js';
 import { MAX_ACTIONS, RESET, UNDO } from '../../src/games/respire/logic.js';
 import { MAX_ACTIONS as PASSERELLES_MAX, RESET as PASSERELLES_RESET, crossingsOf, edgesOf } from '../../src/games/passerelles/logic.js';
@@ -25,6 +26,7 @@ describe('coups dérivés du journal : journal valide accepté, compte du client
   it.each([
     ['entracte', 'clicks'],
     ['pausa', 'clicks'],
+    ['esquisse', 'clicks'],
     ['respire', 'actions'],
     ['passerelles', 'actions'],
   ] as const)('%s : coups = longueur du journal', (g, key) => {
@@ -80,10 +82,11 @@ describe('coups dérivés du journal : journal valide accepté, compte du client
 
 describe('coups dérivés du journal : journal truqué refusé', () => {
   it('pausa et entracte : clic hors grille, clic après la résolution, état sans journal', () => {
-    for (const g of ['pausa', 'entracte'] as const) {
+    for (const g of ['pausa', 'entracte', 'esquisse'] as const) {
       const { clicks } = good(g) as { clicks: number[] };
       expect(check(g, { clicks: [...clicks, 0] }), g).toBeNull();
       expect(check(g, { clicks: [...clicks.slice(0, -1), 400] }), g).toBeNull();
+      expect(check(g, { clicks: [...clicks.slice(0, -1), -1] }), g).toBeNull();
       expect(check(g, { clicks: clicks.slice(0, -1) }), g).toBeNull();
       expect(check(g, { marks: [] }), g).toBeNull();
       expect(check(g, [0, 1]), g).toBeNull();
@@ -127,6 +130,7 @@ describe('coups dérivés du journal : journal trop gros refusé', () => {
     expect(check('sprint', { log: new Array(MAX_PLACEMENTS + 1).fill([0, 0]) })).toBeNull();
     expect(check('pausa', { clicks: big(PAUSA_MAX + 1) })).toBeNull();
     expect(check('entracte', { clicks: big(ENTRACTE_MAX + 1) })).toBeNull();
+    expect(check('esquisse', { clicks: big(ESQUISSE_MAX + 1) })).toBeNull();
     expect(check('respire', { actions: big(MAX_ACTIONS + 1) })).toBeNull();
     expect(check('passerelles', { actions: big(PASSERELLES_MAX + 1) })).toBeNull();
     expect(check('sidequest', { guesses: big(7).map(() => 'ABORD') })).toBeNull();

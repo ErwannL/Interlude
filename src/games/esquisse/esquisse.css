@@ -1,0 +1,56 @@
+.esquisse-grid {
+  --n: 10;
+  --gap: clamp(0.1rem, 0.6vw, 0.2rem);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  width: min(100%, 30rem);
+  margin: 1rem auto;
+}
+.esquisse-row { display: flex; gap: var(--gap); align-items: stretch; }
+.esquisse-corner { flex: 0 0 2.4rem; }
+.esquisse-clue {
+  color: var(--fg);
+  font-size: clamp(0.7rem, 2.6vw, 0.95rem);
+  font-weight: 600;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.esquisse-clue-col {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  text-align: center;
+}
+.esquisse-clue-row {
+  flex: 0 0 2.4rem;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 0.25rem;
+  white-space: nowrap;
+}
+/* Ligne ou colonne dont les cases noires respectent déjà l'indice : atténuée et barrée (motif, pas seulement la couleur). */
+.esquisse-clue[data-done='true'] { color: var(--muted); text-decoration: line-through; }
+.esquisse-gridcell { flex: 1 1 0; min-width: 0; display: flex; }
+.esquisse-cell {
+  width: 100%;
+  aspect-ratio: 1;
+  min-width: 0;
+  padding: 0;
+  font: inherit;
+  font-size: clamp(0.9rem, 4vw, 1.4rem);
+  line-height: 1;
+  color: var(--muted);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 0.2rem;
+  cursor: pointer;
+}
+.esquisse-cell[data-mark='1'] { background: var(--fg); border-color: var(--fg); }
+.esquisse-cell[data-mark='2'] { font-weight: 700; }
+.esquisse-cell:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; z-index: 1; }
+.esquisse-rule { text-align: center; margin: 0; }
