@@ -13,50 +13,70 @@ import { MAX_CLICKS as PAUSA_MAX } from '../../src/games/pausa/logic.js';
 import { MAX_CLICKS as ESQUISSE_MAX } from '../../src/games/esquisse/logic.js';
 import { MAX_CLICKS as ENTRACTE_MAX } from '../../src/games/entracte/logic.js';
 import { MAX_ACTIONS, RESET, UNDO } from '../../src/games/respire/logic.js';
+import { MAX_ACTIONS as PASSERELLES_MAX, RESET as PASSERELLES_RESET, crossingsOf, edgesOf } from '../../src/games/passerelles/logic.js';
+import type { PasserellesPuzzle } from '../../src/games/passerelles/logic.js';
 import type { RespirePuzzle } from '../../src/games/respire/logic.js';
 import type { FocusPuzzle } from '../../src/games/focus/logic.js';
 
 const DAY = '2026-12-09';
 const good = (g: GameId) => solutionFor(g, puzzleFor(g, DAY)) as Record<string, unknown[]>;
-const check = (g: GameId, s: unknown, forged = 1) => verifySolution(g, DAY, s, forged);
+const check = (g: GameId, s: unknown) => verifySolution(g, DAY, s);
 
-describe('coups dérivés du journal : journal valide accepté, compte du client ignoré', () => {
+describe('coups dérivés du journal : journal valide accepté', () => {
   it.each([
     ['entracte', 'clicks'],
     ['pausa', 'clicks'],
     ['esquisse', 'clicks'],
     ['respire', 'actions'],
+    ['passerelles', 'actions'],
   ] as const)('%s : coups = longueur du journal', (g, key) => {
     const s = good(g);
-    for (const forged of [0, 1, 99_999]) expect(check(g, s, forged)?.moves).toBe(s[key]?.length);
+    expect(check(g, s)?.moves).toBe(s[key]?.length);
+  });
+
+  it('passerelles : action sans effet, reset utile, croisement, action après la résolution, liaison inconnue', () => {
+    const { actions } = good('passerelles') as { actions: number[] };
+    const p = puzzleFor('passerelles', DAY) as PasserellesPuzzle;
+    expect(check('passerelles', { actions: [...actions, actions[0] as number] })).toBeNull(); // après la résolution
+    expect(check('passerelles', { actions: [PASSERELLES_RESET, ...actions] })).toBeNull(); // reset à vide
+    expect(check('passerelles', { actions: [edgesOf(p).length, ...actions] })).toBeNull(); // liaison inconnue
+    expect(check('passerelles', { actions: [-2, ...actions] })).toBeNull();
+    expect(check('passerelles', { actions: [actions[0] as number, PASSERELLES_RESET, ...actions] })?.moves).toBe(actions.length + 1);
+    // Un tour complet 0 -> 1 -> 2 -> 0 sur une liaison : 3 coups de plus, même plan final.
+    const k = actions[0] as number;
+    expect(check('passerelles', { actions: [k, k, k, ...actions] })?.moves).toBe(actions.length + 3);
+    // Poser un pont qui en croise un autre est refusé.
+    const cross = crossingsOf(p);
+    const a = cross.findIndex((c) => c.length > 0);
+    if (a >= 0) expect(check('passerelles', { actions: [a, cross[a]![0] as number, ...actions] })).toBeNull();
   });
 
   it('focus : coups = paires retournées (2 retournements), mauvaises paires comprises', () => {
     const { flips } = good('focus') as { flips: number[] };
-    expect(check('focus', { flips }, 1)?.moves).toBe(8);
+    expect(check('focus', { flips })?.moves).toBe(8);
     const cards = (puzzleFor('focus', DAY) as FocusPuzzle).cards;
     const a = flips[0] as number; // une carte de la première paire
     const other = cards.findIndex((c, i) => c !== cards[a] && !flips.slice(0, 2).includes(i));
     // Un essai raté (a, other) intercalé avant le jeu parfait : +1 coup, calculé par le serveur.
     const withMiss = [a, other, ...flips];
-    expect(check('focus', { flips: withMiss }, 1)?.moves).toBe(9);
+    expect(check('focus', { flips: withMiss })?.moves).toBe(9);
   });
 
   it('sprint : coups = rangements tentés, pénalité = 5 s par erreur', () => {
     const { log } = good('sprint') as { log: [number, number][] };
     const [id, col] = log[0] as [number, number];
-    const v = check('sprint', { log: [[id, (col + 1) % COLUMNS.length], [id, (col + 2) % COLUMNS.length], ...log] }, 1);
+    const v = check('sprint', { log: [[id, (col + 1) % COLUMNS.length], [id, (col + 2) % COLUMNS.length], ...log] });
     expect(v).toMatchObject({ moves: log.length + 2, penaltyMs: 10_000 });
-    expect(check('sprint', { log }, 99)).toMatchObject({ moves: log.length, penaltyMs: 0 });
+    expect(check('sprint', { log })).toMatchObject({ moves: log.length, penaltyMs: 0 });
   });
 
   it('sidequest, relais, cadence : coups = essais, étapes, taps (déjà dérivés)', () => {
     const sq = { guesses: good('sidequest')['guesses'] };
-    expect(check('sidequest', sq, 99)?.moves).toBe(1);
+    expect(check('sidequest', sq)?.moves).toBe(1);
     const chain = good('relais')['chain'] as string[];
-    expect(check('relais', { chain }, 1)?.moves).toBe(chain.length - 1);
+    expect(check('relais', { chain })?.moves).toBe(chain.length - 1);
     const taps = good('cadence')['taps'] as number[];
-    expect(check('cadence', { outcome: 'solved', taps }, 1)?.moves).toBe(taps.length);
+    expect(check('cadence', { outcome: 'solved', taps })?.moves).toBe(taps.length);
   });
 });
 
@@ -112,6 +132,7 @@ describe('coups dérivés du journal : journal trop gros refusé', () => {
     expect(check('entracte', { clicks: big(ENTRACTE_MAX + 1) })).toBeNull();
     expect(check('esquisse', { clicks: big(ESQUISSE_MAX + 1) })).toBeNull();
     expect(check('respire', { actions: big(MAX_ACTIONS + 1) })).toBeNull();
+    expect(check('passerelles', { actions: big(PASSERELLES_MAX + 1) })).toBeNull();
     expect(check('sidequest', { guesses: big(7).map(() => 'ABORD') })).toBeNull();
     expect(check('relais', { chain: big(61).map(() => 'PAIN') })).toBeNull();
     expect(check('cadence', { outcome: 'solved', taps: big(301) })).toBeNull();

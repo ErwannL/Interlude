@@ -1,6 +1,5 @@
 /** Liste serveur des jeux acceptés (doit rester alignée sur src/games/index.ts). */
 export const GAME_IDS = [
-  'demo',
   'entracte',
   'pausa',
   'sidequest',
@@ -9,6 +8,7 @@ export const GAME_IDS = [
   'respire',
   'sprint',
   'cadence',
+  'passerelles',
   'esquisse',
 ] as const;
 

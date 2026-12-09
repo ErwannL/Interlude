@@ -47,12 +47,12 @@ Revalidation : Interlude rappelle `/me` avec le jeton au plus toutes les 5 min (
 
 ```json
 {
-  "user":  { "id": "string (1..200)", "displayName": "string (1..200)" },
+  "user":  { "id": "string (1..128, imprimable)", "displayName": "string (1..200)" },
   "board": { "id": "string (1..200)", "name": "string (1..200)" }
 }
 ```
 
-- `user.id` : identifiant stable de l'utilisateur Orqea (clé de ses résultats, séries et défis).
+- `user.id` : identifiant stable de l'utilisateur Orqea, 1 à 128 caractères imprimables (aucun caractère de contrôle ; au-delà, Interlude répond 502) (clé de ses résultats, séries et défis).
 - `user.displayName` : nom affiché (Interlude le nettoie et le tronque à 24 caractères).
 - `board.id` / `board.name` : l'équipe d'Interlude (voir §4). Deux utilisateurs avec le même `board.id` partagent classement, fil et défis.
 

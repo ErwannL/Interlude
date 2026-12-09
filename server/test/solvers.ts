@@ -1,5 +1,4 @@
 /** Solveurs de test : produisent l'état final (tel qu'émis par `onState`) qui résout le puzzle d'un jeu. */
-import type { DemoPuzzle } from '../../src/games/demo-logic.js';
 import { beatTimes, type CadencePuzzle } from '../../src/games/cadence/logic.js';
 import { solveOne, type EntractePuzzle } from '../../src/games/entracte/logic.js';
 import { solveOne as solveEsquisse, type EsquissePuzzle } from '../../src/games/esquisse/logic.js';
@@ -7,6 +6,7 @@ import type { FocusPuzzle } from '../../src/games/focus/logic.js';
 import { findConflicts, type PausaPuzzle } from '../../src/games/pausa/logic.js';
 import { ACCEPTED } from '../../src/games/relais/accepted.js';
 import { validateStep, type RelaisPuzzle } from '../../src/games/relais/logic.js';
+import { solveOne as solvePasserellesOne, type PasserellesPuzzle } from '../../src/games/passerelles/logic.js';
 import { isSolved as respireSolved, neighbors, type RespirePuzzle } from '../../src/games/respire/logic.js';
 import type { SidequestPuzzle } from '../../src/games/sidequest/logic.js';
 import { COLUMNS, type SprintPuzzle } from '../../src/games/sprint/logic.js';
@@ -94,8 +94,6 @@ function solveRelais(p: RelaisPuzzle): { chain: string[] } {
 /** État final qui résout `puzzle` pour `gameId`. */
 export function solutionFor(gameId: string, puzzle: unknown): unknown {
   switch (gameId) {
-    case 'demo':
-      return { guess: (puzzle as DemoPuzzle).target };
     case 'entracte': {
       const cells = solveOne(puzzle as EntractePuzzle);
       if (!cells) throw new Error('entracte : aucune solution');
@@ -113,6 +111,12 @@ export function solutionFor(gameId: string, puzzle: unknown): unknown {
       return solvePausa(puzzle as PausaPuzzle);
     case 'respire':
       return solveRespire(puzzle as RespirePuzzle);
+    case 'passerelles': {
+      const bridges = solvePasserellesOne(puzzle as PasserellesPuzzle);
+      if (!bridges) throw new Error('passerelles : aucune solution');
+      // Un clic par pont : liaison jouée autant de fois que de ponts (0 -> 1 -> 2).
+      return { actions: bridges.flatMap((w, k) => Array.from({ length: w }, () => k)) };
+    }
     case 'sidequest':
       return { guesses: [(puzzle as SidequestPuzzle).target] };
     case 'relais':

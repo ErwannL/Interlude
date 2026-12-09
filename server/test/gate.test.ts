@@ -15,7 +15,9 @@ afterAll(async () => {
   await h.close();
 });
 
-const GAME_NAMES = /Pausa|Respire|Entracte|Sidequest|Sprint|Relais|Focus|Cadence|Esquisse|Demo/;
+const GAME_NAMES = /Pausa|Respire|Entracte|Sidequest|Sprint|Relais|Focus|Cadence|Esquisse|Passerelles/;
+
+const TEN_GAMES = ['Pausa', 'Respire', 'Entracte', 'Sidequest', 'Sprint', 'Relais', 'Focus', 'Cadence', 'Esquisse', 'Passerelles'];
 
 describe('sans session : écran « Interlude s’ouvre depuis Orqea » uniquement', () => {
   it('/ : l’écran, avec bouton Ouvrir Orqea et liens légaux, sans nom de jeu', async () => {
@@ -28,6 +30,7 @@ describe('sans session : écran « Interlude s’ouvre depuis Orqea » uniquemen
     expect(r.text).toContain('href="/mentions-legales"');
     expect(r.text).toContain('href="/confidentialite"');
     expect(r.text).not.toMatch(GAME_NAMES);
+    for (const name of TEN_GAMES) expect(r.text, name).not.toContain(name);
     expect(r.text).not.toContain('2 à 5 minutes');
     expect(r.text).toContain('<meta name="robots" content="noindex, nofollow">');
     // Ne laisse fuiter ni le fichier du build, ni ses ressources.

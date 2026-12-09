@@ -5,5 +5,5 @@
     "rootDir": "..",
     "outDir": "../dist-server"
   },
-  "include": ["src", "../src/core/seed.ts", "../src/ui/legal.ts", "../src/games/*/logic.ts", "../src/games/demo-logic.ts"]
+  "include": ["src", "../src/core/seed.ts", "../src/ui/legal.ts", "../src/games/*/logic.ts"]
 }

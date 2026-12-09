@@ -384,8 +384,26 @@ export class Store {
   // --- RGPD -----------------------------------------------------------------
 
   /** Toutes les données du joueur, dans toutes les équipes où il a joué (l'identifiant Orqea est unique). */
-  exportUser(userId: string): { results: Row[]; starts: Row[]; challengeStarts: Row[]; feed: Row[]; challengesSent: Row[]; challengesAnswered: Row[] } {
+  exportUser(userId: string): {
+    sessions: Row[];
+    results: Row[];
+    starts: Row[];
+    challengeStarts: Row[];
+    feed: Row[];
+    challengesSent: Row[];
+    challengesAnswered: Row[];
+  } {
     return {
+      // Sessions : champs non secrets uniquement. `id_hash` (empreinte du cookie) et `sealed_token` (jeton Orqea scellé) ne sortent jamais.
+      sessions: this.all(
+        'SELECT team_id AS teamId, team_name AS teamName, display_name AS displayName, created_at AS createdAt, expires_at AS expiresAt, last_validated_at AS lastValidatedAt FROM sessions WHERE user_id = ? ORDER BY created_at, team_id',
+        userId,
+      ).map((r) => ({
+        ...r,
+        createdAt: new Date(num(r['createdAt'])).toISOString(),
+        expiresAt: new Date(num(r['expiresAt'])).toISOString(),
+        lastValidatedAt: num(r['lastValidatedAt']) > 0 ? new Date(num(r['lastValidatedAt'])).toISOString() : null,
+      })),
       results: this.all(
         'SELECT team_id AS teamId, game_id AS gameId, date, time_ms AS timeMs, moves, solved, created_at AS createdAt FROM results WHERE user_id = ? ORDER BY date, game_id, team_id',
         userId,

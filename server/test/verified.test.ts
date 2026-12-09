@@ -66,7 +66,6 @@ describe('classement vérifié : solution acceptée pour chaque jeu', () => {
 
 describe('classement vérifié : solutions refusées (422 invalid_solution)', () => {
   const corrupt: Record<GameId, (good: unknown) => unknown> = {
-    demo: (g) => ({ guess: ((g as { guess: number }).guess % 9) + 1 }),
     entracte: (g) => ({ clicks: (g as { clicks: number[] }).clicks.slice(1) }),
     pausa: (g) => ({ clicks: (g as { clicks: number[] }).clicks.slice(2) }),
     respire: (g) => ({ actions: [...(g as { actions: number[] }).actions].reverse() }),
@@ -82,6 +81,7 @@ describe('classement vérifié : solutions refusées (422 invalid_solution)', ()
     },
     sprint: (g) => ({ log: (g as { log: unknown[] }).log.slice(1) }),
     cadence: () => ({ outcome: 'solved', taps: [] }),
+    passerelles: (g) => ({ actions: (g as { actions: number[] }).actions.slice(1) }),
     esquisse: (g) => ({ clicks: (g as { clicks: number[] }).clicks.slice(1) }),
   };
 
@@ -200,10 +200,10 @@ describe('classement vérifié : rejeu, départ manquant, trop rapide', () => {
   it('refuse un résultat trop rapide (422 too_fast) et accepte exactement le plancher', async () => {
     const steps = (solutionOf('relais', DAY) as { chain: string[] }).chain.length - 1;
     const floors: Partial<Record<GameId, number>> = {
-      demo: 0,
       entracte: minSolveMs.entracte,
       pausa: minSolveMs.pausa,
       respire: minSolveMs.respire,
+      passerelles: minSolveMs.passerelles,
       sidequest: minSolveMs.sidequest,
       relais: minSolveMs.relais * steps,
       focus: minSolveMs.focus,
@@ -259,11 +259,25 @@ describe('classement vérifié : rejeu, départ manquant, trop rapide', () => {
 });
 
 describe('classement vérifié : RGPD', () => {
+  it('l\'export contient les sessions (champs non secrets), jamais le jeton scellé ni l\'empreinte du cookie', async () => {
+    const p = await newPlayer();
+    const res = await h.req('GET', '/api/me/export', { cookie: p.cookie });
+    const exp = res.body as { sessions: Record<string, unknown>[] };
+    expect(exp.sessions).toHaveLength(1);
+    expect(Object.keys(exp.sessions[0] as object).sort()).toEqual(['createdAt', 'displayName', 'expiresAt', 'lastValidatedAt', 'teamId', 'teamName']);
+    expect(exp.sessions[0]).toMatchObject({ teamId: 'b1' });
+    const sid = p.cookie.split('=')[1] as string;
+    expect(res.text).not.toContain(sid);
+    expect(res.text.toLowerCase()).not.toContain('sealed');
+    const row = h.store.exportUser(p.id).sessions[0] as Record<string, unknown>;
+    expect(row['createdAt']).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+  });
+
   it('l\'export contient les départs, la suppression les efface', async () => {
     const p = await newPlayer();
-    await play(h, p.cookie, { gameId: 'demo' });
+    await play(h, p.cookie, { gameId: 'entracte' });
     const exp = (await h.req('GET', '/api/me/export', { cookie: p.cookie })).body as { starts: unknown[] };
-    expect(exp.starts).toEqual([{ teamId: 'b1', gameId: 'demo', date: DAY, startedAt: `${DAY}T12:00:00.000Z` }]);
+    expect(exp.starts).toEqual([{ teamId: 'b1', gameId: 'entracte', date: DAY, startedAt: `${DAY}T12:00:00.000Z` }]);
     expect((await h.req('DELETE', '/api/me', { cookie: p.cookie })).status).toBe(204);
     expect(h.store.exportUser(p.id).starts).toEqual([]);
   });

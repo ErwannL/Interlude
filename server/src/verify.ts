@@ -6,17 +6,16 @@
 import { z } from 'zod';
 import { createRng, dailySeed } from '../../src/core/seed.js';
 import { END_GRACE, beatTimes, evaluateTaps, generate as generateCadence } from '../../src/games/cadence/logic.js';
-import { generate as generateDemo } from '../../src/games/demo-logic.js';
 import { MAX_CLICKS as ESQUISSE_MAX_CLICKS, generate as generateEsquisse, isSolved as esquisseSolved, replayClicks as replayEsquisse } from '../../src/games/esquisse/logic.js';
 import { MAX_CLICKS as ENTRACTE_MAX_CLICKS, generate as generateEntracte, isSolved as entracteSolved, replayClicks as replayEntracte } from '../../src/games/entracte/logic.js';
 import { MAX_FLIPS, generate as generateFocus, replayFlips } from '../../src/games/focus/logic.js';
+import { MAX_ACTIONS as PASSERELLES_MAX_ACTIONS, generate as generatePasserelles, isSolved as passerellesSolved, replayActions as replayPasserelles } from '../../src/games/passerelles/logic.js';
 import { MAX_CLICKS as PAUSA_MAX_CLICKS, generate as generatePausa, isSolved as pausaSolved, replayClicks as replayPausa } from '../../src/games/pausa/logic.js';
 import { generate as generateRelais, validateStep } from '../../src/games/relais/logic.js';
 import { MAX_ACTIONS, generate as generateRespire, isSolved as respireSolved, replayActions } from '../../src/games/respire/logic.js';
 import { MAX_TRIES, WORD_LENGTH, generate as generateSidequest } from '../../src/games/sidequest/logic.js';
 import { isAccepted } from '../../src/games/sidequest/words.js';
 import { MAX_PLACEMENTS, PENALTY_SECONDS, COLUMNS, generate as generateSprint, replayPlacements } from '../../src/games/sprint/logic.js';
-import { MAX_MOVES } from './games.js';
 import type { GameId } from './games.js';
 
 /**
@@ -25,8 +24,6 @@ import type { GameId } from './games.js';
  * humain a joué (voir README, « Classement vérifié »). Pour certains jeux le plancher dépend de la partie (voir `minSolveMs`).
  */
 export const MIN_SOLVE_MS: Readonly<Record<GameId, number>> = {
-  // Jeu gabarit : un clic suffit, aucun plancher (sert aux tests e2e).
-  demo: 0,
   entracte: 10_000,
   pausa: 8_000,
   respire: 6_000,
@@ -39,6 +36,8 @@ export const MIN_SOLVE_MS: Readonly<Record<GameId, number>> = {
   sprint: 1_000,
   // Au moins la durée de la séquence (voir `minSolveMs`).
   cadence: 10_000,
+  // 10 à 16 îlots, au moins une vingtaine de ponts à poser.
+  passerelles: 8_000,
   // Au moins une trentaine de cases à noircir.
   esquisse: 12_000,
 };
@@ -55,7 +54,6 @@ export interface Verified {
 // --- Puzzle du jour (mis en cache : la génération peut coûter plusieurs centaines de ms) -----------
 
 const GENERATORS: Readonly<Record<GameId, (rng: ReturnType<typeof createRng>) => unknown>> = {
-  demo: generateDemo,
   entracte: (rng) => generateEntracte(rng),
   pausa: (rng) => generatePausa(rng),
   respire: (rng) => generateRespire(rng),
@@ -64,6 +62,7 @@ const GENERATORS: Readonly<Record<GameId, (rng: ReturnType<typeof createRng>) =>
   focus: generateFocus,
   sprint: generateSprint,
   cadence: generateCadence,
+  passerelles: (rng) => generatePasserelles(rng),
   esquisse: (rng) => generateEsquisse(rng),
 };
 
@@ -83,7 +82,6 @@ export function puzzleFor(gameId: GameId, date: string): unknown {
 
 const int = z.number().int();
 const SCHEMAS = {
-  demo: z.object({ guess: int }),
   // Journaux de coups : le serveur rejoue le journal depuis la grille du jour ; tout autre champ de l'état est ignoré.
   entracte: z.object({ clicks: z.array(int.min(0).max(399)).max(ENTRACTE_MAX_CLICKS) }),
   pausa: z.object({ clicks: z.array(int.min(0).max(399)).max(PAUSA_MAX_CLICKS) }),
@@ -94,17 +92,16 @@ const SCHEMAS = {
   sprint: z.object({
     log: z.array(z.tuple([int.min(0).max(999), int.min(0).max(COLUMNS.length - 1)])).max(MAX_PLACEMENTS),
   }),
+  passerelles: z.object({ actions: z.array(int.min(-1).max(999)).max(PASSERELLES_MAX_ACTIONS) }),
   cadence: z.object({ outcome: z.enum(['solved', 'failed']), taps: z.array(z.number().finite().min(0).max(120_000)).max(300) }),
   esquisse: z.object({ clicks: z.array(int.min(0).max(99)).max(ESQUISSE_MAX_CLICKS) }),
 } as const satisfies Record<GameId, z.ZodType>;
 
-const clamp = (v: number, min: number): number => Math.min(MAX_MOVES, Math.max(min, v));
-
 /**
  * Vérifie l'état final `solution` pour le puzzle `(gameId, date)`. Renvoie null si l'état n'est pas une solution.
- * Les coups sont déduits du journal de coups pour tous les jeux sauf Demo (jeu gabarit) : `clientMoves` ne sert qu'à lui.
+ * Les coups sont toujours déduits du journal de coups (le compteur du client n'est jamais lu).
  */
-export function verifySolution(gameId: GameId, date: string, solution: unknown, clientMoves: number): Verified | null {
+export function verifySolution(gameId: GameId, date: string, solution: unknown): Verified | null {
   const parsed = SCHEMAS[gameId].safeParse(solution);
   if (!parsed.success) return null;
   const data: unknown = parsed.data;
@@ -112,11 +109,6 @@ export function verifySolution(gameId: GameId, date: string, solution: unknown, 
   const base = MIN_SOLVE_MS[gameId];
 
   switch (gameId) {
-    case 'demo': {
-      const p = puzzle as ReturnType<typeof generateDemo>;
-      const { guess } = data as z.infer<typeof SCHEMAS.demo>;
-      return guess === p.target ? { moves: clamp(clientMoves, 1), penaltyMs: 0, minMs: base } : null;
-    }
     case 'entracte': {
       const p = puzzle as ReturnType<typeof generateEntracte>;
       const { clicks } = data as z.infer<typeof SCHEMAS.entracte>;
@@ -143,6 +135,13 @@ export function verifySolution(gameId: GameId, date: string, solution: unknown, 
       const { actions } = data as z.infer<typeof SCHEMAS.respire>;
       const replay = replayActions(p, actions);
       if (!replay || !respireSolved(p, replay.path)) return null;
+      return { moves: replay.moves, penaltyMs: 0, minMs: base };
+    }
+    case 'passerelles': {
+      const p = puzzle as ReturnType<typeof generatePasserelles>;
+      const { actions } = data as z.infer<typeof SCHEMAS.passerelles>;
+      const replay = replayPasserelles(p, actions);
+      if (!replay || !passerellesSolved(p, replay.bridges)) return null;
       return { moves: replay.moves, penaltyMs: 0, minMs: base };
     }
     case 'sidequest': {
