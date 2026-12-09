@@ -45,7 +45,7 @@ export interface GameMeta {
 export const GAME_BLURBS: Readonly<Record<string, string>> = {
   pausa: 'Installez les pupitres de l’orchestre : un par ligne, colonne et section, jamais voisins, selon les chiffres des sièges.',
   respire: 'Reliez des points numérotés en un seul tracé qui couvre toute la grille.',
-  entracte: 'Remplissez la grille de deux symboles sans jamais en aligner trois identiques.',
+  entracte: 'Remplissez la portée de deux notes, ♩ et ♪, sans jamais en aligner trois identiques, selon le nombre de ♩ de chaque ligne et colonne.',
   sidequest: 'Trouvez le mot caché en un nombre d’essais limité, guidé par des indices de proximité.',
   sprint: 'Rangez les cartes de tâches dans la bonne colonne du kanban, le plus vite possible.',
   relais: 'Passez d’un mot à un autre en ne changeant qu’une lettre à la fois.',

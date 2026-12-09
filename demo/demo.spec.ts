@@ -204,8 +204,8 @@ const GAMES: { id: string; label: RegExp; play: Play }[] = [
       for (const [k, i] of todo.entries()) {
         if (k === todo.length - 1) await until(page, openedAt, MIN_SOLVE_MS.entracte);
         const cell = page.locator('.entracte-cell').nth(i);
-        await cell.click(); // ☀
-        if (sol[i] === 1) await cell.click(); // ☾
+        await cell.click(); // ♩
+        if (sol[i] === 1) await cell.click(); // ♪
         await beat(page, 180);
         if (k === Math.floor(todo.length / 2)) await shot(page, `${name}-en-cours`);
       }

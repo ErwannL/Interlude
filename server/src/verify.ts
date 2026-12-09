@@ -114,7 +114,7 @@ export function verifySolution(gameId: GameId, date: string, solution: unknown, 
       const p = puzzle as ReturnType<typeof generateEntracte>;
       const { clicks } = data as z.infer<typeof SCHEMAS.entracte>;
       const cells = replayEntracte(p, clicks);
-      if (!cells || !entracteSolved(cells, p.size)) return null;
+      if (!cells || !entracteSolved(p, cells)) return null;
       return { moves: clicks.length, penaltyMs: 0, minMs: base };
     }
     case 'esquisse': {

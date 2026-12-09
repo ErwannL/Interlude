@@ -87,7 +87,7 @@ test('Entracte : partie complète au clavier seul', async ({ page }) => {
       pos += pos % n < i % n ? 1 : -1;
     }
     await expect(cells.nth(i)).toBeFocused();
-    // ☀ = 1 pression, ☾ = 2 pressions (Espace puis Entrée).
+    // ♩ = 1 pression, ♪ = 2 pressions (Espace puis Entrée).
     await page.keyboard.press('Space');
     if (target === 1) await page.keyboard.press('Enter');
   }
