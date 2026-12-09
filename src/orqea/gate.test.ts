@@ -34,7 +34,7 @@ describe('page « Interlude s’ouvre depuis Orqea »', () => {
 
 describe('page de présentation publique', () => {
   const registry = [
-    { id: 'demo', name: 'Demo' },
+    { id: 'inconnu', name: 'Inconnu' },
     ...Object.keys(GAME_BLURBS).map((id) => ({ id, name: id[0]?.toUpperCase() + id.slice(1) })),
   ];
   const build = (): HTMLElement[] =>
@@ -45,11 +45,11 @@ describe('page de présentation publique', () => {
       return s;
     });
 
-  it('liste les 8 jeux (sans la démo), avec nom, icône et description', () => {
+  it('liste les 8 jeux (sans les jeux non décrits), avec nom, icône et description', () => {
     expect(presentedGames(registry)).toHaveLength(8);
     const items = build().flatMap((n) => [...n.querySelectorAll('li.presentation-game')]);
     expect(items).toHaveLength(8);
-    expect(items.map((li) => li.querySelector('h3')?.textContent)).not.toContain('Demo');
+    expect(items.map((li) => li.querySelector('h3')?.textContent)).not.toContain('Inconnu');
     for (const li of items) {
       expect(li.querySelector('.icon')).not.toBeNull();
       expect(li.querySelector('p')?.textContent?.length).toBeGreaterThan(20);

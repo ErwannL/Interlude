@@ -406,7 +406,7 @@ test('parcours guidé d’Interlude (vidéo + captures)', async ({ browser, requ
   await page.getByRole('link', { name: 'Équipe' }).click();
   await expect(page.getByRole('heading', { name: 'Équipe', level: 1 })).toBeVisible();
   await expect(page.getByText(/Série en cours/)).toContainText(/[1-9]/);
-  await expect(page.locator('main h3')).toHaveCount(GAMES.length + 1); // + Demo
+  await expect(page.locator('main h3')).toHaveCount(GAMES.length);
   await expect(page.locator('.feed')).toContainText('Interlude');
   await beat(page, 2500);
   await shot(page, 'equipe-classement-serie');

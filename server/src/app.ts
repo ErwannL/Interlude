@@ -62,7 +62,9 @@ const gameId = z.enum(GAME_IDS);
 const timeMs = z.number().int().min(0).max(MAX_TIME_MS);
 const moves = z.number().int().min(0).max(MAX_MOVES);
 
-const sessionBody = z.strictObject({ orqeaToken: z.string().min(1).max(8192) });
+/** Même charset et même longueur que le front (src/orqea/token.ts) et que CONTRAT_ORQEA.md §2. */
+const tokenSchema = z.string().regex(/^[A-Za-z0-9._~+/=-]{1,8192}$/);
+const sessionBody = z.strictObject({ orqeaToken: tokenSchema });
 /** `timeMs` et `moves` du client sont acceptés (compatibilité) mais ne servent pas au classement : voir /api/results. */
 const resultBody = z.strictObject({ gameId, date: day, timeMs, moves, solved: z.boolean(), solution: z.unknown().optional() });
 const leaderboardQuery = z.object({ game: gameId, date: day });
@@ -85,7 +87,7 @@ const challengeBody = z.strictObject({
   // Accepté par compatibilité, jamais lu : la cible est le résultat vérifié de l'auteur.
   target: z.strictObject({ timeMs, moves }).optional(),
 });
-/** `timeMs` et `moves` du client sont ignorés (sauf `moves` pour Demo et un défi raté) : voir /api/challenges/:id/respond. */
+/** `timeMs` et `moves` du client sont ignorés (sauf `moves` pour un défi raté) : voir /api/challenges/:id/respond. */
 const respondBody = z.strictObject({
   timeMs: timeMs.optional(),
   moves: moves.optional(),
@@ -357,7 +359,7 @@ export function createApp(deps: AppDeps): App {
         let elapsed = Math.max(0, now() - startedAt);
         let moves = r.moves;
         if (r.solved) {
-          const v = verifySolution(r.gameId, r.date, r.solution, r.moves);
+          const v = verifySolution(r.gameId, r.date, r.solution);
           if (!v) throw new HttpError(422, 'invalid_solution');
           if (elapsed < v.minMs) throw new HttpError(422, 'too_fast');
           elapsed += v.penaltyMs;
@@ -468,7 +470,7 @@ export function createApp(deps: AppDeps): App {
         let moves = resp.moves ?? 0;
         if (resp.solved) {
           const gid = gameId.parse(challenge.gameId);
-          const v = verifySolution(gid, challenge.date, resp.solution, moves);
+          const v = verifySolution(gid, challenge.date, resp.solution);
           if (!v) throw new HttpError(422, 'invalid_solution');
           if (elapsed < v.minMs) throw new HttpError(422, 'too_fast');
           elapsed += v.penaltyMs;
@@ -523,11 +525,16 @@ export function createApp(deps: AppDeps): App {
   server.headersTimeout = 10_000;
 
   const sweeper = setInterval(() => {
-    ipLimiter.sweep();
-    userLimiter.sweep();
-    store.purgeExpiredSessions(now());
-    store.purgeStartsBefore(dayKey(now() - (PAST_DAYS + 1) * DAY_MS));
-    store.purgeOrphanChallengeStarts();
+    // Une erreur (p. ex. base verrouillée au-delà de busy_timeout) ne doit jamais arrêter le processus : on journalise et on réessaie au tour suivant.
+    try {
+      ipLimiter.sweep();
+      userLimiter.sweep();
+      store.purgeExpiredSessions(now());
+      store.purgeStartsBefore(dayKey(now() - (PAST_DAYS + 1) * DAY_MS));
+      store.purgeOrphanChallengeStarts();
+    } catch (e) {
+      log(`error sweeper ${e instanceof Error ? e.name : 'unknown'} (nouvel essai dans 60 s)`);
+    }
   }, 60_000);
   sweeper.unref();
 

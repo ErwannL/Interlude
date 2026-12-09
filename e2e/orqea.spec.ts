@@ -15,7 +15,7 @@ test('lancement d’un jeu sans nouvelle connexion (jeton postMessage échangé 
   await expect(app.getByText('Connecté via Orqea : Alice Martin')).toBeVisible();
 
   // Un jeu se lance dans l'iframe sans écran de connexion.
-  await app.getByRole('button', { name: /Demo/ }).click();
+  await app.getByRole('button', { name: /Entracte/ }).click();
   await expect(app.getByRole('timer')).toBeVisible();
 
   // Overlay de progression (poussée par l'hôte une fois connecté).
@@ -41,7 +41,7 @@ test('un jeton refusé par Orqea ne donne aucun accès : page Orqea', async ({ p
   await page.goto(`${HOST}?token=jeton-inconnu`);
   const app = page.frameLocator('#interlude');
   await expect(app.getByRole('heading', { name: 'Interlude s’ouvre depuis Orqea' })).toBeVisible();
-  await expect(app.getByRole('button', { name: /Demo/ })).toHaveCount(0);
+  await expect(app.getByRole('button', { name: /Entracte/ })).toHaveCount(0);
 });
 
 test('un message d’une origine non autorisée est ignoré : aucune session, aucun jeu', async ({ page, request }) => {
@@ -55,7 +55,7 @@ test('un message d’une origine non autorisée est ignoré : aucune session, au
   await expect(app.getByText(/Connecté via Orqea/)).toBeHidden();
   await expect(app.getByRole('complementary')).toBeHidden();
   await expect(app.getByText(/Tâche terminée/)).toBeHidden();
-  await expect(app.getByRole('button', { name: /Demo/ })).toHaveCount(0);
+  await expect(app.getByRole('button', { name: /Entracte/ })).toHaveCount(0);
 });
 
 test('un message invalide de l’hôte autorisé est ignoré', async ({ page, request }) => {

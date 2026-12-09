@@ -20,7 +20,7 @@ Pour tester la connexion Orqea en local, construire puis lancer le serveur (voir
 | `npm run dev` | Serveur de développement Vite (front seul : sans session Orqea, page « Interlude s'ouvre depuis Orqea ») |
 | `npm run lint` | ESLint (flat config, typescript-eslint) |
 | `npm run typecheck` | `tsc --noEmit` pour le front puis pour le serveur |
-| `npm test` | Tests unitaires et serveur (Vitest). `UNIQUENESS_DAYS=<n>` règle le nombre de jours d'unicité des solutions testés par jeu (365 par défaut, à partir du 2027-01-01). |
+| `npm test` | Tests unitaires et serveur (Vitest). `UNIQUENESS_DAYS=<n>` règle le nombre de jours d'unicité des solutions testés par jeu (365 par défaut, à partir du 2026-12-08, soit jusqu'au 2027-12-07). |
 | `npm run test:e2e` | Tests e2e (Playwright), voir ci-dessous |
 | `npm run build` | Typecheck puis build du front dans `dist/` |
 | `npm run build:server` | Compile le serveur dans `dist-server/` |
@@ -64,14 +64,16 @@ En CI, installer le navigateur avec `npx playwright install --with-deps chromium
 
 Le serveur sert aussi `dist/` (résolution de chemin sûre, CSP `default-src 'self'`, `nosniff`, `Referrer-Policy: no-referrer`, `frame-ancestors`). Sessions : identifiant aléatoire de 32 octets stocké haché (SHA-256), cookie `interlude_sid` (`HttpOnly`, `SameSite=Strict`, 12 h). Le jeton Orqea est scellé (AES-256-GCM, clé dérivée de `SESSION_SECRET`), stocké uniquement en base, jamais renvoyé ni journalisé. Les requêtes mutantes exigent `X-Interlude: 1`. Corps limité à 16 Ko, limitation de débit en mémoire (429 + `Retry-After`).
 
+**Garde-fou RGPD** : `server/test/rgpd-tables.test.ts` lit toutes les tables de `sqlite_master` et échoue si l'une d'elles n'est pas restituée par `exportUser` et effacée par `deleteUser`. Une table sans donnée personnelle doit être ajoutée à `NOT_PERSONAL` du test, avec une justification.
+
 Équipe = membres du tableau Orqea (id d'équipe = id du tableau), choix **provisoire**, voir `CONTRAT_ORQEA.md`.
 
 | Route | Rôle |
 |---|---|
 | `GET /health` | `{ "ok": true }` |
-| `POST /api/session` / `DELETE /api/session` | Connexion (`{ orqeaToken }`) / déconnexion |
+| `POST /api/session` / `DELETE /api/session` | Connexion (`{ orqeaToken }`, jeton validé côté serveur : `[A-Za-z0-9._~+/=-]`, 1 à 8192 caractères, sinon 400) / déconnexion |
 | `GET /api/me` | `{ user, team }` ou 401 |
-| `GET /api/me/export` / `DELETE /api/me` | RGPD : export JSON, suppression des données et sessions |
+| `GET /api/me/export` / `DELETE /api/me` | RGPD : export JSON (résultats, départs, fil, défis et sessions : équipe, nom affiché, dates ; jamais le jeton Orqea scellé ni l'empreinte du cookie), suppression des données et sessions |
 | `POST /api/results` | `{ gameId, date, timeMs, moves, solved }` : un résultat par joueur, jeu et jour (le premier compte) |
 | `GET /api/leaderboard?game&date` | Classement d'équipe |
 | `GET /api/streaks` | `{ current, best }` |
@@ -101,7 +103,6 @@ Le classement ne repose plus sur le temps déclaré par le navigateur (le tablea
    | Sidequest | `guesses` | chaque essai est un mot accepté, le dernier est la cible ; coups = nombre d'essais (max 6) |
    | Relais | `chain` | chaque étape est valide, la chaîne va du départ à l'arrivée ; coups = étapes (max 60 mots) |
    | Cadence | `taps` | taps rejugés contre le calendrier ; coups = nombre de taps (max 300) |
-   | Demo | `guess` | non vérifiable (jeu gabarit) : coups déclarés, plancher de 1 |
 
    Une reprise de partie (sauvegarde locale) rejoue aussi le journal ; une sauvegarde sans journal valide, par exemple écrite avant ce changement, est ignorée et la partie repart de zéro.
 4. **Refus** (422) : `no_start` (aucun départ pour ce jeu et ce jour), `invalid_solution`, `too_fast` (temps mesuré inférieur au plancher ci-dessous). Rejeu : une seconde soumission du même joueur pour le même jeu et jour répond `200 { accepted: false }` sans rien modifier ; renvoyer le corps d'un autre joueur ne change rien pour lui (chaque joueur est classé avec son propre départ). Une partie « ratée » (`solved: false`) n'a pas d'état final à vérifier mais exige un départ.
@@ -120,7 +121,6 @@ Planchers de plausibilité (`MIN_SOLVE_MS` dans `server/src/verify.ts`) :
 
 | Jeu | Plancher |
 |---|---|
-| Demo | 0 s (jeu gabarit) |
 | Entracte | 10 s |
 | Pausa | 8 s |
 | Respire | 6 s |
@@ -140,7 +140,7 @@ Liste unique, à suivre dans l'ordre, par Erwann ou par l'agent Orqea. Aucun sec
 2. **Côté Orqea d'abord** : l'agent Orqea réalise la checklist de la section « À créer côté Orqea » de [`CONTRAT_ORQEA.md`](CONTRAT_ORQEA.md#8-à-créer-côté-orqea-checklist-pour-lagent-orqea) (catalogue, portée `interlude`, routes `/api/apps/interlude/me` et `/agents`, droits d'accès, tuile, déploiement, variable `INTERLUDE_PUBLIC_URL`). Il en tire l'URL de l'API Orqea nécessaire à `ORQEA_API_URL`. Pour un essai sans Orqea, voir « Essai local avec le faux Orqea » après la checklist. Résumé des routes et du jeton : « Contrat Orqea (résumé) » plus bas.
 3. **Variables obligatoires** de `.env` (le serveur refuse de démarrer sans elles) :
    - `ORQEA_API_URL` : URL de base de l'API Orqea, sans slash final. À demander à l'agent Orqea (même hôte que l'API d'Orqea). HTTPS exigé ; `http` toléré seulement vers `localhost`, `127.0.0.1` ou `[::1]`. Aucun défaut.
-   - `SESSION_SECRET` : secret de scellement du jeton Orqea (AES-256-GCM), 32 caractères minimum. Le générer une fois avec `openssl rand -hex 32` et le conserver (le changer rend les sessions existantes inutilisables : les utilisateurs rouvrent Interlude depuis Orqea). Aucun défaut ; `CHANGE_ME` est refusé. Remplacer la ligne dans `.env` (ex. `sed -i "s|^SESSION_SECRET=.*|SESSION_SECRET=$(openssl rand -hex 32)|" .env`). Le modèle `.env.example` contient aussi `ORQEA_API_URL=https://api.orqea.example` (valeur factice à remplacer) et `FRAME_ANCESTORS` avec une origine d'exemple à retirer si Interlude n'est pas embarqué en iframe.
+   - `SESSION_SECRET` : secret de scellement du jeton Orqea (AES-256-GCM), 32 caractères minimum. Le générer une fois avec `openssl rand -hex 32` et le conserver (le changer rend les sessions existantes inutilisables : les utilisateurs rouvrent Interlude depuis Orqea). Aucun défaut ; `CHANGE_ME` est refusé. Remplacer la ligne dans `.env` (ex. `sed -i "s|^SESSION_SECRET=.*|SESSION_SECRET=$(openssl rand -hex 32)|" .env`). Le modèle `.env.example` contient aussi `ORQEA_API_URL=https://api.orqea.example` (valeur factice à remplacer) et `FRAME_ANCESTORS="'self'"` (à ne changer que pour un usage en iframe).
 4. **Variables à vérifier** (facultatives, mais à régler pour la production) :
    - `COOKIE_SECURE` : défaut `true`. Laisser `true` en production (HTTPS) ; `false` uniquement en HTTP local.
    - `TRUST_PROXY` : défaut `false`. Mettre `true` derrière le reverse proxy (étape 6), qui doit écraser ou ajouter `X-Forwarded-For` ; sinon la limitation de débit voit l'IP du proxy.
@@ -240,7 +240,7 @@ Le pont `postMessage` (`src/orqea/bridge.ts`, `protocol.ts`, `session.ts`) est c
 server/src/           serveur HTTP (app, db SQLite, crypto, rate limit, client Orqea, statique)
 server/test/          tests serveur + faux Orqea (fake-orqea.ts)
 src/core/             graine, chrono, stockage, résultat partageable
-src/games/            jeux (registre dans index.ts, `demo` sert de gabarit)
+src/games/            jeux (registre dans index.ts)
 src/orqea/            connexion (token, client API, connexion, agents, ui) + pont iframe historique
 src/social/           TeamBackend : HttpTeamBackend (seul backend), écrans
 src/main.ts           accueil, jeu, résultat, câblage Orqea
@@ -249,7 +249,9 @@ e2e/                  parcours Playwright, faux Orqea, démarrage du serveur de 
 
 ## Ajouter un jeu
 
-Implémenter `GameDefinition` (`generate(rng)` n'utilise que le PRNG fourni, `solve` borne le nombre de solutions, `mount` appelle `onMove` / `onSolved`), ajouter le jeu à `src/games/index.ts`, et son identifiant à `server/src/games.ts`.
+Implémenter `GameDefinition` (`generate(rng)` n'utilise que le PRNG fourni, `solve` borne le nombre de solutions, `mount` appelle `onMove` / `onSolved`), ajouter le jeu à `src/games/index.ts`, et son identifiant à `server/src/games.ts`. Pour la vérification serveur, ajouter aussi le générateur, le schéma de l'état final et la règle de vérification dans `server/src/verify.ts`, le plancher de temps `MIN_SOLVE_MS`, un solveur de test dans `server/test/solvers.ts`, l'icône (`src/ui/icons.ts`) et le texte de présentation (`GAME_BLURBS` dans `src/orqea/gate.ts`). `src/games/server-parity.test.ts` échoue tant que le registre et `GAME_IDS` divergent.
+
+Il n'y a plus de jeu gabarit dans le registre : l'ancien jeu « Demo » (un nombre à deviner, sans plancher de temps ni journal de coups) permettait de gonfler classement et séries ; il est retiré de la production, de `GAME_IDS` et du serveur. Pour un nouveau jeu, partir d'un jeu existant simple (Entracte ou Focus) ; les e2e qui ont besoin d'une victoire jouent l'Entracte du jour avec son solveur (`e2e/play-entracte.ts`, qui attend le plancher de 10 s du serveur).
 
 ## Identité
 

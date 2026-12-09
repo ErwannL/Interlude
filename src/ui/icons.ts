@@ -17,8 +17,6 @@ const ICONS: Readonly<Record<string, string>> = {
   focus: '<rect x="3" y="6" width="9" height="13" rx="2"/><rect x="12" y="5" width="9" height="13" rx="2"/><path d="M7.5 11v3M16.5 10v3"/>',
   // Cadence : onde de rythme
   cadence: '<path d="M2 12h4l2-6 3 12 3-9 2 3h6"/>',
-  // Demo : dé
-  demo: '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1.3" fill="currentColor"/><circle cx="15" cy="15" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/>',
 };
 
 const FALLBACK = '<circle cx="12" cy="12" r="8"/>';

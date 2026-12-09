@@ -3,6 +3,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { login } from './orqea-login';
+import { playEntracteToVictory } from './play-entracte';
 import { createRng, dailySeed, dayKey } from '../src/core/seed';
 import { generate, solveOne } from '../src/games/entracte';
 
@@ -37,7 +38,7 @@ for (const theme of THEMES) {
       });
 
       test('connecté : accueil, 8 jeux, résultat, Équipe', async ({ page }) => {
-        test.setTimeout(90_000);
+        test.setTimeout(180_000);
         await login(page);
         await expect(page.getByRole('heading', { name: 'Interlude', level: 1 })).toBeVisible();
         await audit(page, 'accueil');
@@ -50,14 +51,7 @@ for (const theme of THEMES) {
         }
 
         await page.getByRole('button', { name: '← Accueil' }).click();
-        await page.getByRole('button', { name: /Demo/ }).click();
-        await expect(page.getByRole('timer')).toBeVisible();
-        for (let n = 1; n <= 9; n++) {
-          if (await page.getByRole('heading', { name: /Bravo/ }).isVisible()) break;
-          const cell = page.getByRole('button', { name: String(n), exact: true });
-          if (await cell.isEnabled()) await cell.click();
-        }
-        await expect(page.getByRole('heading', { name: /Bravo/ })).toBeVisible();
+        await playEntracteToVictory(page);
         await audit(page, 'écran de résultat');
 
         await page.getByRole('button', { name: 'Retour à l’accueil' }).click();

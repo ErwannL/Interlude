@@ -142,6 +142,15 @@ describe('session', () => {
     }
   });
 
+  it('refuse un jeton hors charset ou trop long (400 invalid_input) sans appeler Orqea', async () => {
+    for (const tok of ['a b', 'tok\nx', 'tok"x', 'é', 'x'.repeat(8193), '']) {
+      const r = await h.req('POST', '/api/session', { body: { orqeaToken: tok } });
+      expect(r.status, JSON.stringify(tok.slice(0, 12))).toBe(400);
+      expect(r.body).toEqual({ error: 'invalid_input' });
+    }
+    expect((await h.req('POST', '/api/session', { body: { orqeaToken: 'x'.repeat(8192) } })).status).toBe(401);
+  });
+
   it('accepte un identifiant Orqea de type e-mail, UUID ou unicode', async () => {
     for (const [tok, id] of [['tok-mail', 'léa+x@exemple.fr'], ['tok-uuid', '3f2b8c1e-9a4d-4e7b-8c55-0d1e2f3a4b5c'], ['tok-uni', '玩家 Zoé']] as const) {
       h.orqea.addUser(tok, { user: { id, displayName: 'x' }, board: { id: 'b', name: 'n' } });
@@ -267,7 +276,7 @@ describe('CSRF et entrées', () => {
       ['POST', `/api/challenges/${id}/respond`],
       ['GET', '/api/agents'],
       ['POST', '/api/puzzles/pausa/start'],
-      ['POST', '/api/puzzles/demo/start'],
+      ['POST', '/api/puzzles/entracte/start'],
       ['POST', '/api/puzzles/inconnu/start'],
       ['GET', '/api/inconnu'],
     ] as const;
@@ -290,17 +299,17 @@ describe('CSRF et entrées', () => {
 
 describe('résultats et classement', () => {
   it('classe résolus > temps > coups, par équipe', async () => {
-    // Même temps mesuré par le serveur : les coups départagent (Bob en a moins).
-    await play(h, alice, { gameId: 'demo', elapsedMs: 50_000, moves: 300 });
-    await play(h, bob, { gameId: 'demo', elapsedMs: 50_000, moves: 200 });
+    // Le temps est mesuré par le serveur (les valeurs du client sont ignorées) : Bob, plus rapide, passe devant.
+    await play(h, alice, { gameId: 'entracte', elapsedMs: 50_000, moves: 300 });
+    await play(h, bob, { gameId: 'entracte', elapsedMs: 40_000, moves: 200 });
     // Carol est dans une autre équipe : invisible.
-    await play(h, carol, { gameId: 'demo', elapsedMs: 20_000 });
-    const lb = await h.req('GET', `/api/leaderboard?game=demo&date=${DAY}`, { cookie: alice });
+    await play(h, carol, { gameId: 'entracte', elapsedMs: 20_000 });
+    const lb = await h.req('GET', `/api/leaderboard?game=entracte&date=${DAY}`, { cookie: alice });
     expect(lb.status).toBe(200);
     const entries = lb.body as { player: { id: string }; solved: boolean }[];
     expect(entries.map((e) => e.player.id)).toEqual(['u-bob', 'u-alice']);
 
-    const carolBoard = await h.req('GET', `/api/leaderboard?game=demo&date=${DAY}`, { cookie: carol });
+    const carolBoard = await h.req('GET', `/api/leaderboard?game=entracte&date=${DAY}`, { cookie: carol });
     expect((carolBoard.body as unknown[]).length).toBe(1);
   });
 

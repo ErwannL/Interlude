@@ -1,5 +1,4 @@
 /** Solveurs de test : produisent l'état final (tel qu'émis par `onState`) qui résout le puzzle d'un jeu. */
-import type { DemoPuzzle } from '../../src/games/demo-logic.js';
 import { beatTimes, type CadencePuzzle } from '../../src/games/cadence/logic.js';
 import { solveOne, type EntractePuzzle } from '../../src/games/entracte/logic.js';
 import type { FocusPuzzle } from '../../src/games/focus/logic.js';
@@ -93,8 +92,6 @@ function solveRelais(p: RelaisPuzzle): { chain: string[] } {
 /** État final qui résout `puzzle` pour `gameId`. */
 export function solutionFor(gameId: string, puzzle: unknown): unknown {
   switch (gameId) {
-    case 'demo':
-      return { guess: (puzzle as DemoPuzzle).target };
     case 'entracte': {
       const cells = solveOne(puzzle as EntractePuzzle);
       if (!cells) throw new Error('entracte : aucune solution');

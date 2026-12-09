@@ -4,7 +4,7 @@ import { login } from './orqea-login';
 // Compte Orqea obligatoire (carte 233) : sans session, ni jeu ni API. L'appli est construite avec
 // VITE_ORQEA_APP_URL=https://app.orqea.example (voir playwright.config.ts).
 const GATE = 'Interlude s’ouvre depuis Orqea';
-const GAME_ROUTES = ['demo', 'pausa', 'entracte', 'sidequest', 'relais', 'focus', 'respire', 'sprint', 'cadence'];
+const GAME_ROUTES = ['pausa', 'entracte', 'sidequest', 'relais', 'focus', 'respire', 'sprint', 'cadence'];
 const DAY = new Date().toISOString().slice(0, 10);
 const ID = '00000000-0000-4000-8000-000000000000';
 
@@ -16,14 +16,14 @@ test('sans session Orqea, aucun jeu ni API accessible : page Orqea', async ({ pa
   await expect(page.getByRole('heading', { name: GATE })).toBeVisible();
   const link = page.getByRole('link', { name: 'Ouvrir Orqea' });
   await expect(link).toHaveAttribute('href', 'https://app.orqea.example/');
-  await expect(page.getByRole('button', { name: /Demo|Pausa|Entracte|Sidequest|Relais|Focus|Respire|Sprint|Cadence/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Pausa|Entracte|Sidequest|Relais|Focus|Respire|Sprint|Cadence/ })).toHaveCount(0);
   await expect(page.getByRole('timer')).toHaveCount(0);
 
   for (const route of [...GAME_ROUTES.map((g) => `/#/${g}`), '/#/equipe', '/#/defi/abc']) {
     await page.goto(route);
     await page.reload();
     await expect(page.getByRole('heading', { name: GATE }), route).toBeVisible();
-    await expect(page.getByRole('button', { name: /Demo|Pausa|Sprint/ }), route).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Pausa|Sprint/ }), route).toHaveCount(0);
   }
   // Aucune progression locale n'a été écrite.
   expect(await localKeys(page)).toEqual([]);
@@ -38,7 +38,6 @@ test('présentation publique : contenu, 8 jeux listés, aucun jeu jouable', asyn
   for (const name of ['Pausa', 'Respire', 'Entracte', 'Sidequest', 'Sprint', 'Relais', 'Focus', 'Cadence']) {
     await expect(page.getByRole('heading', { name, level: 3 })).toBeVisible();
   }
-  await expect(page.getByRole('heading', { name: 'Demo', level: 3 })).toHaveCount(0);
   await expect(items.first().locator('svg')).toBeVisible();
   // Rien de jouable : pas de bouton, de canvas, de chrono ni de champ de saisie dans la page.
   await expect(page.locator('main button, main canvas, main input, main [role="timer"]')).toHaveCount(0);
@@ -88,13 +87,13 @@ test('sans cookie, chaque route de l’API répond 401 (sauf /health et POST /ap
 
 test('session expirée (401) : même page Orqea', async ({ page }) => {
   await login(page);
-  await expect(page.getByRole('button', { name: /Demo/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Entracte/ })).toBeVisible();
   // La session serveur disparaît (expiration ou révocation) : le prochain appel API répond 401.
   await page.request.delete('/api/session', { headers: { 'X-Interlude': '1' } });
   await page.getByRole('link', { name: 'Équipe' }).click();
   await expect(page.getByRole('heading', { name: GATE })).toBeVisible();
   await expect(page.getByText(/Connecté via Orqea/)).toBeHidden();
-  await expect(page.getByRole('button', { name: /Demo/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Entracte/ })).toHaveCount(0);
 });
 
 test('les pages légales restent publiques, sans mode invité', async ({ page }) => {

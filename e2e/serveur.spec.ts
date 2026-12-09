@@ -1,15 +1,8 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { control, registerUser } from './orqea-login';
+import { playEntracteToVictory } from './play-entracte';
 
 // Le vrai serveur Interlude tourne sur 4173 (baseURL) et appelle le faux Orqea (4177), piloté par HTTP sur 4178.
-
-async function playDemoToVictory(page: Page): Promise<void> {
-  for (let n = 1; n <= 9; n++) {
-    const cell = page.getByRole('button', { name: String(n), exact: true });
-    if (await cell.isEnabled()) await cell.click();
-    if (await page.getByText('Bravo !').first().isVisible()) break;
-  }
-}
 
 // L'état des agents du faux Orqea est global : ces parcours s'exécutent à la suite.
 test.describe.configure({ mode: 'serial' });
@@ -32,9 +25,9 @@ test('lancement d’un jeu sans nouvelle connexion (jeton dans le fragment, serv
   await expect(overlay.getByText('Rédiger le rapport')).toBeVisible();
 
   // Un jeu se lance sans écran de connexion, puis le résultat part au serveur.
-  await page.getByRole('button', { name: /Demo/ }).click();
+  await page.getByRole('button', { name: /Entracte/ }).click();
   await expect(page.getByRole('timer')).toBeVisible();
-  await playDemoToVictory(page);
+  await playEntracteToVictory(page, { open: false });
   await expect(page.getByRole('heading', { name: /Bravo/ })).toBeVisible();
   const entry = page.locator('.social-block').getByRole('listitem').first();
   await expect(entry).toContainText('Alice Martin');
@@ -42,7 +35,7 @@ test('lancement d’un jeu sans nouvelle connexion (jeton dans le fragment, serv
 
   // Le classement vient bien du serveur (et non du stockage local).
   const day = new Date().toISOString().slice(0, 10);
-  const board = await page.request.get(`/api/leaderboard?game=demo&date=${day}`);
+  const board = await page.request.get(`/api/leaderboard?game=entracte&date=${day}`);
   expect(board.ok()).toBe(true);
   expect(JSON.stringify(await board.json())).toContain('Alice Martin');
   const localBoards = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes(':team:results:')));
@@ -73,7 +66,7 @@ test('jeton invalide : page « Interlude s’ouvre depuis Orqea », aucun jeu ni
   await expect.poll(() => page.url()).not.toContain('orqea_token');
   await expect(page.getByText(/Connecté via Orqea/)).toBeHidden();
   await expect(page.getByRole('complementary')).toBeHidden();
-  await expect(page.getByRole('button', { name: /Demo/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Entracte/ })).toHaveCount(0);
   expect((await page.request.get('/api/me')).status()).toBe(401);
   expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('interlude:v1:')))).toEqual([]);
 });
@@ -109,17 +102,17 @@ test('défis paginés : 20 affichés, « Voir plus » charge la suite (serveur r
   await page.goto(`/#orqea_token=${token}`);
   await expect(page.getByRole('heading', { name: 'Interlude' }).first()).toBeVisible();
   const date = new Date().toISOString().slice(0, 10);
-  // Un défi a pour cible le résultat vérifié de son auteur : une partie de Demo jouée d'abord.
-  await page.getByRole('button', { name: /Demo/ }).click();
-  await playDemoToVictory(page);
+  // Un défi a pour cible le résultat vérifié de son auteur : une partie d'Entracte jouée d'abord.
+  await page.getByRole('button', { name: /Entracte/ }).click();
+  await playEntracteToVictory(page, { open: false });
   await expect(page.getByRole('heading', { name: /Bravo/ })).toBeVisible();
   await expect
-    .poll(async () => JSON.stringify(await (await page.request.get(`/api/leaderboard?game=demo&date=${date}`)).json()))
+    .poll(async () => JSON.stringify(await (await page.request.get(`/api/leaderboard?game=entracte&date=${date}`)).json()))
     .toContain('Eli Vasseur');
   for (let i = 0; i < 25; i++) {
     const r = await page.request.post('/api/challenges', {
       headers: { 'X-Interlude': '1' },
-      data: { gameId: 'demo', date },
+      data: { gameId: 'entracte', date },
     });
     expect(r.status()).toBe(201);
   }
@@ -133,11 +126,12 @@ test('défis paginés : 20 affichés, « Voir plus » charge la suite (serveur r
 });
 
 test('défi connecté : départ et solution rejoués par le serveur, temps mesuré côté serveur', async ({ page, browser, baseURL, request }) => {
+  test.setTimeout(90_000); // deux parties d'Entracte, chacune après le plancher de 10 s du serveur
   const first = await registerUser(request, 'Ana Defi');
   const second = await registerUser(request, 'Ben Defi', first.boardId);
   await page.goto(`/#orqea_token=${first.token}`);
-  await page.getByRole('button', { name: /Demo/ }).click();
-  await playDemoToVictory(page);
+  await page.getByRole('button', { name: /Entracte/ }).click();
+  await playEntracteToVictory(page, { open: false });
   await expect(page.getByRole('heading', { name: /Bravo/ })).toBeVisible();
   await page.getByRole('button', { name: 'Défier un membre' }).click();
   await page.getByRole('button', { name: 'Créer le défi' }).click();
@@ -154,9 +148,9 @@ test('défi connecté : départ et solution rejoués par le serveur, temps mesur
   await expect(recipient.getByText('Connecté via Orqea : Ben Defi')).toBeVisible();
   await recipient.goto(link);
   await recipient.reload();
-  await expect(recipient.getByText(/vous défie à Demo/)).toBeVisible();
+  await expect(recipient.getByText(/vous défie à Entracte/)).toBeVisible();
   await recipient.getByRole('button', { name: 'Relever le défi' }).click();
-  await playDemoToVictory(recipient);
+  await playEntracteToVictory(recipient, { open: false, challenge: true });
   await expect(recipient.getByRole('status').filter({ hasText: /Gagné|Perdu|Égalité/ })).toBeVisible();
   expect(starts).toHaveLength(1);
   await recipient.goto('/#/equipe');
@@ -182,9 +176,9 @@ test('mode connecté : refus serveur 422 no_start affiche l’alerte et le bouto
 
   await page.goto(`/#orqea_token=${token}`);
   await expect(page.getByText('Connecté via Orqea : Bob Durand')).toBeVisible();
-  await page.getByRole('button', { name: /Demo/ }).click();
+  await page.getByRole('button', { name: /Entracte/ }).click();
   await expect(page.getByRole('timer')).toBeVisible();
-  await playDemoToVictory(page);
+  await playEntracteToVictory(page, { open: false });
   await expect(page.getByRole('heading', { name: /Bravo/ })).toBeVisible();
 
   await expect(page.getByRole('alert').filter({ hasText: 'Le puzzle du jour a changé' })).toBeVisible();

@@ -17,44 +17,44 @@ import type { FocusPuzzle } from '../../src/games/focus/logic.js';
 
 const DAY = '2026-12-09';
 const good = (g: GameId) => solutionFor(g, puzzleFor(g, DAY)) as Record<string, unknown[]>;
-const check = (g: GameId, s: unknown, forged = 1) => verifySolution(g, DAY, s, forged);
+const check = (g: GameId, s: unknown) => verifySolution(g, DAY, s);
 
-describe('coups dérivés du journal : journal valide accepté, compte du client ignoré', () => {
+describe('coups dérivés du journal : journal valide accepté', () => {
   it.each([
     ['entracte', 'clicks'],
     ['pausa', 'clicks'],
     ['respire', 'actions'],
   ] as const)('%s : coups = longueur du journal', (g, key) => {
     const s = good(g);
-    for (const forged of [0, 1, 99_999]) expect(check(g, s, forged)?.moves).toBe(s[key]?.length);
+    expect(check(g, s)?.moves).toBe(s[key]?.length);
   });
 
   it('focus : coups = paires retournées (2 retournements), mauvaises paires comprises', () => {
     const { flips } = good('focus') as { flips: number[] };
-    expect(check('focus', { flips }, 1)?.moves).toBe(8);
+    expect(check('focus', { flips })?.moves).toBe(8);
     const cards = (puzzleFor('focus', DAY) as FocusPuzzle).cards;
     const a = flips[0] as number; // une carte de la première paire
     const other = cards.findIndex((c, i) => c !== cards[a] && !flips.slice(0, 2).includes(i));
     // Un essai raté (a, other) intercalé avant le jeu parfait : +1 coup, calculé par le serveur.
     const withMiss = [a, other, ...flips];
-    expect(check('focus', { flips: withMiss }, 1)?.moves).toBe(9);
+    expect(check('focus', { flips: withMiss })?.moves).toBe(9);
   });
 
   it('sprint : coups = rangements tentés, pénalité = 5 s par erreur', () => {
     const { log } = good('sprint') as { log: [number, number][] };
     const [id, col] = log[0] as [number, number];
-    const v = check('sprint', { log: [[id, (col + 1) % COLUMNS.length], [id, (col + 2) % COLUMNS.length], ...log] }, 1);
+    const v = check('sprint', { log: [[id, (col + 1) % COLUMNS.length], [id, (col + 2) % COLUMNS.length], ...log] });
     expect(v).toMatchObject({ moves: log.length + 2, penaltyMs: 10_000 });
-    expect(check('sprint', { log }, 99)).toMatchObject({ moves: log.length, penaltyMs: 0 });
+    expect(check('sprint', { log })).toMatchObject({ moves: log.length, penaltyMs: 0 });
   });
 
   it('sidequest, relais, cadence : coups = essais, étapes, taps (déjà dérivés)', () => {
     const sq = { guesses: good('sidequest')['guesses'] };
-    expect(check('sidequest', sq, 99)?.moves).toBe(1);
+    expect(check('sidequest', sq)?.moves).toBe(1);
     const chain = good('relais')['chain'] as string[];
-    expect(check('relais', { chain }, 1)?.moves).toBe(chain.length - 1);
+    expect(check('relais', { chain })?.moves).toBe(chain.length - 1);
     const taps = good('cadence')['taps'] as number[];
-    expect(check('cadence', { outcome: 'solved', taps }, 1)?.moves).toBe(taps.length);
+    expect(check('cadence', { outcome: 'solved', taps })?.moves).toBe(taps.length);
   });
 });
 

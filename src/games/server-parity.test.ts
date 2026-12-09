@@ -17,11 +17,16 @@ describe('les jeux du client et la vérification serveur concordent', () => {
     expect([...GAME_IDS].sort()).toEqual(games.map((g) => g.id).sort());
   });
 
+  it('le jeu gabarit Demo n’est ni dans le registre de production ni dans GAME_IDS', () => {
+    expect(games.map((g) => g.id)).not.toContain('demo');
+    expect([...GAME_IDS] as string[]).not.toContain('demo');
+  });
+
   for (const game of games) {
     it(`${game.id} : la solution du puzzle client est validée par le serveur`, () => {
       for (const day of DAYS) {
         const puzzle: unknown = game.generate(createRng(dailySeed(game.id, day)));
-        const v = verifySolution(game.id as GameId, day, solutionFor(game.id, puzzle), 500);
+        const v = verifySolution(game.id as GameId, day, solutionFor(game.id, puzzle));
         expect(v, `${game.id} ${day}`).not.toBeNull();
       }
     });

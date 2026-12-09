@@ -75,19 +75,19 @@ describe('ApiClient / HttpTeamBackend', () => {
     const f = vi.fn(async (...args: [string, RequestInit]) => json(201, { accepted: args.length > 0 }));
     const backend = new HttpTeamBackend(new ApiClient({ fetch: f as unknown as typeof fetch }));
     await backend.submitResult({
-      gameId: 'demo', date: '2026-12-08', timeMs: 1234.4, moves: 3, solved: true, player: { id: 'x', displayName: 'X' },
+      gameId: 'entracte', date: '2026-12-08', timeMs: 1234.4, moves: 3, solved: true, player: { id: 'x', displayName: 'X' },
     });
     const [url, init] = f.mock.calls[0] as [string, RequestInit];
     expect(url).toBe('/api/results');
     expect(init.credentials).toBe('same-origin');
     expect((init.headers as Record<string, string>)['X-Interlude']).toBe('1');
-    expect(JSON.parse(init.body as string)).toEqual({ gameId: 'demo', date: '2026-12-08', timeMs: 1234, moves: 3, solved: true });
+    expect(JSON.parse(init.body as string)).toEqual({ gameId: 'entracte', date: '2026-12-08', timeMs: 1234, moves: 3, solved: true });
   });
 
   it('refuse une réponse hors schéma et signale le 401', async () => {
     const onUnauthorized = vi.fn();
     const bad = new HttpTeamBackend(new ApiClient({ fetch: (() => Promise.resolve(json(200, [{ nope: 1 }]))) as typeof fetch }));
-    await expect(bad.getLeaderboard('demo', '2026-12-08')).rejects.toMatchObject({ code: 'invalid_response' });
+    await expect(bad.getLeaderboard('entracte', '2026-12-08')).rejects.toMatchObject({ code: 'invalid_response' });
     const unauth = new ApiClient({ fetch: (() => Promise.resolve(json(401, { error: 'unauthenticated' }))) as typeof fetch, onUnauthorized });
     await expect(new HttpTeamBackend(unauth).getStreaks()).rejects.toMatchObject({ status: 401 });
     expect(onUnauthorized).toHaveBeenCalledOnce();
