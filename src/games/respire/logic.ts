@@ -1,18 +1,46 @@
 import type { Rng } from '../../core/seed.js';
 
+/** Case ordinaire du souffle. */
+export const FREE = 0;
+/** Pause : le souffle la traverse tout droit (il ne tourne pas sur cette case). */
+export const PAUSE = 1;
+/** Virage : le souffle tourne sur cette case (il ne la traverse pas tout droit). */
+export const TURN = 2;
+
 export interface RespirePuzzle {
   /** Côté de la grille (5 ou 6 par défaut). */
   size: number;
-  /** Numéros donnés, ligne par ligne : 0 = case libre, sinon 1..k (tous présents une fois). */
+  /** Repères donnés, ligne par ligne : 0 = case libre, sinon 1..k (tous présents une fois). */
   numbers: number[];
+  /**
+   * Contraintes de trajectoire, ligne par ligne : `PAUSE` (traversée tout droit) ou `TURN` (virage). Elles ne portent
+   * que sur les cases intérieures du tracé : jamais sur un repère. Absent = aucune contrainte.
+   */
+  kinds?: number[];
 }
 
+/** Nombre minimal de pauses et virages d'un puzzle généré : la nouvelle règle est toujours présente. */
+export const MIN_KINDS = 5;
+
 export const MIN_SIZE = 3;
+
+/** Contrainte de la case `i` (FREE si le puzzle n'en porte pas). */
+export function kindAt(puzzle: RespirePuzzle, i: number): number {
+  return puzzle.kinds?.[i] ?? FREE;
+}
+
+/** La contrainte `kind` est-elle respectée quand le souffle passe de `a` à `b` puis à `c` (cases voisines) ? */
+export function kindOk(kind: number, a: number, b: number, c: number): boolean {
+  if (kind === PAUSE) return b - a === c - b;
+  if (kind === TURN) return b - a !== c - b;
+  return true;
+}
 
 function assertPuzzle(p: RespirePuzzle): number {
   const { size: n, numbers } = p;
   if (!Number.isInteger(n) || n < MIN_SIZE) throw new RangeError('size doit être un entier >= 3');
   if (numbers.length !== n * n) throw new RangeError(`numbers doit contenir ${n * n} cases`);
+  if (p.kinds && p.kinds.length !== n * n) throw new RangeError(`kinds doit contenir ${n * n} cases`);
   return maxNumber(numbers);
 }
 
@@ -37,7 +65,7 @@ export function areAdjacent(a: number, b: number, n: number): boolean {
   return neighbors(a, n).includes(b);
 }
 
-/** Le tracé est-il valide (cases distinctes, adjacentes, numéros croisés dans l'ordre) ? */
+/** Le tracé est-il valide (cases distinctes, adjacentes, numéros croisés dans l'ordre, pauses et virages respectés) ? */
 export function isValidPath(puzzle: RespirePuzzle, path: readonly number[]): boolean {
   const { size: n, numbers } = puzzle;
   const seen = new Set<number>();
@@ -47,6 +75,8 @@ export function isValidPath(puzzle: RespirePuzzle, path: readonly number[]): boo
     if (!Number.isInteger(i) || i < 0 || i >= n * n || seen.has(i)) return false;
     if (k > 0 && !areAdjacent(path[k - 1] as number, i, n)) return false;
     seen.add(i);
+    // La case précédente n'est plus une extrémité : sa pause ou son virage se juge maintenant.
+    if (k >= 2 && !kindOk(kindAt(puzzle, path[k - 1] as number), path[k - 2] as number, path[k - 1] as number, i)) return false;
     const v = numbers[i] as number;
     if (k === 0 && v !== 1) return false;
     if (v !== 0) {
@@ -66,48 +96,50 @@ export function isSolved(puzzle: RespirePuzzle, path: readonly number[]): boolea
 }
 
 /**
- * Nombre de solutions, borné par `limit` (défaut 2). Le chemin part de la case 1,
- * franchit les numéros dans l'ordre, couvre toute la grille et finit sur le dernier numéro.
+ * Parcourt les solutions. Le chemin part de la case 1, franchit les numéros dans l'ordre, couvre toute la grille,
+ * traverse les pauses tout droit, tourne sur les virages et finit sur le dernier numéro. Arrêt quand `onSolution`
+ * renvoie true. Renvoie 0 si le puzzle est mal formé (sans solution), sinon 1.
  */
-export function solve(puzzle: RespirePuzzle, limit = 2): number {
+function search(puzzle: RespirePuzzle, onSolution: (path: readonly number[]) => boolean): void {
   const k = assertPuzzle(puzzle);
-  if (limit <= 0) return 0;
   const { size: n, numbers } = puzzle;
   const total = n * n;
   const cellOf: number[] = new Array<number>(k + 1).fill(-1);
   for (let i = 0; i < total; i++) {
     const v = numbers[i] as number;
-    if (v < 0 || !Number.isInteger(v)) return 0;
+    if (v < 0 || !Number.isInteger(v)) return;
     if (v > 0) {
-      if (cellOf[v] !== -1) return 0; // numéro en double
+      if (cellOf[v] !== -1) return; // numéro en double
       cellOf[v] = i;
     }
   }
-  if (k < 1) return 0;
-  for (let v = 1; v <= k; v++) if (cellOf[v] === -1) return 0; // numéro manquant
+  if (k < 1) return;
+  for (let v = 1; v <= k; v++) if (cellOf[v] === -1) return; // numéro manquant
 
   const nb: number[][] = Array.from({ length: total }, (_, i) => neighbors(i, n));
   const visited = new Array<boolean>(total).fill(false);
   const endCell = cellOf[k] as number;
   const startCell = cellOf[1] as number;
-  if (startCell === endCell) return 0;
-  let count = 0;
+  if (startCell === endCell) return;
+  const path: number[] = [startCell];
 
   /** Cases libres restantes : connexes depuis la tête et sans cul-de-sac autre que l'arrivée. */
+  const mark = new Int32Array(total);
+  let tick = 0;
   const feasible = (head: number, remaining: number): boolean => {
     if (remaining === 0) return true;
-    const stack = [head];
-    const reached = new Set<number>([head]);
-    while (stack.length > 0) {
-      const u = stack.pop() as number;
-      for (const w of nb[u] as number[]) {
-        if (!visited[w] && !reached.has(w)) {
-          reached.add(w);
-          stack.push(w);
+    tick++;
+    const reached = [head];
+    mark[head] = tick;
+    for (let s = 0; s < reached.length; s++) {
+      for (const w of nb[reached[s] as number] as number[]) {
+        if (!visited[w] && mark[w] !== tick) {
+          mark[w] = tick;
+          reached.push(w);
         }
       }
     }
-    if (reached.size - 1 !== remaining) return false;
+    if (reached.length - 1 !== remaining) return false;
     for (const u of reached) {
       if (u === head) continue;
       let deg = 0;
@@ -121,27 +153,48 @@ export function solve(puzzle: RespirePuzzle, limit = 2): number {
     return true;
   };
 
-  /** `steps` = nombre de cases déjà visitées (tête incluse). */
-  const rec = (head: number, steps: number, nextNum: number): boolean => {
-    if (steps === total) {
-      count++;
-      return count >= limit;
-    }
+  /** `steps` = nombre de cases déjà visitées (tête incluse) ; `prev` = case avant la tête (-1 au départ). */
+  const rec = (head: number, prev: number, steps: number, nextNum: number): boolean => {
+    if (steps === total) return onSolution(path);
     for (const w of nb[head] as number[]) {
       if (visited[w]) continue;
       const v = numbers[w] as number;
       if (v !== 0 && v !== nextNum) continue;
       if (w === endCell && steps !== total - 1) continue;
+      if (prev >= 0 && !kindOk(kindAt(puzzle, head), prev, head, w)) continue;
       visited[w] = true;
-      if (feasible(w, total - steps - 1) && rec(w, steps + 1, v !== 0 ? nextNum + 1 : nextNum)) return true;
+      path.push(w);
+      if (feasible(w, total - steps - 1) && rec(w, head, steps + 1, v !== 0 ? nextNum + 1 : nextNum)) return true;
+      path.pop();
       visited[w] = false;
     }
     return false;
   };
 
   visited[startCell] = true;
-  if (feasible(startCell, total - 1)) rec(startCell, 1, 2);
+  if (feasible(startCell, total - 1)) rec(startCell, -1, 1, 2);
+}
+
+/** Nombre de solutions, borné par `limit` (défaut 2). */
+export function solve(puzzle: RespirePuzzle, limit = 2): number {
+  assertPuzzle(puzzle);
+  if (limit <= 0) return 0;
+  let count = 0;
+  search(puzzle, () => {
+    count++;
+    return count >= limit;
+  });
   return count;
+}
+
+/** Première solution trouvée (suite de cases), ou null. */
+export function solveOne(puzzle: RespirePuzzle): number[] | null {
+  let found: number[] | null = null;
+  search(puzzle, (path) => {
+    found = path.slice();
+    return true;
+  });
+  return found;
 }
 
 /** Chemin hamiltonien aléatoire : serpent initial, puis mouvements « backbite ». */
@@ -177,30 +230,60 @@ function numbersFromWaypoints(total: number, path: readonly number[], waypoints:
   return numbers;
 }
 
+/** Un repère du puzzle : un numéro (`n`) ou une contrainte pause/virage (`m`) à la position `pos` du tracé caché. */
+interface Hint {
+  type: 'n' | 'm';
+  pos: number;
+}
+
 /**
- * Chemin aléatoire, extrémités numérotées, puis ajout de repères jusqu'à l'unicité,
- * et retrait des repères devenus inutiles.
+ * Chemin aléatoire dont les extrémités sont numérotées, puis ajout de repères (numéros, pauses, virages) dans un ordre
+ * aléatoire jusqu'à l'unicité, retrait de ceux devenus inutiles, et au moins `MIN_KINDS` contraintes de trajectoire.
  */
 export function generate(rng: Rng, size?: number): RespirePuzzle {
   const n = size ?? rng.int(5, 6);
   if (!Number.isInteger(n) || n < MIN_SIZE) throw new RangeError('size doit être un entier >= 3');
   const total = n * n;
   const path = randomHamiltonianPath(rng, n);
-  const unique = (w: number[]): boolean =>
-    solve({ size: n, numbers: numbersFromWaypoints(total, path, w) }, 2) === 1;
+  /** Pause si le tracé caché passe tout droit sur la case `pos`, virage sinon (cases intérieures seulement). */
+  const kindOfPos = (pos: number): number =>
+    kindOk(PAUSE, path[pos - 1] as number, path[pos] as number, path[pos + 1] as number) ? PAUSE : TURN;
+  const build = (hints: readonly Hint[]): RespirePuzzle => {
+    const waypoints = [0, total - 1, ...hints.filter((h) => h.type === 'n').map((h) => h.pos)];
+    const numbers = numbersFromWaypoints(total, path, waypoints);
+    const kinds = new Array<number>(total).fill(FREE);
+    for (const h of hints) {
+      if (h.type === 'm' && !waypoints.includes(h.pos)) kinds[path[h.pos] as number] = kindOfPos(h.pos);
+    }
+    return { size: n, numbers, kinds };
+  };
+  const unique = (hints: readonly Hint[]): boolean => solve(build(hints), 2) === 1;
+  /** Nombre de contraintes réellement présentes (une pause sur un repère numéroté est ignorée). */
+  const marks = (hints: readonly Hint[]): number => build(hints).kinds?.filter((k) => k !== FREE).length ?? 0;
 
-  let waypoints = [0, total - 1];
-  const pool = rng.shuffle(Array.from({ length: total - 2 }, (_, k) => k + 1));
-  while (!unique(waypoints)) {
+  const pool = rng.shuffle(
+    Array.from({ length: total - 2 }, (_, k) => k + 1).flatMap((pos): Hint[] => [
+      { type: 'n', pos },
+      { type: 'm', pos },
+    ]),
+  );
+  let hints: Hint[] = [];
+  while (!unique(hints)) {
     const next = pool.pop();
     if (next === undefined) break; // tout est numéroté : unique par construction
-    waypoints.push(next);
+    hints.push(next);
   }
-  for (const w of rng.shuffle(waypoints.filter((x) => x !== 0 && x !== total - 1))) {
-    const without = waypoints.filter((x) => x !== w);
-    if (unique(without)) waypoints = without;
+  for (const h of rng.shuffle(hints.slice())) {
+    if (h.type === 'm' && marks(hints) <= MIN_KINDS) continue;
+    const without = hints.filter((x) => x !== h);
+    if (unique(without)) hints = without;
   }
-  return { size: n, numbers: numbersFromWaypoints(total, path, waypoints) };
+  // Les pauses et virages sont la nouveauté du jeu : on en garantit un minimum.
+  for (const h of pool.filter((x) => x.type === 'm')) {
+    if (marks(hints) >= MIN_KINDS) break;
+    hints.push(h);
+  }
+  return build(hints);
 }
 
 /** Actions du journal en plus des cases (indices >= 0) : annuler le dernier pas, tout effacer. */
@@ -240,6 +323,12 @@ export function stepPath(
   if (!areAdjacent(head, i, n)) return same('Prolongez le tracé depuis son extrémité, case voisine.');
   const next = nextNumber(puzzle, path);
   if (v !== 0 && v !== next) return same(`Passez d’abord par le numéro ${next}.`);
+  if (path.length >= 2) {
+    const kind = kindAt(puzzle, head);
+    if (!kindOk(kind, path[path.length - 2] as number, head, i)) {
+      return same(kind === PAUSE ? 'Une pause se traverse tout droit.' : 'Sur un virage, le souffle doit tourner.');
+    }
+  }
   if (v === k && path.length !== n * n - 1) return same(`Le ${k} termine le tracé : couvrez d’abord toutes les autres cases.`);
   return { path: [...path, i], changed: true, message: '' };
 }

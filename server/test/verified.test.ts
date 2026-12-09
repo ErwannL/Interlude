@@ -111,9 +111,9 @@ describe('classement vérifié : solutions refusées (422 invalid_solution)', ()
   it('Sidequest et Relais : essais en trop, mot inconnu, arrivée atteinte trop tôt', async () => {
     const p = await newPlayer();
     const target = (puzzleFor('sidequest', DAY) as { target: string }).target;
-    const filler = ['ABORD', 'ACIDE', 'ACTIF', 'ADIEU', 'AIGLE', 'AIMER', 'ALBUM'].filter((w) => w !== target);
+    const filler = ['ABORD', 'ACIDE', 'ACTIF', 'ADIEU', 'AIGLE', 'AIMER', 'ALBUM', 'ALLER', 'AMANT', 'AMOUR'].filter((w) => w !== target);
     const sq = (guesses: string[]) => play(h, p.cookie, { gameId: 'sidequest', solution: { guesses } });
-    expect((await sq([...filler.slice(0, 6), target])).status).toBe(422);
+    expect((await sq([...filler.slice(0, 8), target])).status).toBe(422);
     expect((await sq(['ZZZZZ', target])).status).toBe(422);
     expect((await sq([target, target])).status).toBe(422);
     const { chain } = solutionOf('relais', DAY) as { chain: string[] };

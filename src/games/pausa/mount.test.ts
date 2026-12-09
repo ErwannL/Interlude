@@ -1,31 +1,15 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { FALLBACK_ZONES, solve, type PausaPuzzle } from './logic';
+import { FALLBACKS, solve, solveOne, type PausaPuzzle } from './logic';
 import { pausaGame } from './index';
 
-const puzzle: PausaPuzzle = { size: 7, zones: Array.from(FALLBACK_ZONES[0] as string, Number) };
+const puzzle: PausaPuzzle = {
+  size: 7,
+  zones: Array.from((FALLBACKS[0] as (typeof FALLBACKS)[number]).zones, Number),
+  clues: Array.from((FALLBACKS[0] as (typeof FALLBACKS)[number]).clues, (c) => (c === '.' ? -1 : Number(c))),
+};
 
-/** Retrouve la solution unique par force brute (indices de cases). */
-function solution(p: PausaPuzzle): number[] {
-  const cols: number[] = [];
-  let found: number[] = [];
-  const rec = (r: number): boolean => {
-    if (r === p.size) {
-      found = cols.map((c, i) => i * p.size + c);
-      return true;
-    }
-    for (let c = 0; c < p.size; c++) {
-      if (cols.includes(c) || (r > 0 && Math.abs(c - (cols[r - 1] as number)) <= 1)) continue;
-      if (cols.some((cc, i) => p.zones[i * p.size + cc] === p.zones[r * p.size + c])) continue;
-      cols.push(c);
-      if (rec(r + 1)) return true;
-      cols.pop();
-    }
-    return false;
-  };
-  rec(0);
-  return found;
-}
+const solution = (p: PausaPuzzle): number[] => solveOne(p) as number[];
 
 const callbacks = () => ({ onMove: vi.fn(), onSolved: vi.fn(), onState: vi.fn() });
 const cellsOf = (c: HTMLElement) => Array.from(c.querySelectorAll<HTMLButtonElement>('.pausa-cell'));
@@ -38,6 +22,21 @@ describe('pausa mount', () => {
     const cb = callbacks();
     pausaGame.mount(document.createElement('div'), puzzle, cb, { resume: { marks, clicks: solution(puzzle).flatMap((i) => [i, i]) } });
     expect(cb.onSolved).toHaveBeenCalledTimes(1);
+  });
+
+  it('un siège ne reçoit pas de pupitre et affiche son chiffre', () => {
+    const container = document.createElement('div');
+    const cb = callbacks();
+    pausaGame.mount(container, puzzle, cb);
+    const cells = cellsOf(container);
+    const seat = puzzle.clues.findIndex((c) => c >= 0);
+    cells[seat]?.click();
+    expect(cb.onMove).not.toHaveBeenCalled();
+    expect(cells[seat]?.querySelector('.seat')?.textContent).toBe(String(puzzle.clues[seat]));
+    expect(cells[seat]?.getAttribute('aria-label')).toContain('siège');
+    const free = puzzle.clues.findIndex((c) => c < 0);
+    cells[free]?.click();
+    expect(cb.onMove).toHaveBeenCalledTimes(1);
   });
 
   it('ne signale pas résolu pour une reprise incomplète ou invalide', () => {

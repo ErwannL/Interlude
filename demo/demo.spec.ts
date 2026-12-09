@@ -14,10 +14,10 @@ import { generate as genEntracte, solveOne } from '../src/games/entracte/logic';
 import { generate as genEsquisse, solveOne as solveEsquisse } from '../src/games/esquisse/logic';
 import { generate as genFocus } from '../src/games/focus/logic';
 import { edgesOf, generate as genPasserelles, solveOne as solvePasserelles } from '../src/games/passerelles/logic';
-import { generate as genPausa, type PausaPuzzle } from '../src/games/pausa/logic';
+import { generate as genPausa, solveOne as solvePausaOne, type PausaPuzzle } from '../src/games/pausa/logic';
 import { differsByOneLetter, generate as genRelais } from '../src/games/relais/logic';
 import { ACCEPTED } from '../src/games/relais/accepted';
-import { generate as genRespire, isSolved as respireSolved, neighbors, type RespirePuzzle } from '../src/games/respire/logic';
+import { generate as genRespire, solveOne as solveRespireOne, type RespirePuzzle } from '../src/games/respire/logic';
 import { generate as genSidequest } from '../src/games/sidequest/logic';
 import { COLUMNS, generate as genSprint } from '../src/games/sprint/logic';
 
@@ -71,50 +71,14 @@ async function backHome(page: Page): Promise<void> {
 // --- Solveurs (pas de solution en dur : tout vient de la graine du jour) ------------------------
 
 function solvePausa(p: PausaPuzzle): number[] {
-  const { size, zones } = p;
-  const cols: number[] = [];
-  const usedCol = new Set<number>();
-  const usedZone = new Set<number>();
-  const rec = (r: number): boolean => {
-    if (r === size) return true;
-    for (let c = 0; c < size; c++) {
-      const prev = cols[r - 1];
-      if (prev !== undefined && Math.abs(c - prev) <= 1) continue;
-      const z = zones[r * size + c] as number;
-      if (usedCol.has(c) || usedZone.has(z)) continue;
-      cols[r] = c;
-      usedCol.add(c);
-      usedZone.add(z);
-      if (rec(r + 1)) return true;
-      usedCol.delete(c);
-      usedZone.delete(z);
-    }
-    return false;
-  };
-  if (!rec(0)) throw new Error('Pausa : aucune solution');
-  return cols.map((c, r) => r * size + c);
+  const pieces = solvePausaOne(p);
+  if (!pieces) throw new Error('Pausa : aucune solution');
+  return pieces;
 }
 
 function solveRespire(p: RespirePuzzle): number[] {
-  const { size: n, numbers } = p;
-  const total = n * n;
-  const last = Math.max(...numbers);
-  const path: number[] = [numbers.indexOf(1)];
-  const seen = new Set<number>(path);
-  const rec = (next: number): boolean => {
-    if (path.length === total) return respireSolved(p, path);
-    for (const j of neighbors(path[path.length - 1] as number, n)) {
-      const v = numbers[j] as number;
-      if (seen.has(j) || (v !== 0 && v !== next) || (v === last && path.length !== total - 1)) continue;
-      path.push(j);
-      seen.add(j);
-      if (rec(v === next ? next + 1 : next)) return true;
-      path.pop();
-      seen.delete(j);
-    }
-    return false;
-  };
-  if (!rec(2)) throw new Error('Respire : aucune solution');
+  const path = solveRespireOne(p);
+  if (!path) throw new Error('Respire : aucune solution');
   return path;
 }
 
@@ -182,7 +146,7 @@ const GAMES: { id: string; label: RegExp; play: Play }[] = [
         if (k === cells.length - 1) await until(page, openedAt, MIN_SOLVE_MS.pausa);
         const cell = page.locator('.pausa-cell').nth(i);
         await cell.click(); // croix
-        await cell.click(); // pause
+        await cell.click(); // pupitre
         await beat(page, 350);
         if (k === 3) await shot(page, `${name}-en-cours`);
       }
@@ -223,8 +187,8 @@ const GAMES: { id: string; label: RegExp; play: Play }[] = [
       for (const [k, i] of todo.entries()) {
         if (k === todo.length - 1) await until(page, openedAt, MIN_SOLVE_MS.entracte);
         const cell = page.locator('.entracte-cell').nth(i);
-        await cell.click(); // ☀
-        if (sol[i] === 1) await cell.click(); // ☾
+        await cell.click(); // ♩
+        if (sol[i] === 1) await cell.click(); // ♪
         await beat(page, 180);
         if (k === Math.floor(todo.length / 2)) await shot(page, `${name}-en-cours`);
       }

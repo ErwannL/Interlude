@@ -101,13 +101,13 @@ Le classement ne repose plus sur le temps déclaré par le navigateur (le tablea
 
    | Jeu | Journal envoyé | Ce que le serveur rejoue et en déduit |
    |---|---|---|
-   | Entracte | `clicks` : cases cliquées | cycle vide, ☀, ☾ depuis la grille du jour ; grille finale résolue ; coups = nombre de clics ; clic sur une case donnée, hors grille ou après la résolution refusé (max 1500) |
-   | Pausa | `clicks` : cases cliquées | cycle vide, croix, pièce ; grille finale résolue ; coups = nombre de clics (max 1500) |
-   | Respire | `actions` : case jouée, `-1` annuler, `-2` recommencer | mêmes règles que le jeu (`stepPath`) ; une action sans effet ou jouée après la résolution est refusée ; coups = actions qui changent le tracé, annulations comprises, « recommencer » exclu (max 2000) |
+   | Entracte | `clicks` : cases cliquées | cycle vide, ♩, ♪ depuis la grille du jour ; grille finale résolue (comptes de ♩ de la bordure compris) ; coups = nombre de clics ; clic sur une case donnée, hors grille ou après la résolution refusé (max 1500) |
+   | Pausa | `clicks` : cases cliquées | cycle vide, croix, pupitre ; clic sur un siège (case à chiffre) refusé ; grille finale résolue (un pupitre par ligne, colonne et section, jamais voisins, chiffres des sièges exacts) ; coups = nombre de clics (max 1500) |
+   | Respire | `actions` : case jouée, `-1` annuler, `-2` recommencer | mêmes règles que le jeu (`stepPath` : repères dans l'ordre, pauses traversées tout droit, virages pris) ; une action sans effet ou jouée après la résolution est refusée ; coups = actions qui changent le tracé, annulations comprises, « recommencer » exclu (max 2000) |
    | Passerelles | `actions` : liaison jouée (chaque action fait tourner le pont 0 → 1 → 2 → 0), `-1` recommencer | mêmes règles que le jeu (`cycleEdge`) : un pont ne peut pas en croiser un autre ; une action sans effet ou jouée après la résolution est refusée ; plan final : chaque îlot a son compte de ponts et le réseau est d'un seul tenant ; coups = actions hors « recommencer » (max 1000) |
    | Focus | `flips` : cartes retournées, dans l'ordre | rejoué avec `flip` et `resolveMismatch` ; toutes les paires trouvées ; coups = paires retournées, échecs compris (max 600) |
    | Sprint | `log` : `[carte, colonne]` de chaque rangement tenté | erreurs = rangements dans la mauvaise colonne (pénalité de 5 s chacune, ajoutée par le serveur) ; coups = longueur du journal ; toutes les cartes rangées (max 300) |
-   | Sidequest | `guesses` | chaque essai est un mot accepté, le dernier est la cible ; coups = nombre d'essais (max 6) |
+   | Sidequest | `guesses` | chaque essai est un mot accepté, le dernier est la cible (les indices, température alphabétique et direction, se déduisent du mot caché) ; coups = nombre d'essais (max 8) |
    | Relais | `chain` | chaque étape est valide, la chaîne va du départ à l'arrivée ; coups = étapes (max 60 mots) |
    | Cadence | `taps` | taps rejugés contre le calendrier ; coups = nombre de taps (max 300) |
    | Esquisse | `clicks` : cases cliquées | cycle vide, noire, croix depuis la grille vide ; les cases noires doivent respecter tous les indices de lignes et de colonnes ; coups = nombre de clics ; clic hors grille ou après la résolution refusé (max 1500) |

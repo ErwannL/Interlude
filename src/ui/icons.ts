@@ -1,14 +1,14 @@
 /** Icônes SVG originales (24x24, trait currentColor), une par jeu. Contenu statique et sûr. */
 
 const ICONS: Readonly<Record<string, string>> = {
-  // Pausa : grille avec pièces posées
-  pausa: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 3v18M3 12h18"/><circle cx="7.5" cy="7.5" r="1.6" fill="currentColor"/><circle cx="16.5" cy="16.5" r="1.6" fill="currentColor"/>',
+  // Pausa : pupitre (trépied et portée)
+  pausa: '<path d="M5 4h14v9H5zM8 7.5h8M8 10h8"/><path d="M12 13v5M12 18l-4 3M12 18l4 3"/>',
   // Respire : tracé continu
   respire: '<path d="M4 18c0-6 6-2 6-8s6 0 6-5M16 5l4 1M16 5l1 4"/><circle cx="4" cy="18" r="1.5" fill="currentColor"/>',
-  // Entracte : deux symboles, soleil et lune
-  entracte: '<circle cx="8" cy="8" r="3.5"/><path d="M20 14.5A5 5 0 0 1 13.5 8a5.5 5.5 0 1 0 6.5 6.5z" transform="translate(0 3)"/>',
-  // Sidequest : loupe
-  sidequest: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l6 6"/>',
+  // Entracte : deux notes (noire et croche)
+  entracte: '<ellipse cx="6.5" cy="17" rx="2.6" ry="2" fill="currentColor"/><path d="M9 17V5"/><ellipse cx="16.5" cy="19" rx="2.6" ry="2" fill="currentColor"/><path d="M19 19V8l3 2"/>',
+  // Sidequest : thermomètre (température alphabétique)
+  sidequest: '<path d="M10 14.5V5a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0z"/><path d="M12 9v7"/>',
   // Sprint : colonnes kanban
   sprint: '<rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="9.5" y="4" width="5" height="10" rx="1.5"/><rect x="16" y="4" width="5" height="13" rx="1.5"/>',
   // Relais : maillons de chaîne

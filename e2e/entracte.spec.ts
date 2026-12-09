@@ -19,9 +19,9 @@ test('Entracte : grille et interaction clavier', async ({ page }) => {
   await expect(free).toBeFocused();
   await expect(free).toHaveText('');
   await page.keyboard.press('Space');
-  await expect(free).toHaveText('☀');
+  await expect(free).toHaveText('♩');
   await page.keyboard.press('Enter');
-  await expect(free).toHaveText('☾');
+  await expect(free).toHaveText('♪');
   await page.keyboard.press('Space');
   await expect(free).toHaveText('');
 

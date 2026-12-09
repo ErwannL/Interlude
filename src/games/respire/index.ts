@@ -6,7 +6,10 @@ import {
   UNDO,
   generate,
   isSolved,
+  PAUSE,
+  TURN,
   isValidPath,
+  kindAt,
   maxNumber,
   neighbors,
   nextNumber as nextNumberOf,
@@ -16,7 +19,7 @@ import {
 } from './logic';
 
 export type { RespirePuzzle } from './logic';
-export { generate, isSolved, isValidPath, solve } from './logic';
+export { generate, isSolved, isValidPath, solve, solveOne } from './logic';
 
 export interface RespireState {
   path: number[];
@@ -56,7 +59,8 @@ export const respireGame: GameDefinition<RespirePuzzle, RespireState> = {
     const rule = document.createElement('p');
     rule.className = 'respire-rule';
     rule.textContent =
-      `Tracez un seul chemin qui part de 1, passe par les numéros dans l’ordre jusqu’à ${k} et couvre toutes les cases. ` +
+      `Tracez le souffle : un seul chemin qui part de 1, passe par les repères dans l’ordre jusqu’à ${k} et couvre toutes les cases. ` +
+      'Sur une pause ⏸ le souffle file tout droit ; sur un virage ↱ il tourne. ' +
       'Souris ou doigt : glissez. Clavier : Entrée sur le 1, puis les flèches ; Retour arrière annule.';
     const grid = document.createElement('div');
     grid.className = 'respire-grid';
@@ -95,6 +99,7 @@ export const respireGame: GameDefinition<RespirePuzzle, RespireState> = {
       const head = path.length > 0 ? (path[path.length - 1] as number) : -1;
       buttons.forEach((b, i) => {
         const v = puzzle.numbers[i] as number;
+        const kind = kindAt(puzzle, i);
         const idx = step.get(i);
         const inPath = idx !== undefined;
         b.dataset.num = v === 0 ? '' : String(v);
@@ -105,6 +110,7 @@ export const respireGame: GameDefinition<RespirePuzzle, RespireState> = {
           'aria-label',
           `Ligne ${Math.floor(i / n) + 1}, colonne ${(i % n) + 1}` +
             (v !== 0 ? `, numéro ${v}` : '') +
+            (kind === PAUSE ? ', pause : à traverser tout droit' : kind === TURN ? ', virage : le souffle tourne' : '') +
             (inPath ? `, étape ${idx + 1} du tracé${i === head ? ', extrémité' : ''}` : ', libre'),
         );
         b.tabIndex = i === active ? 0 : -1;
@@ -196,6 +202,14 @@ export const respireGame: GameDefinition<RespirePuzzle, RespireState> = {
         num.setAttribute('aria-hidden', 'true');
         num.textContent = String(v);
         b.appendChild(num);
+      }
+      const kind = kindAt(puzzle, i);
+      if (kind === PAUSE || kind === TURN) {
+        const mark = document.createElement('span');
+        mark.className = `respire-kind respire-kind-${kind === PAUSE ? 'pause' : 'turn'}`;
+        mark.setAttribute('aria-hidden', 'true');
+        mark.textContent = kind === PAUSE ? '⏸' : '↱';
+        b.appendChild(mark);
       }
       linkEls.push(links);
       // Souris et tactile : appui + glissement. Le clic natif ne sert qu'au clavier (detail 0).
