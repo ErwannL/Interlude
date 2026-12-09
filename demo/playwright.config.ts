@@ -23,6 +23,7 @@ export default defineConfig({
     baseURL: 'http://localhost:4173',
     viewport: { width: 1280, height: 720 },
     trace: 'off',
+    actionTimeout: 30_000, // une action bloquée échoue vite au lieu d'attendre la fin du test
   },
   projects: [
     {

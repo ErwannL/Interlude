@@ -1,6 +1,6 @@
 # Démo d'Interlude (carte Orqea 253)
 
-Une vidéo 1280×720 et des captures d'écran d'un parcours guidé d'Interlude. **Tout est simulé** : le vrai serveur Interlude tourne avec le faux Orqea des tests e2e (`e2e/fake-orqea-server.mjs`). Aucun Orqea réel, aucun secret, aucune donnée réelle. Les puzzles sont ceux du jour (graine quotidienne) et sont résolus avec les générateurs et solveurs de `src/games/*/logic.ts`, jamais avec des solutions écrites en dur.
+Une vidéo 1280×720 (webm et MP4), des captures d'écran et une planche contact d'un parcours guidé d'Interlude. **Tout est simulé** : le vrai serveur Interlude tourne avec le faux Orqea des tests e2e (`e2e/fake-orqea-server.mjs`). Aucun Orqea réel, aucun secret, aucune donnée réelle. Les puzzles sont ceux du jour (graine quotidienne) et sont résolus avec les générateurs et solveurs de `src/games/*/logic.ts`, jamais avec des solutions écrites en dur.
 
 Rien dans `src/` ni `server/` n'est modifié par la démo : elle vit dans `demo/` (`demo.spec.ts`, `playwright.config.ts`). Elle n'est **pas** lancée par `npm run test:e2e` ni par la CI (le `testDir` de `playwright.config.ts` est `e2e`).
 
@@ -17,17 +17,19 @@ npm run demo
 Résultats dans `demo/out/` (ignoré par git) :
 
 - `demo/out/interlude-demo.webm` : la vidéo ;
+- `demo/out/interlude-demo.mp4` : la même vidéo en H.264, yuv420p, `faststart` (encodée avec `ffmpeg`, à installer : `apt install ffmpeg` ; variable `FFMPEG` pour pointer un autre binaire) ;
+- `demo/out/planche.png` : planche contact de toutes les captures (hors pleines pages), pour un coup d'œil rapide ;
 - `demo/out/screenshots/NN-nom.png` : les captures, numérotées dans l'ordre du parcours.
 
-Variables utiles : `PW_CHROMIUM_PATH` (Chromium préinstallé). Si les serveurs des e2e tournent déjà sur 4173 et 4177/4178, ils sont réutilisés hors CI.
+Variables utiles : `PW_CHROMIUM_PATH` (Chromium préinstallé), `FFMPEG` (binaire ffmpeg). Si les serveurs des e2e tournent déjà sur 4173 et 4177/4178, ils sont réutilisés hors CI.
 
 ## Lancer depuis GitHub Actions
 
-Onglet Actions, workflow **Démo**, « Run workflow » (déclenchement manuel uniquement, `workflow_dispatch`). À la fin, télécharger l'artefact **interlude-demo** (vidéo et captures, conservé 14 jours). Le workflow installe Node 22 et Chromium comme `ci.yml`, puis exécute `npm run demo`.
+Onglet Actions, workflow **Démo**, « Run workflow » (déclenchement manuel uniquement, `workflow_dispatch`). À la fin, télécharger l'artefact **interlude-demo** (MP4, webm, planche, captures ; conservé 14 jours). Le workflow installe Node 22 et Chromium comme `ci.yml`, ffmpeg s'il manque, puis exécute `npm run demo`.
 
 ## Contenu des captures et de la vidéo
 
-La vidéo suit le parcours dans l'ordre : écran sans session, arrivée depuis Orqea, les 8 jeux, partage, défi, équipe, pages légales, déconnexion.
+La vidéo suit le parcours dans l'ordre : écran sans session, arrivée depuis Orqea, les 10 jeux, badges, partage, défi, équipe, pages légales, déconnexion ; puis, hors vidéo, le mode détendu, le thème sombre et le mobile.
 
 | Capture (dans `demo/out/screenshots/`) | Ce qu'elle montre |
 |---|---|
@@ -35,20 +37,26 @@ La vidéo suit le parcours dans l'ordre : écran sans session, arrivée depuis O
 | `sans-session-confidentialite` | Page légale lisible sans session |
 | `notice-premiere-connexion` | Notice d'information de première connexion (après l'échange du jeton par l'écran sans session) |
 | `arrivee-orqea-accueil` | Arrivée par `#orqea_token=…` : « Connecté via Orqea », nom et équipe venus d'Orqea, liste des jeux, overlay de progression des agents |
-| `jeu-<jeu>-initial` | Écran de départ de chacun des 8 jeux : Pausa, Respire, Entracte, Sidequest, Sprint, Relais, Focus, Cadence |
+| `jeu-<jeu>-initial` | Écran de départ de chacun des 10 jeux : Pausa, Respire, Entracte, Sidequest, Sprint, Relais, Focus, Cadence, Esquisse, Passerelles |
 | `jeu-<jeu>-en-cours` | Partie en cours, résolue pas à pas par le solveur |
 | `jeu-<jeu>-resolu` | Écran de résultat après la victoire (accepté par le serveur) : texte partageable, classement du jour, série, partage et défi |
 | `resultat-partage` | Résultat publié dans l'espace d'équipe |
 | `defi-cree` | Défi créé depuis le résultat de Sprint, avec le lien à envoyer |
 | `defi-recu-coequipier`, `defi-verdict` | Le coéquipier (deuxième compte simulé de la même équipe) ouvre le lien, joue la même grille, voit le verdict |
-| `accueil-8-jeux-resolus` | Accueil avec les jeux terminés |
+| `resultat-badge-tous-les-jeux` | Résultat du 10e jeu : annonce du badge « Tous les jeux du jour » |
+| `accueil-10-jeux-resolus` | Accueil avec les 10 jeux terminés |
 | `equipe-classement-serie`, `equipe-pleine-page`, `equipe-defis` | Espace Équipe : classement du jour par jeu, série de jours, fil d'équipe, défis |
+| `saison-classement-2-joueurs` | Classement de la saison du mois avec deux joueurs (Alice, Bob) |
+| `badges-obtenus` | « Mes badges » d'Alice : « Tous les jeux du jour » et « Premier de l'équipe » (obtenu grâce au résultat plus lent de Bob) |
+| `detendu-accueil`, `detendu-cadence-initial`, `detendu-cadence-en-cours`, `detendu-cadence-resultat` | Mode détendu coché, Cadence au rythme ralenti, résultat non classé (Bob) |
+| `sombre-accueil`, `sombre-jeu-focus`, `sombre-equipe` | Thème sombre (`prefers-color-scheme: dark`) : accueil, Focus en cours, Équipe |
+| `mobile-accueil`, `mobile-overlay-agents-orqea`, `mobile-jeu-entracte-initial`, `mobile-jeu-entracte-en-cours`, `mobile-resultat`, `mobile-equipe` | Mobile 360×780 (tactile) : accueil, overlay « Agents Orqea » déplié, Entracte, résultat, Équipe |
 | `mentions-legales` | Page légale publique (provisoire) |
 | `deconnecte-sans-session` | Après « Se déconnecter » et rechargement : l'écran sans session servi par le serveur |
 
 Le préfixe numérique (`01-`, `02-`…) donne l'ordre d'apparition.
 
-Notes de pilotage : Cadence est le seul jeu où les taps partent de la page elle-même, calés sur le calendrier du jour (la latence de Playwright ferait sortir des fenêtres de ±140 ms). Les jeux avec plancher serveur (Entracte 10 s, Pausa 8 s, Respire 6 s, Focus 6 s, Sprint 12 s, Sidequest 4 s par essai, Relais 3 s par étape) attendent avant le dernier geste.
+Notes de pilotage : Cadence (y compris en mode détendu, au rythme ralenti) est le seul jeu où les taps partent de la page elle-même, calés sur le calendrier du jour (la latence de Playwright ferait sortir des fenêtres de ±140 ms). Les jeux avec plancher serveur (valeurs de `MIN_SOLVE_MS` dans `server/src/verify.ts`, importées par la démo : Entracte 10 s, Pausa 8 s, Respire 6 s, Focus 6 s, Esquisse 12 s, Passerelles 8 s, Sprint 1 s par carte, Sidequest 4 s par essai, Relais 3 s par étape) attendent avant le dernier geste.
 
 ## Ce qui ne marche pas encore
 
