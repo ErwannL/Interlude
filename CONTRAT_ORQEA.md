@@ -85,7 +85,7 @@ Orqea n'a pas de notion d'équipe. Le plus proche est le tableau et ses membres 
 
 - **Portée dédiée `interlude`** (à ajouter dans `backend/src/auth/tokenScopes.js`, avec les clés i18n `settings.api_tokens.scope.*`) : comme la portée de Filon donne `/api/filon` + `/api/v1/me`, celle d'Interlude donne **uniquement** `/api/apps/interlude/*` (+ `/api/v1/me`). Toute autre route répond `403 TOKEN_SCOPE`. Lecture seule.
 - **Durée de vie** : le PAT est **longue durée** (pas d'expiration à 12 h) ; il vit jusqu'à révocation. Il est révoqué quand `users.token_version` change (changement de mot de passe, déconnexion globale), quand l'utilisateur le supprime dans ses réglages, ou quand une nouvelle liaison est créée (`mintLink` révoque le PAT précédent de même nom : ouvrir Interlude depuis un second appareil invalide le premier).
-- **Conséquence pour Interlude** : un `401` peut survenir à tout moment, pas seulement après 12 h. Le serveur traite tout `401`/`403` d'Orqea comme une fin de session : il supprime le jeton scellé et la session, répond `401` au navigateur, qui passe en mode invité et invite à rouvrir Interlude depuis Orqea (nouvelle liaison, nouveau PAT). Les 12 h sont uniquement la durée de la **session Interlude** (cookie), pas celle du jeton ; passé ce délai, la session expire même si le PAT est encore valide, et l'utilisateur relie à nouveau.
+- **Conséquence pour Interlude** : un `401` peut survenir à tout moment, pas seulement après 12 h. Le serveur traite tout `401`/`403` d'Orqea comme une fin de session : il supprime le jeton scellé et la session, répond `401` au navigateur, qui affiche la page « Interlude s'ouvre depuis Orqea » et invite à rouvrir Interlude depuis Orqea (nouvelle liaison, nouveau PAT). Les 12 h sont uniquement la durée de la **session Interlude** (cookie), pas celle du jeton ; passé ce délai, la session expire même si le PAT est encore valide, et l'utilisateur relie à nouveau.
 - **Révocation effective** : la révocation d'un jeton côté Orqea est effective dans Interlude sous `ORQEA_REVALIDATE_SECONDS` (5 min par défaut), sauf si Orqea est injoignable ; `/me` doit donc répondre `401`/`403` de façon fiable pour un jeton révoqué.
 - **Usage multiple** : le PAT est présenté plusieurs fois (une fois pour `/me`, puis à chaque appel `/agents`) ; il n'est pas à usage unique.
 - Interlude ne demande jamais de rafraîchissement ; il ne stocke le jeton que scellé et le supprime à la déconnexion, à l'expiration de session, à la suppression du compte, ou à un `401`/`403` d'Orqea.
@@ -98,12 +98,14 @@ Côté Interlude (voir `.env.example`) :
 |---|---|
 | `ORQEA_API_URL` | URL de base de l'API Orqea (HTTPS en production) |
 | `FRAME_ANCESTORS` | `'self'` (défaut) : Interlude est ouvert dans le même onglet, pas en iframe |
+| `VITE_ORQEA_APP_URL` (build du front) | URL d'Orqea, cible du lien de la page « Interlude s'ouvre depuis Orqea » (visiteur sans session). À donner par l'agent Orqea : l'URL publique d'Orqea. |
 | `SESSION_SECRET`, `COOKIE_SECURE`, `DB_PATH`, `PORT`, `TRUST_PROXY` | propres à Interlude, sans lien avec Orqea |
 
 Côté Orqea (à définir par son agent) : `INTERLUDE_PUBLIC_URL` (URL publique d'Interlude, utilisée par le catalogue et pour la redirection `#orqea_token=`). Aucun réglage de durée : le PAT est révoqué, pas expiré.
 
 ## 7. Sécurité et RGPD
 
+- **Compte Orqea obligatoire** (décision produit, carte 233) : aucun visiteur anonyme, aucun mode invité ni pseudonyme local. Toute route de l'API exige la session issue de la liaison Orqea (sinon `401`), sauf `GET /health` et `POST /api/session` (qui exige un jeton Orqea valide). Sans session, le navigateur n'affiche que la page « Interlude s'ouvre depuis Orqea » (lien `VITE_ORQEA_APP_URL`) et les pages légales ; aucune progression n'est écrite.
 - Interlude n'envoie à Orqea que le jeton ; Orqea ne reçoit aucun résultat de jeu.
 - Données conservées par Interlude : identifiant et nom affiché Orqea, résultats, messages du fil, défis. Export (`GET /api/me/export`) et suppression (`DELETE /api/me`) disponibles pour l'utilisateur connecté.
 - CORS : non nécessaire, tous les appels vers Orqea partent du serveur d'Interlude.
