@@ -2,6 +2,7 @@ import './theme.css';
 import './style.css';
 import type { AnyGame, GameInstance } from './core/game';
 import { games } from './games';
+import { formatNextSwitch } from './core/day-change';
 import { copyText, formatResult } from './core/result';
 import { dailySeed, createRng, dayKey } from './core/seed';
 import {
@@ -272,6 +273,7 @@ function showResult(game: AnyGame, outcome?: { failed: boolean; timeMs: number }
   render(
     el('h1', {}, gameIcon(game.id), failed ? 'Raté…' : 'Bravo !'),
     el('p', { className: 'result-text' }, text),
+    el('p', { className: 'muted next-switch' }, formatNextSwitch()),
     el('div', { className: 'actions' }, copy, home),
     status,
     resultSocialBlock(
