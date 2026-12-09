@@ -92,3 +92,27 @@ describe('mount Cadence', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 });
+
+describe('mount Cadence, mode détendu', () => {
+  it('annonce le mode, rythme ralenti : le tap au calendrier détendu réussit', () => {
+    window.matchMedia = ((q: string) => ({ matches: false, media: q })) as typeof window.matchMedia;
+    const container = document.createElement('div');
+    document.body.append(container);
+    const cb = { onMove: vi.fn(), onSolved: vi.fn(), onFailed: vi.fn(), onState: vi.fn() };
+    cadenceGame.mount(container, puzzle, cb, { mode: 'relaxed' });
+    expect(container.querySelector('.cadence p')?.textContent).toMatch(/Mode détendu.*ralenti.*pas classé/);
+    const pad = container.querySelector('.cadence-pad') as HTMLButtonElement;
+    const tap = () => pad.dispatchEvent(new Event('pointerdown', { bubbles: true, cancelable: true }));
+    tap();
+    const slow = beatTimes(puzzle, 1800, 2);
+    let now = 0;
+    for (const b of slow) {
+      vi.advanceTimersByTime(b - now);
+      now = b;
+      tap();
+    }
+    vi.advanceTimersByTime(3000);
+    expect(cb.onSolved).toHaveBeenCalledTimes(1);
+    expect(evaluateTaps(puzzle, slow, 'relaxed').passed).toBe(true);
+  });
+});

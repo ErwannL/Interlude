@@ -1,6 +1,6 @@
 import type { GameCallbacks, GameDefinition, GameInstance, MountOptions } from '../../core/game';
 import './cadence.css';
-import { LEAD_IN, TOLERANCE, accuracy, beatTimes, generate, judge, markerPosition, passed, solve } from './logic';
+import { LEAD_IN, accuracy, beatTimes, generate, judge, markerPosition, passed, solve, timingFor } from './logic';
 import type { CadencePuzzle } from './logic';
 
 export type { CadencePuzzle } from './logic';
@@ -24,9 +24,11 @@ function mount(
   callbacks: GameCallbacks,
   options?: MountOptions,
 ): GameInstance {
-  const times = beatTimes(puzzle);
+  const relaxed = options?.mode === 'relaxed';
+  const { scale, tolerance } = timingFor(relaxed ? 'relaxed' : 'normal');
+  const times = beatTimes(puzzle, LEAD_IN, scale);
   const total = times.length;
-  const endAt = (times[total - 1] as number) + TOLERANCE + 250;
+  const endAt = (times[total - 1] as number) + tolerance + 250;
   const reduced =
     typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -34,10 +36,10 @@ function mount(
   root.className = 'cadence' + (reduced ? ' is-static' : '');
 
   const intro = document.createElement('p');
-  intro.textContent =
-    reduced
-      ? 'Tapez (clic, toucher ou Espace) quand l’indicateur passe à ●. Le rythme s’accélère : visez 70 % de réussite.'
-      : 'Tapez (clic, toucher ou Espace) quand le marqueur atteint la zone verte. Le rythme s’accélère : visez 70 % de réussite.';
+  const cue = reduced ? 'l’indicateur passe à ●' : 'le marqueur atteint la zone verte';
+  intro.textContent = relaxed
+    ? `Mode détendu : tapez (clic, toucher ou Espace) quand ${cue}. Le rythme est ralenti et les fenêtres sont larges ; visez 70 % de réussite. Ce résultat ne sera pas classé.`
+    : `Tapez (clic, toucher ou Espace) quand ${cue}. Le rythme s’accélère : visez 70 % de réussite.`;
 
   const track = document.createElement('div');
   track.className = 'cadence-track';
@@ -81,7 +83,7 @@ function mount(
     if (!running) return;
     const t = elapsed();
     if (reduced) {
-      const near = times.some((b) => Math.abs(t - b) <= TOLERANCE);
+      const near = times.some((b) => Math.abs(t - b) <= tolerance);
       indicator.classList.toggle('is-beat', near);
       indicator.textContent = near ? '●' : '○';
     } else {
@@ -139,14 +141,14 @@ function mount(
     const t = elapsed();
     taps.push(Math.round(t));
     callbacks.onMove();
-    const j = judge(t, times, TOLERANCE, used);
+    const j = judge(t, times, tolerance, used);
     if (j.hit) {
       used.add(j.index);
       hits++;
       status.textContent = `Réussi : ${hits} sur ${total}.`;
     } else {
       // Avant la 1re balise, un tap prématuré n'est pas puni.
-      if (t >= LEAD_IN - TOLERANCE) strays++;
+      if (t >= LEAD_IN * scale - tolerance) strays++;
       status.textContent = 'Raté.';
     }
   };

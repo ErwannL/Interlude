@@ -1,4 +1,5 @@
 /** Aides de test : joue une partie contre le serveur (départ, temps écoulé simulé, soumission). */
+import type { PlayMode } from '../../src/core/play-mode.js';
 import { MIN_SOLVE_MS, puzzleFor } from '../src/verify.js';
 import type { GameId } from '../src/games.js';
 import type { Harness } from './harness.js';
@@ -17,9 +18,11 @@ export interface PlayOptions {
   solution?: unknown;
   /** Ne pas appeler /start. */
   skipStart?: boolean;
+  /** Mode envoyé dans le corps (absent = normal, comme un ancien client). */
+  mode?: unknown;
 }
 
-export const solutionOf = (gameId: GameId, date: string): unknown => solutionFor(gameId, puzzleFor(gameId, date));
+export const solutionOf = (gameId: GameId, date: string, mode: PlayMode = 'normal'): unknown => solutionFor(gameId, puzzleFor(gameId, date), mode);
 
 export const minSolveMs = MIN_SOLVE_MS;
 
@@ -44,7 +47,8 @@ export async function play(h: Harness, cookie: string, o: PlayOptions = {}): Pro
       moves: o.moves ?? 500,
       solved,
     };
-    if (solved) body['solution'] = o.solution ?? solutionOf(gameId, date);
+    if (o.mode !== undefined) body['mode'] = o.mode;
+    if (solved) body['solution'] = o.solution ?? solutionOf(gameId, date, o.mode === 'relaxed' ? 'relaxed' : 'normal');
     const r = await h.req('POST', '/api/results', { cookie, body });
     return { status: r.status, body: r.body };
   } finally {

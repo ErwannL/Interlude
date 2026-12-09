@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { z } from 'zod';
+import { PLAY_MODES, supportsRelaxed } from '../../src/core/play-mode.js';
 import type { Config } from './config.js';
 import { CONSENT_EXEMPT_PATHS, NOTICE_VERSION } from './consent.js';
 import { deriveKey, hashSessionId, newSessionId, seal, unseal } from './crypto.js';
@@ -68,7 +69,16 @@ const moves = z.number().int().min(0).max(MAX_MOVES);
 const tokenSchema = z.string().regex(/^[A-Za-z0-9._~+/=-]{1,8192}$/);
 const sessionBody = z.strictObject({ orqeaToken: tokenSchema });
 /** `timeMs` et `moves` du client sont acceptés (compatibilité) mais ne servent pas au classement : voir /api/results. */
-const resultBody = z.strictObject({ gameId, date: day, timeMs, moves, solved: z.boolean(), solution: z.unknown().optional() });
+const resultBody = z.strictObject({
+  gameId,
+  date: day,
+  timeMs,
+  moves,
+  solved: z.boolean(),
+  solution: z.unknown().optional(),
+  // Mode détendu (WCAG 2.2.1) : résultat jamais classé, mais compté pour les séries. Absent = normal.
+  mode: z.enum(PLAY_MODES).default('normal'),
+});
 const consentBody = z.strictObject({ version: z.number().int().min(1) });
 const leaderboardQuery = z.object({ game: gameId, date: day });
 const feedBody = z.strictObject({
@@ -372,6 +382,8 @@ export function createApp(deps: AppDeps): App {
         only('POST');
         const r = parse(resultBody, await readJsonBody(req));
         checkDateWindow(r.date);
+        // Seuls les jeux chronométrés (Cadence, Sprint) ont un mode détendu.
+        if (r.mode === 'relaxed' && !supportsRelaxed(r.gameId)) throw new HttpError(422, 'invalid_mode');
         // Rejeu : le premier résultat fait foi, sans rien vérifier ni modifier.
         if (store.hasResult(session.teamId, session.userId, r.gameId, r.date)) return sendJson(res, 200, { accepted: false });
         const startedAt = store.getStart(session.teamId, session.userId, r.gameId, r.date);
@@ -380,13 +392,13 @@ export function createApp(deps: AppDeps): App {
         let elapsed = Math.max(0, now() - startedAt);
         let moves = r.moves;
         if (r.solved) {
-          const v = verifySolution(r.gameId, r.date, r.solution);
+          const v = verifySolution(r.gameId, r.date, r.solution, r.mode);
           if (!v) throw new HttpError(422, 'invalid_solution');
           if (elapsed < v.minMs) throw new HttpError(422, 'too_fast');
           elapsed += v.penaltyMs;
           moves = v.moves;
         }
-        const accepted = store.submitResult(me, session.teamId, { ...r, timeMs: Math.min(MAX_TIME_MS, Math.round(elapsed)), moves }, nowIso);
+        const accepted = store.submitResult(me, session.teamId, { ...r, mode: r.mode, timeMs: Math.min(MAX_TIME_MS, Math.round(elapsed)), moves }, nowIso);
         return sendJson(res, accepted ? 201 : 200, { accepted });
       }
 
@@ -418,6 +430,8 @@ export function createApp(deps: AppDeps): App {
           // La cible est le résultat vérifié de l'auteur pour ce jeu et ce jour, jamais un score déclaré.
           const own = store.getResult(session.teamId, session.userId, c.gameId, c.date);
           if (!own?.solved) throw new HttpError(422, 'no_result');
+          // Un résultat en mode détendu n'est pas classé : il ne peut pas servir de score à battre.
+          if (own.relaxed) throw new HttpError(422, 'relaxed_result');
           const created = store.createChallenge(me, session.teamId, { gameId: c.gameId, date: c.date, ...(c.toName ? { toName: c.toName } : {}), target: { timeMs: own.timeMs, moves: own.moves } }, nowIso);
           return sendJson(res, 201, created);
         }
@@ -480,9 +494,9 @@ export function createApp(deps: AppDeps): App {
       if (challenge.status !== 'pending') throw new HttpError(409, 'already_answered');
       let outcome: { timeMs: number; moves: number; solved: boolean };
       const own = store.getResult(session.teamId, session.userId, challenge.gameId, challenge.date);
-      if (own) {
+      if (own && !own.relaxed) {
         // Puzzle déjà joué par ce joueur : son résultat vérifié (le premier fait foi) sert de réponse, le corps est ignoré.
-        outcome = own;
+        outcome = { timeMs: own.timeMs, moves: own.moves, solved: own.solved };
       } else {
         const startedAt = store.getChallengeStart(id, session.userId);
         if (startedAt === null) throw new HttpError(422, 'no_start');

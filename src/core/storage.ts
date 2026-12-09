@@ -1,5 +1,7 @@
 /** Sauvegarde de progression par jeu et par jour (localStorage, tolérant aux pannes). */
 
+import { type PlayMode, isPlayMode } from './play-mode';
+
 export interface KeyValueStore {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
@@ -215,4 +217,46 @@ export function recordSolvedDay(day: string, store: KeyValueStore = defaultStore
   // Résumé compatible avec l'ancien format (lecteurs externes, retour arrière).
   writeJson(store, streakKey, { last: latest, count });
   return count;
+}
+
+// --- Mode détendu (WCAG 2.2.1) -----------------------------------------------
+
+const relaxedPrefKey = `${PREFIX}relaxed`;
+const modeKey = (gameId: string, day: string): string => `${PREFIX}mode:${gameId}:${day}`;
+
+/** Préférence « Mode détendu » (désactivée par défaut). Elle ne vaut que pour les parties pas encore commencées. */
+export function isRelaxedPreferred(store: KeyValueStore = defaultStore()): boolean {
+  try {
+    return store.getItem(relaxedPrefKey) === 'on';
+  } catch {
+    return false;
+  }
+}
+
+export function setRelaxedPreferred(on: boolean, store: KeyValueStore = defaultStore()): void {
+  try {
+    store.setItem(relaxedPrefKey, on ? 'on' : 'off');
+  } catch {
+    /* stockage indisponible : la préférence ne sera pas conservée */
+  }
+}
+
+/** Mode verrouillé d'une partie du jour (fixé au premier coup), ou null tant qu'elle n'a pas commencé. */
+export function loadMode(gameId: string, day: string, store: KeyValueStore = defaultStore()): PlayMode | null {
+  try {
+    const raw = store.getItem(modeKey(gameId, day));
+    return isPlayMode(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Verrouille le mode d'une partie du jour : le premier enregistrement fait foi (on ne passe pas de classé à détendu en cours de partie). */
+export function saveMode(gameId: string, day: string, mode: PlayMode, store: KeyValueStore = defaultStore()): void {
+  if (loadMode(gameId, day, store) !== null) return;
+  try {
+    store.setItem(modeKey(gameId, day), mode);
+  } catch {
+    /* ignoré */
+  }
 }

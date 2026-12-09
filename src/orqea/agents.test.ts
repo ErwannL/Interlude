@@ -81,7 +81,7 @@ describe('ApiClient / HttpTeamBackend', () => {
     expect(url).toBe('/api/results');
     expect(init.credentials).toBe('same-origin');
     expect((init.headers as Record<string, string>)['X-Interlude']).toBe('1');
-    expect(JSON.parse(init.body as string)).toEqual({ gameId: 'entracte', date: '2026-12-08', timeMs: 1234, moves: 3, solved: true });
+    expect(JSON.parse(init.body as string)).toEqual({ gameId: 'entracte', date: '2026-12-08', timeMs: 1234, moves: 3, solved: true, mode: 'normal' });
   });
 
   it('refuse une réponse hors schéma et signale le 401', async () => {

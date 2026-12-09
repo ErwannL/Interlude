@@ -114,3 +114,24 @@ describe('Sprint pénalité de temps', () => {
     expect(events).toEqual(['penalty:5000', 'state', 'penalty:5000', 'state', 'state']);
   });
 });
+
+describe('Sprint mode détendu', () => {
+  it('une erreur ne signale aucune pénalité et le message le dit', () => {
+    const puzzle = puzzleFor(0);
+    const root = document.createElement('div');
+    document.body.append(root);
+    const penalties: number[] = [];
+    sprintGame.mount(
+      root,
+      puzzle,
+      { onMove: () => {}, onSolved: () => {}, onPenalty: (ms) => penalties.push(ms) },
+      { mode: 'relaxed' },
+    );
+    expect(root.querySelector('.sprint > p')?.textContent).toMatch(/Mode détendu.*aucune pénalité.*pas classé/);
+    const cols = [...root.querySelectorAll<HTMLElement>('.sprint-col')];
+    const first = puzzle.cards[0]!;
+    cols[(idx(first.column) + 1) % 3]!.click();
+    expect(penalties).toEqual([]);
+    expect(root.querySelector('.sprint-message')?.textContent).toMatch(/Sans pénalité.*1 erreur/);
+  });
+});

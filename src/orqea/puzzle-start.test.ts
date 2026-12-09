@@ -64,6 +64,7 @@ describe('HttpTeamBackend.submitResult', () => {
       timeMs: 12_346,
       moves: 9,
       solved: true,
+      mode: 'normal',
       solution: { matched: [0, 1], moves: 8 },
     });
   });

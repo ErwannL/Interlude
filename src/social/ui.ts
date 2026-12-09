@@ -4,7 +4,9 @@ import type { AnyGame } from '../core/game';
 import { DAY_CHANGED_MESSAGE, isNoStartError, isStaleDay } from '../core/day-change';
 import { copyText } from '../core/result';
 import { createRng, dailySeed } from '../core/seed';
-import { loadProgress } from '../core/storage';
+import { loadMode, loadProgress } from '../core/storage';
+import type { PlayMode } from '../core/play-mode';
+import { setPageTitle } from '../ui/title';
 import { createTimer, formatDuration } from '../core/timer';
 import { api } from '../orqea/api';
 import { getConnection, setConnection } from '../orqea/connection';
@@ -88,6 +90,8 @@ export interface ResultSummary {
   moves: number;
   /** État final du jeu, joint au résultat envoyé au serveur (classement vérifié). */
   solution?: unknown;
+  /** Mode de la partie (défaut `normal`) : un résultat détendu n'est pas classé. */
+  mode?: PlayMode;
 }
 
 export function resultSocialBlock(
@@ -104,6 +108,12 @@ export function resultSocialBlock(
   // aria-live plutôt que role=status : l'écran de résultat a déjà son propre rôle status.
   const status = el('p', {});
   status.setAttribute('aria-live', 'polite');
+  const relaxed = result.mode === 'relaxed';
+  if (relaxed) {
+    box.append(
+      el('p', { className: 'muted relaxed-note' }, 'Mode détendu : ce résultat n’apparaît pas dans le classement, mais il compte pour votre série de jours.'),
+    );
+  }
   box.append(board, streakEl);
 
   /** Puzzle du jour changé (minuit UTC passé onglet ouvert) : message clair et rechargement sur le nouveau jour. */
@@ -141,7 +151,8 @@ export function resultSocialBlock(
   });
   const actions = el('div', { className: 'actions' }, share);
 
-  if (result.solved) {
+  // Un résultat détendu n'est pas classé : il ne peut pas servir de score à battre.
+  if (result.solved && !relaxed) {
     const challengeBtn = button('Défier un membre');
     const panel = el('div', { className: 'challenge-panel' });
     panel.hidden = true;
@@ -200,6 +211,7 @@ function challengePanel(panel: HTMLElement, ctx: SocialContext, game: AnyGame, r
 // --- Écran Équipe ---------------------------------------------------------------
 
 export function showTeamScreen(ctx: SocialContext): void {
+  setPageTitle('Équipe');
   const { backend, me: getMe } = services();
   const me = getMe();
   const home = el('a', { href: '#/' }, '← Accueil');
@@ -366,9 +378,11 @@ export function showChallengeScreen(ctx: SocialContext, hash: string = location.
   const input = code === null ? null : decodeChallenge(code);
   const game = input ? ctx.games.find((g) => g.id === input.gameId) : undefined;
   if (!input || !game) {
+    setPageTitle('Défi');
     ctx.render(home, el('h1', {}, 'Défi'), el('p', { role: 'alert' }, 'Ce lien de défi est invalide ou le jeu est inconnu.'));
     return;
   }
+  setPageTitle(`Défi ${game.name}`);
   const { backend } = services();
   const target = input.target;
 
@@ -407,7 +421,9 @@ export function showChallengeScreen(ctx: SocialContext, hash: string = location.
       return;
     }
     // Même jour déjà joué : on compare directement avec la partie terminée.
-    const done = input.date === ctx.today ? loadProgress(game.id, ctx.today, defaultFullStore()) : null;
+    // Une partie jouée en mode détendu n'est pas comparable (elle n'est pas classée) : on rejoue en mode normal.
+    const store = defaultFullStore();
+    const done = input.date === ctx.today && loadMode(game.id, ctx.today, store) !== 'relaxed' ? loadProgress(game.id, ctx.today, store) : null;
     if (done && (done.solved || done.failed)) {
       await finish(challenge.id, { solved: done.solved, timeMs: Math.round(done.timeMs), moves: done.moves });
       return;

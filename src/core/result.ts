@@ -9,11 +9,14 @@ export interface ResultInfo {
   streak?: number;
   /** Partie ratée : ✕ à la place du temps, pas de série. */
   failed?: boolean;
+  /** Partie en mode détendu (non classée) : signalé dans le texte partagé. */
+  relaxed?: boolean;
 }
 
-export function formatResult({ gameName, day, timeMs, streak, failed }: ResultInfo): string {
-  if (failed) return ['Interlude', gameName, day, '✕'].join(' · ');
+export function formatResult({ gameName, day, timeMs, streak, failed, relaxed }: ResultInfo): string {
+  if (failed) return ['Interlude', gameName, day, '✕', ...(relaxed ? ['détendu'] : [])].join(' · ');
   const parts = ['Interlude', gameName, day, formatDuration(timeMs)];
+  if (relaxed) parts.push('détendu');
   if (streak !== undefined && streak > 0) parts.push(`🔥${streak}`);
   return parts.join(' · ');
 }

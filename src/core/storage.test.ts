@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   createMemoryStore,
   getStreak,
+  isRelaxedPreferred,
+  loadMode,
+  saveMode,
+  setRelaxedPreferred,
   loadProgress,
   mergeProgress,
   MAX_SOLVED_DAYS,
@@ -168,5 +172,36 @@ describe('streak récupérable', () => {
     const days = JSON.parse(s.getItem('interlude:v1:solved-days')!) as string[];
     expect(days).toHaveLength(MAX_SOLVED_DAYS);
     expect(days.at(-1)).toBe(previousDay(d));
+  });
+});
+
+describe('mode détendu', () => {
+  it('préférence désactivée par défaut, persistée', () => {
+    const s = createMemoryStore();
+    expect(isRelaxedPreferred(s)).toBe(false);
+    setRelaxedPreferred(true, s);
+    expect(isRelaxedPreferred(s)).toBe(true);
+    setRelaxedPreferred(false, s);
+    expect(isRelaxedPreferred(s)).toBe(false);
+  });
+
+  it('le mode d’une partie est verrouillé au premier enregistrement', () => {
+    const s = createMemoryStore();
+    expect(loadMode('sprint', '2026-12-09', s)).toBeNull();
+    saveMode('sprint', '2026-12-09', 'relaxed', s);
+    saveMode('sprint', '2026-12-09', 'normal', s);
+    expect(loadMode('sprint', '2026-12-09', s)).toBe('relaxed');
+    expect(loadMode('sprint', '2026-12-10', s)).toBeNull();
+    expect(loadMode('cadence', '2026-12-09', s)).toBeNull();
+  });
+
+  it('valeur illisible ou stockage indisponible : repli sûr', () => {
+    const s = createMemoryStore();
+    s.setItem('interlude:v1:mode:sprint:2026-12-09', 'turbo');
+    expect(loadMode('sprint', '2026-12-09', s)).toBeNull();
+    expect(isRelaxedPreferred(broken)).toBe(false);
+    expect(loadMode('sprint', '2026-12-09', broken)).toBeNull();
+    expect(() => setRelaxedPreferred(true, broken)).not.toThrow();
+    expect(() => saveMode('sprint', '2026-12-09', 'relaxed', broken)).not.toThrow();
   });
 });

@@ -193,10 +193,10 @@ describe('réponse de défi : puzzle déjà joué', () => {
     const { ch } = await newChallenge('focus');
     const p = await newPlayer();
     expect((await play(h, p.cookie, { gameId: 'focus', elapsedMs: 45_000 })).status).toBe(201);
-    const own = h.store.getResult('b1', p.user.id, 'focus', DAY);
+    const own = h.store.getResult('b1', p.user.id, 'focus', DAY)!;
     const r = await h.req('POST', `/api/challenges/${ch.id}/respond`, { cookie: p.cookie, body: { timeMs: 1, moves: 1, solved: true } });
     expect(r.status).toBe(200);
-    expect((r.body as Ch).response).toEqual(own);
+    expect((r.body as Ch).response).toEqual({ timeMs: own.timeMs, moves: own.moves, solved: own.solved });
     expect((r.body as Ch).status).toBe('won');
   });
 
