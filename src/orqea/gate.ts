@@ -5,6 +5,8 @@
  * La présentation (principe, jeux) n'existe que derrière la session : voir buildPresentation.
  */
 
+import { t } from '../i18n';
+
 /** URL d'Orqea valide (http ou https, sans identifiants), normalisée ; `null` si absente ou refusée. */
 export function parseOrqeaAppUrl(raw: string | undefined): string | null {
   const value = raw?.trim();
@@ -28,10 +30,9 @@ export interface GateContent {
 export function gateContent(rawUrl: string | undefined): GateContent {
   const href = parseOrqeaAppUrl(rawUrl);
   return {
-    title: 'Interlude s’ouvre depuis Orqea',
-    message:
-      'Interlude se joue avec votre compte Orqea : ouvrez-le depuis votre espace Orqea, sans nouvelle connexion. Si votre session a expiré, rouvrez Interlude depuis Orqea.',
-    link: href ? { href, label: 'Ouvrir Orqea' } : null,
+    title: t('gate.title'),
+    message: t('gate.message'),
+    link: href ? { href, label: t('gate.open') } : null,
   };
 }
 
@@ -41,24 +42,20 @@ export interface GameMeta {
   name: string;
 }
 
+/** Jeux décrits par la présentation (le texte de chaque description est lu dans la langue courante : clé `blurb.<jeu>`). */
+const BLURBED = ['pausa', 'respire', 'entracte', 'sidequest', 'sprint', 'relais', 'focus', 'cadence', 'passerelles', 'esquisse'] as const;
+
 /** Description d'une ligne par jeu (présentation de l'accueil, derrière la session). Le jeu de démonstration n'y figure pas. */
-export const GAME_BLURBS: Readonly<Record<string, string>> = {
-  pausa: 'Installez les pupitres de l’orchestre : un par ligne, colonne et section, jamais voisins, selon les chiffres des sièges.',
-  respire: 'Tracez le souffle : un seul chemin par les repères dans l’ordre, qui couvre la grille, tout droit sur les pauses, en virage sur les virages.',
-  entracte: 'Remplissez la portée de deux notes, ♩ et ♪, sans jamais en aligner trois identiques, selon le nombre de ♩ de chaque ligne et colonne.',
-  sidequest: 'Trouvez le mot caché en huit essais, guidé par une température alphabétique : plus c’est chaud, plus il est proche dans le dictionnaire.',
-  sprint: 'Rangez les cartes de tâches dans la bonne colonne du kanban, le plus vite possible.',
-  relais: 'Passez d’un mot à un autre en ne changeant qu’une lettre à la fois.',
-  focus: 'Retrouvez toutes les paires de cartes en un minimum de coups.',
-  cadence: 'Tapez au bon moment sur une séquence qui accélère.',
-  passerelles: 'Reliez les îlots par des ponts jusqu’à former un seul réseau.',
-  esquisse: 'Révélez l’image cachée en noircissant les cases d’après les indices.',
-};
+export const GAME_BLURBS: Readonly<Record<string, string>> = Object.defineProperties(
+  {},
+  Object.fromEntries(
+    BLURBED.map((id) => [id, { enumerable: true, get: (): string => t(`blurb.${id}` as const) }] as const),
+  ),
+) as Readonly<Record<string, string>>;
 
-export const TAGLINE = 'Détendez-vous pendant que vos agents traitent vos tâches.';
+export const tagline = (): string => t('home.tagline');
 
-export const EXPLANATION =
-  'Chaque jeu propose un puzzle par jour, le même pour toute l’équipe, à résoudre en 2 à 5 minutes. Comparez vos temps dans le classement d’équipe, gardez votre série de jours et lancez des défis à vos collègues.';
+export const explanation = (): string => t('presentation.text');
 
 /** Jeux présentés : ceux du registre qui ont une description (donc sans le jeu de démonstration). */
 export function presentedGames(games: readonly GameMeta[]): GameMeta[] {
@@ -102,12 +99,12 @@ export function buildPresentation(
   about.setAttribute('aria-labelledby', 'presentation-titre');
   const h2 = doc.createElement('h2');
   h2.id = 'presentation-titre';
-  h2.textContent = 'Un puzzle par jour, pour toute l’équipe';
+  h2.textContent = t('presentation.title');
   const text = doc.createElement('p');
-  text.textContent = EXPLANATION;
+  text.textContent = explanation();
   const h2b = doc.createElement('h2');
   h2b.id = 'presentation-jeux';
-  h2b.textContent = `${shown.length} jeux à découvrir`;
+  h2b.textContent = t('presentation.games', { n: shown.length });
   const ul = doc.createElement('ul');
   ul.className = 'presentation-games';
   ul.setAttribute('aria-labelledby', 'presentation-jeux');

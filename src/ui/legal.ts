@@ -1,4 +1,6 @@
-/** Pages légales statiques (contenu provisoire mais honnête : compte Orqea obligatoire). */
+/** Pages légales statiques (contenu provisoire mais honnête : compte Orqea obligatoire). Le texte reste en français ; en anglais, un résumé précède la page. */
+
+import { type Lang, type MessageKey, tIn } from '../i18n/index.js';
 
 export interface LegalPage {
   slug: string;
@@ -85,4 +87,14 @@ export const legalPages: readonly LegalPage[] = [
 
 export function findLegal(slug: string): LegalPage | undefined {
   return legalPages.find((p) => p.slug === slug);
+}
+
+/** Titre d'une page dans la langue demandée (le texte de la page, lui, reste en français). */
+export function legalTitle(page: LegalPage, lang: Lang): string {
+  return tIn(lang, `legal.title.${page.slug}` as MessageKey);
+}
+
+/** Résumé anglais d'une page légale, ou null en français (la page est alors lue telle quelle). */
+export function legalSummary(page: LegalPage, lang: Lang): string | null {
+  return lang === 'fr' ? null : tIn(lang, `legal.summary.${page.slug}` as MessageKey);
 }

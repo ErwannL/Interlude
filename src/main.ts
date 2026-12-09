@@ -18,7 +18,7 @@ import {
   saveProgress,
   setRelaxedPreferred,
 } from './core/storage';
-import { type PlayMode, RELAXED_EXPLANATION, supportsRelaxed } from './core/play-mode';
+import { type PlayMode, relaxedExplanation, supportsRelaxed } from './core/play-mode';
 import { watchGameFinished } from './core/crosstab';
 import { watchStorage } from './core/sync';
 import { createProgressSession } from './core/session';
@@ -28,10 +28,10 @@ import { gameIcon, logo } from './ui/icons';
 import { setPageTitle } from './ui/title';
 import { genreOf, roman } from './ui/programme';
 import { applyTheme, effectiveTheme, saveTheme } from './ui/theme';
-import { findLegal, legalPages } from './ui/legal';
+import { findLegal, legalPages, legalSummary, legalTitle } from './ui/legal';
 import { startAgentsPoller, type AgentsPoller } from './orqea/agents';
 import { api } from './orqea/api';
-import { TAGLINE, buildGate, buildPresentation } from './orqea/gate';
+import { buildGate, buildPresentation, tagline } from './orqea/gate';
 import { buildConsent } from './orqea/consent';
 import { beginPuzzle } from './orqea/puzzle-start';
 import { getParentWindow, parseAllowedOrigins, startBridge } from './orqea/bridge';
@@ -40,6 +40,8 @@ import { parseMode, parsePollMs } from './orqea/mode';
 import { onSessionChange } from './orqea/session';
 import { takeTokenFromUrl } from './orqea/token';
 import { type OrqeaUi, mountOrqeaUi } from './orqea/ui';
+import { getLang, setLang, t } from './i18n';
+import { applyLang } from './i18n/dom';
 import { resultSocialBlock, showChallengeScreen, showTeamScreen, type SocialContext } from './social/ui';
 import { CHALLENGE_PREFIX } from './social/challenge';
 import { eraseData } from './social/data';
@@ -51,6 +53,7 @@ const app: HTMLElement = root;
 
 const store = defaultStore();
 applyTheme(store);
+applyLang(document);
 const today = dayKey();
 let cleanup: (() => void) | null = null;
 let homeShown = false;
@@ -91,7 +94,7 @@ function setMovement(game: AnyGame): void {
 /** « Mouvement III » : numéro d'ordre du jeu au programme, en chiffres romains. */
 function movementKicker(game: AnyGame, suffix = ''): HTMLElement {
   const n = games.findIndex((g) => g.id === game.id) + 1;
-  return el('p', { className: 'kicker' }, `Mouvement ${roman(n)} · ${genreOf(game.id)}${suffix}`);
+  return el('p', { className: 'kicker' }, `${t('game.movement', { n: roman(n), genre: genreOf(game.id) })}${suffix}`);
 }
 
 function showHome(): void {
@@ -120,18 +123,14 @@ function showHome(): void {
   render(
     soundToggle(),
     relaxedOption(),
-    el('div', { className: 'hero' }, logo(), el('div', {}, el('p', { className: 'kicker' }, 'Le foyer des agents'), el('h1', {}, 'Interlude'))),
-    el('p', { className: 'tagline lead' }, 'Détendez-vous pendant que vos agents traitent vos tâches.'),
-    el(
-      'p',
-      {},
-      'Un puzzle par jeu et par jour, identique pour toute l’équipe, à résoudre en 2 à 5 minutes. Votre classement d’équipe se base sur votre compte Orqea.',
-    ),
+    el('div', { className: 'hero' }, logo(), el('div', {}, el('p', { className: 'kicker' }, t('home.kicker')), el('h1', {}, 'Interlude'))),
+    el('p', { className: 'tagline lead' }, tagline()),
+    el('p', {}, t('home.intro')),
     el('p', { className: 'muted' }, `${today}${streak > 0 ? ` · 🔥 ${streak}` : ''}`),
-    el('h2', { className: 'programme-title' }, 'Programme du jour'),
+    el('h2', { className: 'programme-title' }, t('home.programme')),
     list,
-    ...(about ? [el('details', { className: 'about' }, el('summary', {}, 'À propos d’Interlude'), about)] : []),
-    el('p', { className: 'team-link' }, el('a', { href: '#/equipe', className: 'btn' }, 'Équipe')),
+    ...(about ? [el('details', { className: 'about' }, el('summary', {}, t('home.about')), about)] : []),
+    el('p', { className: 'team-link' }, el('a', { href: '#/equipe', className: 'btn' }, t('home.team'))),
     footer(),
   );
   homeShown = true;
@@ -140,13 +139,13 @@ function showHome(): void {
 /** Bouton à bascule : libellé fixe « Sons », l'état n'est porté que par `aria-pressed` (l'état affiché est masqué aux lecteurs d'écran). */
 function soundToggle(): HTMLElement {
   const btn = el('button', { type: 'button', className: 'btn subtle' });
-  const label = el('span', {}, 'Sons');
+  const label = el('span', {}, t('home.sounds'));
   const state = el('span', { className: 'toggle-state' });
   state.setAttribute('aria-hidden', 'true');
   btn.append(label, ' ', state);
   const sync = (): void => {
     const on = isSoundEnabled(store);
-    state.textContent = on ? '· activés' : '· désactivés';
+    state.textContent = on ? t('home.soundsOn') : t('home.soundsOff');
     btn.setAttribute('aria-pressed', String(on));
   };
   btn.addEventListener('click', () => {
@@ -155,12 +154,24 @@ function soundToggle(): HTMLElement {
     playSound('success', store);
   });
   sync();
-  return el('div', { className: 'toolbar' }, themeToggle(), btn);
+  return el('div', { className: 'toolbar' }, langToggle(), themeToggle(), btn);
+}
+
+/** Bascule FR/EN : mémorise le choix et recharge la page (les textes, l'overlay Orqea et les jeux sont relus dans la nouvelle langue). */
+function langToggle(): HTMLElement {
+  const btn = el('button', { type: 'button', className: 'btn subtle lang-toggle' }, t('lang.switch'));
+  btn.lang = getLang() === 'fr' ? 'en' : 'fr';
+  btn.setAttribute('aria-label', t('lang.switchLabel'));
+  btn.addEventListener('click', () => {
+    setLang(getLang() === 'fr' ? 'en' : 'fr');
+    location.reload();
+  });
+  return btn;
 }
 
 /** Bouton à bascule « Thème clair » : sombre par défaut pour tout le monde, le clair est un choix mémorisé. */
 function themeToggle(): HTMLElement {
-  const btn = el('button', { type: 'button', className: 'btn subtle' }, 'Thème clair');
+  const btn = el('button', { type: 'button', className: 'btn subtle' }, t('home.themeLight'));
   const sync = (): void => btn.setAttribute('aria-pressed', String(effectiveTheme(store) === 'light'));
   btn.addEventListener('click', () => {
     saveTheme(effectiveTheme(store) === 'light' ? 'dark' : 'light', store);
@@ -179,14 +190,14 @@ function relaxedOption(): HTMLElement {
   return el(
     'div',
     { className: 'relaxed-option' },
-    el('label', { htmlFor: 'relaxed-mode' }, input, ' Mode détendu (Cadence et Sprint)'),
-    el('p', { className: 'muted', id: 'relaxed-help' }, `${RELAXED_EXPLANATION} Il s’applique aux parties pas encore commencées.`),
+    el('label', { htmlFor: 'relaxed-mode' }, input, ` ${t('home.relaxed')}`),
+    el('p', { className: 'muted', id: 'relaxed-help' }, `${relaxedExplanation()} ${t('home.relaxedApplies')}`),
   );
 }
 
 function footer(): HTMLElement {
-  const items = legalPages.map((p) => el('li', {}, el('a', { href: `#/${p.slug}` }, p.title)));
-  return el('footer', { className: 'site-footer' }, el('nav', { ariaLabel: 'Informations légales' }, el('ul', {}, ...items)));
+  const items = legalPages.map((p) => el('li', {}, el('a', { href: `#/${p.slug}` }, legalTitle(p, getLang()))));
+  return el('footer', { className: 'site-footer' }, el('nav', { ariaLabel: t('footer.legal') }, el('ul', {}, ...items)));
 }
 
 function showLegal(slug: string): void {
@@ -195,12 +206,24 @@ function showLegal(slug: string): void {
     showHome();
     return;
   }
-  setPageTitle(page.title);
+  const title = legalTitle(page, getLang());
+  setPageTitle(title);
+  // Le texte des pages légales reste en français ; en anglais, un résumé le précède (le texte français garde lang="fr").
+  const summary = legalSummary(page, getLang());
   const sections = page.sections.flatMap((s) => [el('h2', {}, s.heading), el('p', {}, s.text)]);
-  const back = el('a', { href: '#/' }, '← Accueil');
+  const body = el('div', {}, ...sections);
+  if (summary !== null) body.lang = 'fr';
+  const back = el('a', { href: '#/' }, t('legal.back'));
   render(
-    el('p', {}, back),
-    el('article', { className: 'legal' }, el('p', { className: 'kicker' }, 'Informations'), el('h1', {}, page.title), ...sections),
+    el('p', {}, back, ' ', langToggle()),
+    el(
+      'article',
+      { className: 'legal' },
+      el('p', { className: 'kicker' }, t('legal.kicker')),
+      el('h1', {}, title),
+      ...(summary === null ? [] : [el('p', { className: 'legal-summary' }, el('strong', {}, `${t('legal.frenchOnly')} `), summary)]),
+      body,
+    ),
     footer(),
   );
 }
@@ -217,10 +240,11 @@ const socialCtx: SocialContext = {
 
 /** Session perdue en cours d'usage : écran de repli, aucun jeu ni progression locale (sans session, le serveur ne sert pas ce front). */
 function showGate(): void {
-  setPageTitle('Interlude s’ouvre depuis Orqea');
+  setPageTitle(t('gate.title'));
   render(
+    el('p', { className: 'toolbar' }, langToggle()),
     el('div', { className: 'hero' }, logo(), el('h2', {}, 'Interlude')),
-    el('p', { className: 'tagline lead' }, TAGLINE),
+    el('p', { className: 'tagline lead' }, tagline()),
     ...buildGate(import.meta.env.VITE_ORQEA_APP_URL),
     footer(),
   );
@@ -238,7 +262,7 @@ function showConsent(): void {
         (consent) => setConnection({ ...c, consent }),
         () => {
           view.setBusy(false);
-          view.setStatus('Enregistrement impossible pour le moment. Réessayez.');
+          view.setStatus(t('consent.error'));
         },
       );
     },
@@ -250,13 +274,13 @@ function showConsent(): void {
       });
     },
   });
-  setPageTitle('Avant de jouer');
-  render(el('div', { className: 'hero' }, logo(), el('h2', {}, 'Interlude')), ...view.nodes, footer());
+  setPageTitle(t('consent.pageTitle'));
+  render(el('p', { className: 'toolbar' }, langToggle()), el('div', { className: 'hero' }, logo(), el('h2', {}, 'Interlude')), ...view.nodes, footer());
 }
 
 function showPending(): void {
   setPageTitle();
-  render(el('p', { role: 'status' }, 'Connexion à Orqea…'));
+  render(el('p', { role: 'status' }, t('app.connecting')));
 }
 
 function route(): void {
@@ -289,7 +313,7 @@ function startGame(game: AnyGame): void {
   const timerEl = el('span', { className: 'timer', role: 'timer' }, formatDuration(timer.elapsed()));
   // Mode détendu : le chrono n'est pas affiché (aucune pression du temps) ; le temps reste mesuré.
   timerEl.hidden = mode === 'relaxed';
-  const back = el('button', { type: 'button', className: 'btn' }, '← Accueil');
+  const back = el('button', { type: 'button', className: 'btn' }, t('game.back'));
   const stage = el('div', { className: 'stage' });
   const session = createProgressSession(saved);
   // Dernier état émis par le jeu : à la victoire, il devient la solution envoyée au serveur.
@@ -382,7 +406,7 @@ function showResult(game: AnyGame, outcome?: { failed: boolean; timeMs: number }
   const progress = loadProgress(game.id, today, store);
   const failed = outcome ? outcome.failed : progress?.failed === true && !progress.solved;
   const mode: PlayMode = supportsRelaxed(game.id) ? (loadMode(game.id, today, store) ?? 'normal') : 'normal';
-  setPageTitle(`${failed ? 'Raté' : 'Résultat'} ${game.name}`);
+  setPageTitle(t(failed ? 'result.titleFailed' : 'result.title', { game: game.name }));
   const text = formatResult({
     gameName: game.name,
     day: today,
@@ -392,17 +416,17 @@ function showResult(game: AnyGame, outcome?: { failed: boolean; timeMs: number }
     relaxed: mode === 'relaxed',
   });
   const status = el('p', { role: 'status' });
-  const copy = el('button', { type: 'button', className: 'btn primary' }, 'Copier le résultat');
+  const copy = el('button', { type: 'button', className: 'btn primary' }, t('result.copy'));
   copy.addEventListener('click', () => {
     void copyText(text).then((method) => {
-      status.textContent = method === 'failed' ? 'Copie impossible, sélectionnez le texte.' : 'Résultat copié !';
+      status.textContent = method === 'failed' ? t('result.copyFailed') : t('result.copied');
     });
   });
-  const home = el('button', { type: 'button', className: 'btn' }, 'Retour à l’accueil');
+  const home = el('button', { type: 'button', className: 'btn' }, t('result.home'));
   home.addEventListener('click', showHome);
   render(
     movementKicker(game, ` · ${game.name}`),
-    el('h1', {}, gameIcon(game.id), failed ? 'Raté…' : 'Bravo !'),
+    el('h1', {}, gameIcon(game.id), failed ? t('result.lost') : t('result.won')),
     el('p', { className: 'result-text' }, text),
     el('p', { className: 'muted next-switch' }, formatNextSwitch()),
     el('div', { className: 'actions' }, copy, home),

@@ -1,4 +1,5 @@
 import type { GameDefinition } from '../../core/game';
+import { t } from '../../i18n';
 import './respire.css';
 import {
   type RespirePuzzle,
@@ -58,15 +59,12 @@ export const respireGame: GameDefinition<RespirePuzzle, RespireState> = {
 
     const rule = document.createElement('p');
     rule.className = 'respire-rule';
-    rule.textContent =
-      `Tracez le souffle : un seul chemin qui part de 1, passe par les repères dans l’ordre jusqu’à ${k} et couvre toutes les cases. ` +
-      'Sur une pause ⏸ le souffle file tout droit ; sur un virage ↱ il tourne. ' +
-      'Souris ou doigt : glissez. Clavier : Entrée sur le 1, puis les flèches ; Retour arrière annule.';
+    rule.textContent = t('respire.rule', { k });
     const grid = document.createElement('div');
     grid.className = 'respire-grid';
     grid.style.setProperty('--n', String(n));
     grid.setAttribute('role', 'grid');
-    grid.setAttribute('aria-label', `Grille Respire ${n} par ${n}`);
+    grid.setAttribute('aria-label', t('respire.grid', { n }));
     grid.setAttribute('aria-rowcount', String(n));
     grid.setAttribute('aria-colcount', String(n));
     const status = document.createElement('p');
@@ -77,11 +75,11 @@ export const respireGame: GameDefinition<RespirePuzzle, RespireState> = {
     const undoBtn = document.createElement('button');
     undoBtn.type = 'button';
     undoBtn.className = 'btn';
-    undoBtn.textContent = 'Annuler le dernier pas';
+    undoBtn.textContent = t('respire.undo');
     const resetBtn = document.createElement('button');
     resetBtn.type = 'button';
     resetBtn.className = 'btn';
-    resetBtn.textContent = 'Recommencer';
+    resetBtn.textContent = t('respire.reset');
     actions.append(undoBtn, resetBtn);
 
     const buttons: HTMLButtonElement[] = [];
@@ -108,10 +106,10 @@ export const respireGame: GameDefinition<RespirePuzzle, RespireState> = {
         b.setAttribute('aria-disabled', String(solved));
         b.setAttribute(
           'aria-label',
-          `Ligne ${Math.floor(i / n) + 1}, colonne ${(i % n) + 1}` +
-            (v !== 0 ? `, numéro ${v}` : '') +
-            (kind === PAUSE ? ', pause : à traverser tout droit' : kind === TURN ? ', virage : le souffle tourne' : '') +
-            (inPath ? `, étape ${idx + 1} du tracé${i === head ? ', extrémité' : ''}` : ', libre'),
+          t('respire.cell', { r: Math.floor(i / n) + 1, c: (i % n) + 1 }) +
+            (v !== 0 ? t('respire.number', { v }) : '') +
+            (kind === PAUSE ? t('respire.pause') : kind === TURN ? t('respire.turn') : '') +
+            (inPath ? t('respire.step', { step: idx + 1 }) + (i === head ? t('respire.head') : '') : t('respire.free')),
         );
         b.tabIndex = i === active ? 0 : -1;
         const links = linkEls[i] as Record<'u' | 'r' | 'd' | 'l', HTMLSpanElement>;
@@ -125,10 +123,10 @@ export const respireGame: GameDefinition<RespirePuzzle, RespireState> = {
       });
       undoBtn.disabled = solved || path.length === 0;
       resetBtn.disabled = path.length === 0;
-      if (solved) status.textContent = 'Bravo, tout le chemin est tracé !';
+      if (solved) status.textContent = t('respire.win');
       else if (message) status.textContent = message;
-      else if (path.length === 0) status.textContent = 'Commencez par la case 1.';
-      else status.textContent = `Tracé : ${path.length} / ${total} cases. Prochain numéro : ${Math.min(nextNumber(), k)}.`;
+      else if (path.length === 0) status.textContent = t('respire.begin');
+      else status.textContent = t('respire.progress', { len: path.length, total, next: Math.min(nextNumber(), k) });
     };
 
     const commit = (changed: boolean, count: boolean): void => {

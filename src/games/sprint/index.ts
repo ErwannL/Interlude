@@ -1,6 +1,8 @@
 import type { GameCallbacks, GameDefinition, GameInstance, MountOptions } from '../../core/game';
+import { getLang, t, tn } from '../../i18n';
+import { CATALOG_EN } from './catalog-en';
 import { COLUMNS, PENALTY_SECONDS, generate, replayPlacements, solve } from './logic';
-import type { ColumnId, Placement, SprintPuzzle } from './logic';
+import type { ColumnId, Placement, SprintCard, SprintPuzzle } from './logic';
 import './sprint.css';
 
 export type { SprintPuzzle };
@@ -23,6 +25,14 @@ function restore(puzzle: SprintPuzzle, resume: unknown): SprintState {
   return replay ? { ...replay, log: (raw as Placement[]).map(([c, k]) => [c, k] as const) } : { placed: [], errors: 0, log: [] };
 }
 
+/** Texte affiché d'une carte : le catalogue français, ou sa traduction (même indice) en anglais. */
+export function cardText(card: SprintCard): string {
+  return (getLang() === 'en' ? CATALOG_EN[card.id] : undefined) ?? card.text;
+}
+
+/** Libellé affiché d'une colonne. */
+const columnLabel = (id: ColumnId): string => t(`sprint.col.${id}` as const);
+
 function mount(
   container: HTMLElement,
   puzzle: SprintPuzzle,
@@ -37,13 +47,11 @@ function mount(
   const root = document.createElement('div');
   root.className = 'sprint';
   const intro = document.createElement('p');
-  const how = 'Rangez chaque carte dans la bonne colonne : cliquez une carte puis une colonne, glissez-la, ou utilisez les touches 1, 2, 3 pour la carte en cours.';
-  intro.textContent = relaxed
-    ? `Mode détendu : ${how} Prenez votre temps : une erreur ne coûte aucune pénalité. Ce résultat ne sera pas classé.`
-    : `${how} Chaque erreur coûte ${PENALTY_SECONDS} s.`;
+  const how = t('sprint.how');
+  intro.textContent = relaxed ? t('sprint.introRelaxed', { how }) : t('sprint.introNormal', { how, s: PENALTY_SECONDS });
   const queue = document.createElement('ul');
   queue.className = 'sprint-queue';
-  queue.setAttribute('aria-label', 'Cartes à ranger');
+  queue.setAttribute('aria-label', t('sprint.queue'));
   const columnsEl = document.createElement('div');
   columnsEl.className = 'sprint-columns';
   const message = document.createElement('p');
@@ -58,10 +66,10 @@ function mount(
     btn.className = 'sprint-col';
     btn.setAttribute('role', 'button');
     btn.tabIndex = 0;
-    btn.setAttribute('aria-label', `Colonne ${col.label} (touche ${i + 1})`);
+    btn.setAttribute('aria-label', t('sprint.colLabel', { label: columnLabel(col.id), n: i + 1 }));
     const title = document.createElement('span');
     title.className = 'sprint-col-title';
-    title.textContent = `${i + 1}. ${col.label}`;
+    title.textContent = `${i + 1}. ${columnLabel(col.id)}`;
     const list = document.createElement('ul');
     btn.append(title, list);
     columnsEl.append(btn);
@@ -107,7 +115,7 @@ function mount(
         b.dataset.id = String(card.id);
         if (card === current) b.classList.add('is-current');
         if (card.id === selectedId) b.classList.add('is-selected');
-        b.textContent = card.text;
+        b.textContent = cardText(card);
         b.addEventListener('click', () => {
           selectedId = card.id;
           render();
@@ -123,7 +131,7 @@ function mount(
           .filter((c) => c.column === col.id && state.placed.includes(c.id))
           .map((c) => {
             const li = document.createElement('li');
-            li.textContent = c.text;
+            li.textContent = cardText(c);
             return li;
           }),
       );
@@ -144,7 +152,11 @@ function mount(
       state.errors++;
       if (penaltySeconds > 0) callbacks.onPenalty?.(penaltySeconds * 1000);
       const col = COLUMNS.find((c) => c.id === columnId);
-      message.textContent = `Raté : ce n’est pas « ${col?.label} ».${relaxed ? ' Sans pénalité.' : ` +${PENALTY_SECONDS} s`} (${state.errors} erreur${state.errors > 1 ? 's' : ''}).`;
+      message.textContent = t('sprint.miss', {
+        label: col ? columnLabel(col.id) : '',
+        tail: relaxed ? t('sprint.noPenalty') : t('sprint.penalty', { s: PENALTY_SECONDS }),
+        errors: tn('sprint.errors', state.errors),
+      });
       message.classList.add('is-error');
       render();
       queue.querySelector(`[data-id="${card.id}"]`)?.classList.add('is-bounce');
@@ -155,10 +167,7 @@ function mount(
     selectedId = null;
     message.classList.remove('is-error');
     const left = remaining().length;
-    message.textContent =
-      left === 0
-        ? `Bravo ! Tout est rangé avec ${state.errors} erreur${state.errors > 1 ? 's' : ''}.`
-        : `Bien rangé. Il reste ${left} carte${left > 1 ? 's' : ''}.`;
+    message.textContent = left === 0 ? t('sprint.done', { errors: tn('sprint.errors', state.errors) }) : tn('sprint.left', left);
     render();
     emitState();
     if (left === 0) callbacks.onSolved();
@@ -173,7 +182,7 @@ function mount(
 
   render();
   if (isSolved()) {
-    message.textContent = 'Toutes les cartes sont déjà rangées.';
+    message.textContent = t('sprint.already');
     callbacks.onSolved();
   }
 

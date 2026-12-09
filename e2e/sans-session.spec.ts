@@ -39,7 +39,7 @@ test('sans session, aucune autre page ne répond et l’écran ne présente pas 
     `/inconnu-${Math.random().toString(36).slice(2)}`,
   ];
   for (const p of paths) {
-    const res = await request.get(p);
+    const res = await request.get(p, { headers: { 'Accept-Language': 'fr-FR' } });
     expect(res.status(), p).toBe(p === '/' ? 200 : 401);
     const body = await res.text();
     expect(body, p).toContain(GATE);

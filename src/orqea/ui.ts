@@ -1,4 +1,5 @@
 /** Interface Orqea : statut de connexion, overlay de progression des agents, toasts. */
+import { t, tn } from '../i18n';
 import { type Connection, getConnection, onConnectionChange } from './connection';
 
 interface Task {
@@ -38,7 +39,7 @@ export function mountOrqeaUi(host: HTMLElement = document.body, onNotify?: () =>
   summary.setAttribute('aria-live', 'polite');
   const live = el('div', { className: 'orqea-live' }, list);
   live.setAttribute('aria-live', 'polite');
-  const toggle = el('button', { type: 'button', className: 'btn orqea-toggle' }, 'Agents Orqea');
+  const toggle = el('button', { type: 'button', className: 'btn orqea-toggle' }, t('orqea.agents'));
   // Petit écran : replié par défaut (une ligne compacte). Le panneau est dans le flux de la page, sous le jeu :
   // il ne recouvre jamais la zone de jeu (voir style.css pour les grands écrans).
   const compact = typeof window.matchMedia === 'function' && window.matchMedia(COMPACT_QUERY).matches;
@@ -46,7 +47,7 @@ export function mountOrqeaUi(host: HTMLElement = document.body, onNotify?: () =>
   live.hidden = compact;
   const head = el('div', { className: 'orqea-head' }, toggle, summary);
   const overlay = el('aside', { className: 'orqea-overlay', hidden: true }, head, live);
-  overlay.setAttribute('aria-label', 'Progression des agents Orqea');
+  overlay.setAttribute('aria-label', t('orqea.overlay'));
   toggle.addEventListener('click', () => {
     const open = toggle.getAttribute('aria-expanded') !== 'true';
     toggle.setAttribute('aria-expanded', String(open));
@@ -61,21 +62,21 @@ export function mountOrqeaUi(host: HTMLElement = document.body, onNotify?: () =>
 
   const setProgress = (tasks: readonly Task[]): void => {
     list.replaceChildren(
-      ...tasks.map((t) => {
-        const bar = el('progress', { max: 1, value: t.progress });
-        const pct = Math.round(t.progress * 100);
-        bar.setAttribute('aria-label', `${t.title} : ${pct} %`);
+      ...tasks.map((task) => {
+        const bar = el('progress', { max: 1, value: task.progress });
+        const pct = Math.round(task.progress * 100);
+        bar.setAttribute('aria-label', t('orqea.progress', { title: task.title, pct }));
         bar.textContent = `${pct} %`;
-        return el('li', {}, el('span', { className: 'orqea-task-title' }, t.title), bar);
+        return el('li', {}, el('span', { className: 'orqea-task-title' }, task.title), bar);
       }),
     );
-    summary.textContent = tasks.length === 0 ? 'Aucune tâche en cours' : `${tasks.length} tâche${tasks.length > 1 ? 's' : ''} en cours`;
+    summary.textContent = tasks.length === 0 ? t('orqea.none') : tn('orqea.tasks', tasks.length);
     overlay.hidden = false;
   };
 
   const onSession = (s: Connection | null): void => {
     status.hidden = s === null;
-    status.textContent = s ? `Connecté via Orqea : ${s.user.displayName}` : '';
+    status.textContent = s ? t('orqea.connected', { name: s.user.displayName }) : '';
     if (!s) {
       overlay.hidden = true;
       list.replaceChildren();
@@ -87,7 +88,7 @@ export function mountOrqeaUi(host: HTMLElement = document.body, onNotify?: () =>
   return {
     setProgress,
     toast(msg) {
-      const node = el('div', { className: 'orqea-toast' }, `Tâche terminée : ${msg.title}`);
+      const node = el('div', { className: 'orqea-toast' }, t('orqea.done', { title: msg.title }));
       toasts.append(node);
       const id = window.setTimeout(() => {
         node.remove();
@@ -98,7 +99,7 @@ export function mountOrqeaUi(host: HTMLElement = document.body, onNotify?: () =>
     },
     destroy() {
       unsubscribe();
-      for (const t of timers) window.clearTimeout(t);
+      for (const id of timers) window.clearTimeout(id);
       header.remove();
       overlay.remove();
       toasts.remove();

@@ -1,4 +1,5 @@
 import type { GameDefinition } from '../../core/game';
+import { t } from '../../i18n';
 import { GRID, flip, generate, initialState, isValidLayout, replayFlips, resolveMismatch } from './logic';
 import type { FocusPuzzle, FocusState } from './logic';
 
@@ -36,7 +37,7 @@ export const focusGame: GameDefinition<FocusPuzzle, FocusState> = {
     const grid = document.createElement('div');
     grid.className = 'focus-grid';
     grid.setAttribute('role', 'group');
-    grid.setAttribute('aria-label', 'Cartes mémoire');
+    grid.setAttribute('aria-label', t('focus.grid'));
     const live = document.createElement('p');
     live.className = 'focus-live';
     live.setAttribute('role', 'status');
@@ -63,7 +64,7 @@ export const focusGame: GameDefinition<FocusPuzzle, FocusState> = {
         b.classList.toggle('is-matched', matched);
         b.setAttribute(
           'aria-label',
-          `carte ${i + 1}, ${shown ? symbol : 'cachée'}${matched ? ', trouvée' : ''}`,
+          t('focus.card', { n: i + 1, what: shown ? symbol : t('focus.hidden'), found: matched ? t('focus.found') : '' }),
         );
       });
     };
@@ -107,13 +108,13 @@ export const focusGame: GameDefinition<FocusPuzzle, FocusState> = {
       callbacks.onState?.({ matched: [...state.matched], moves: state.moves, flips: [...flips] } satisfies FocusSave);
       if (res.event === 'match') {
         const pairs = state.matched.length / 2;
-        live.textContent = `Paire trouvée : ${puzzle.cards[i]}. ${pairs} sur ${puzzle.cards.length / 2}.`;
+        live.textContent = t('focus.pair', { symbol: puzzle.cards[i] as string, pairs, total: puzzle.cards.length / 2 });
         if (state.status === 'won') {
-          live.textContent += ' Bravo, toutes les paires sont trouvées !';
+          live.textContent += t('focus.win');
           callbacks.onSolved();
         }
       } else {
-        live.textContent = 'Pas de paire.';
+        live.textContent = t('focus.noPair');
         // Le délai est conservé même avec prefers-reduced-motion : seules les animations sont retirées.
         timeout = window.setTimeout(hideMismatch, MISMATCH_DELAY_MS);
       }

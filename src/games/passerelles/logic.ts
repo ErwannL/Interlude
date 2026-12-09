@@ -1,4 +1,5 @@
 import { createRng, type Rng } from '../../core/seed.js';
+import { t } from '../../i18n/index.js';
 
 /** Un îlot : case de la grille et nombre de ponts à poser (1 à 8). */
 export interface Island {
@@ -139,7 +140,7 @@ export function cycleEdge(
   if (cur === undefined || !Number.isInteger(e) || e < 0) return { bridges, changed: false, message: '' };
   if (cur === 0) {
     const blocked = (crossingsOf(p)[e] as number[]).some((o) => (bridges[o] as number) > 0);
-    if (blocked) return { bridges, changed: false, message: 'Un pont en croiserait un autre : retirez-le d’abord.' };
+    if (blocked) return { bridges, changed: false, message: t('passerelles.crossing') };
   }
   const next = bridges.slice();
   next[e] = (cur + 1) % (MAX_BRIDGES + 1);

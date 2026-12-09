@@ -10,7 +10,7 @@ import type { OrqeaClient } from './orqea.js';
 import { RateLimiter } from './ratelimit.js';
 import { computeStreaks, judge } from './ranking.js';
 import { BADGE_IDS, POINTS, computeStandings, computeTeamBadges, isMonth, monthOf, seasonInfo } from './season.js';
-import { ROBOTS_TAG, ROBOTS_TXT, findLegalByPath, gateCsp, renderGate, renderLegal } from './gate.js';
+import { ROBOTS_TAG, ROBOTS_TXT, findLegalByPath, gateCsp, pickLang, renderGate, renderLegal } from './gate.js';
 import { serveStatic } from './static.js';
 import { verifySolution } from './verify.js';
 
@@ -601,9 +601,10 @@ export function createApp(deps: AppDeps): App {
         if (rawPath === '/robots.txt') return sendText(req, res, 200, 'text/plain; charset=utf-8', ROBOTS_TXT);
         // Pages légales : toujours lisibles, depuis la même source que le front, sans fichier du build.
         const legal = findLegalByPath(rawPath);
-        if (legal) return sendGatePage(req, res, 200, renderLegal(legal));
+        const lang = pickLang(new URLSearchParams(started.split('?')[1] ?? '').get('lang'), req.headers['accept-language']);
+        if (legal) return sendGatePage(req, res, 200, renderLegal(legal, lang));
         // Sans session valide : rien du front ni des jeux, seulement l'écran « Interlude s'ouvre depuis Orqea ».
-        if (!authenticate(req)) return sendGatePage(req, res, rawPath === '/' ? 200 : 401, renderGate(config.orqeaAppUrl));
+        if (!authenticate(req)) return sendGatePage(req, res, rawPath === '/' ? 200 : 401, renderGate(config.orqeaAppUrl, lang));
         await serveStatic(config.staticDir, rawPath, req, res);
       } catch (e) {
         if (res.headersSent) {

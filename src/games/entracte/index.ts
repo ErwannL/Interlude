@@ -1,4 +1,5 @@
 import type { GameDefinition } from '../../core/game';
+import { t, tn } from '../../i18n';
 import './entracte.css';
 import { type Cell, type EntractePuzzle, findErrors, generate, isSolved, replayClicks, solve } from './logic';
 
@@ -6,7 +7,6 @@ export type { Cell, EntractePuzzle } from './logic';
 export { findErrors, generate, isSolved, solve, solveOne } from './logic';
 
 const SYMBOLS: Record<Cell, string> = { [-1]: '', 0: '♩', 1: '♪' };
-const LABELS: Record<Cell, string> = { [-1]: 'vide', 0: 'noire', 1: 'croche' };
 
 export interface EntracteState {
   cells: Cell[];
@@ -47,13 +47,11 @@ export const entracteGame: GameDefinition<EntractePuzzle, EntracteState> = {
 
     const rule = document.createElement('p');
     rule.className = 'entracte-rule';
-    rule.textContent =
-      'Remplissez la portée avec des ♩ et des ♪ : jamais trois notes identiques de suite. ' +
-      'Le chiffre en bordure donne le nombre exact de ♩ de la ligne ou de la colonne (il n’est pas forcément moitié-moitié).';
+    rule.textContent = t('entracte.rule');
     const grid = document.createElement('div');
     grid.className = 'entracte-grid';
     grid.setAttribute('role', 'grid');
-    grid.setAttribute('aria-label', `Grille Entracte ${n} par ${n}`);
+    grid.setAttribute('aria-label', t('entracte.grid', { n }));
     grid.setAttribute('aria-rowcount', String(n));
     grid.setAttribute('aria-colcount', String(n));
     const status = document.createElement('p');
@@ -69,7 +67,7 @@ export const entracteGame: GameDefinition<EntractePuzzle, EntracteState> = {
     // Les bordures sont visuelles : les lecteurs d'écran les trouvent dans ce résumé et dans le nom de chaque ligne.
     const summary = document.createElement('p');
     summary.className = 'entracte-sr';
-    summary.textContent = `Nombre de ♩ attendu par colonne : ${colCounts.join(', ')}.`;
+    summary.textContent = t('entracte.cols', { counts: colCounts.join(', ') });
 
     const buttons: HTMLButtonElement[] = [];
     let active = 0;
@@ -85,14 +83,20 @@ export const entracteGame: GameDefinition<EntractePuzzle, EntracteState> = {
         b.setAttribute('aria-disabled', String(fixed || solved));
         b.setAttribute(
           'aria-label',
-          `Ligne ${Math.floor(i / n) + 1}, colonne ${(i % n) + 1} : ${LABELS[v]}${fixed ? ' (indice)' : ''}${errors.has(i) ? ', erreur' : ''}`,
+          t('entracte.cell', {
+            r: Math.floor(i / n) + 1,
+            c: (i % n) + 1,
+            state: t(`entracte.state.${v}` as const),
+            clue: fixed ? t('entracte.clue') : '',
+            error: errors.has(i) ? t('entracte.error') : '',
+          }),
         );
         b.tabIndex = i === active ? 0 : -1;
       });
       status.textContent = solved
-        ? 'Bravo, la partition est juste !'
+        ? t('entracte.win')
         : errors.size > 0
-          ? 'Une règle n’est pas respectée (cases surlignées).'
+          ? t('entracte.rulesBroken')
           : '';
     };
 
@@ -142,7 +146,7 @@ export const entracteGame: GameDefinition<EntractePuzzle, EntracteState> = {
         row.className = 'entracte-row';
         row.setAttribute('role', 'row');
         const want = rowCounts[Math.floor(i / n)] as number;
-        row.setAttribute('aria-label', `Ligne ${Math.floor(i / n) + 1} : ${want} ♩ attendu${want > 1 ? 's' : ''}`);
+        row.setAttribute('aria-label', tn('entracte.row', want, { r: Math.floor(i / n) + 1 }));
         row.append(clueEl(want));
         grid.appendChild(row);
       }

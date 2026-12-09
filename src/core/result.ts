@@ -1,5 +1,6 @@
 /** Texte de résultat partageable et copie presse-papier. */
 
+import { t } from '../i18n';
 import { formatDuration } from './timer';
 
 export interface ResultInfo {
@@ -14,9 +15,9 @@ export interface ResultInfo {
 }
 
 export function formatResult({ gameName, day, timeMs, streak, failed, relaxed }: ResultInfo): string {
-  if (failed) return ['Interlude', gameName, day, '✕', ...(relaxed ? ['détendu'] : [])].join(' · ');
+  if (failed) return ['Interlude', gameName, day, '✕', ...(relaxed ? [t('result.relaxedTag')] : [])].join(' · ');
   const parts = ['Interlude', gameName, day, formatDuration(timeMs)];
-  if (relaxed) parts.push('détendu');
+  if (relaxed) parts.push(t('result.relaxedTag'));
   if (streak !== undefined && streak > 0) parts.push(`🔥${streak}`);
   return parts.join(' · ');
 }

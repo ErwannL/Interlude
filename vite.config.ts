@@ -7,6 +7,8 @@ export default defineConfig({
   preview: { proxy: { '/api': 'http://localhost:4173', '/health': 'http://localhost:4173' } },
   test: {
     include: ['src/**/*.test.ts', 'server/test/**/*.test.ts'],
+    // Les tests tournent en français quelle que soit la langue du système (voir src/i18n/test-setup.ts).
+    setupFiles: ['src/i18n/test-setup.ts'],
     environment: 'node',
     // Les suites d'unicité (365 graines par jeu) peuvent dépasser 5 s sur une machine chargée.
     testTimeout: 60_000,

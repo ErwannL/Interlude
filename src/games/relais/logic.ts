@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js';
 import type { Rng } from '../../core/seed.js';
 import { ACCEPTED } from './accepted.js';
 import { COMMON } from './common.js';
@@ -39,10 +40,10 @@ export function differsByOneLetter(a: string, b: string): boolean {
 
 /** Valide une étape `from` → `to` : renvoie un message d'erreur, ou null si valide. */
 export function validateStep(from: string, to: string): string | null {
-  if (!/^[A-Z]{4}$/.test(to)) return 'Entrez un mot de 4 lettres.';
-  if (to === from) return 'Ce mot est déjà le mot actuel.';
-  if (!differsByOneLetter(from, to)) return 'Changez exactement une lettre.';
-  if (!WORD_SET.has(to)) return `« ${to} » n’est pas dans le dictionnaire.`;
+  if (!/^[A-Z]{4}$/.test(to)) return t('relais.err.length');
+  if (to === from) return t('relais.err.same');
+  if (!differsByOneLetter(from, to)) return t('relais.err.oneLetter');
+  if (!WORD_SET.has(to)) return t('relais.err.unknown', { word: to });
   return null;
 }
 

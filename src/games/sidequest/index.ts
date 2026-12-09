@@ -1,5 +1,6 @@
 import type { GameDefinition, GameInstance } from '../../core/game';
-import { BAND_NAMES, MAX_TRIES, WORD_LENGTH, bounds, feedback, generate, type Band, type SidequestPuzzle } from './logic';
+import { type MessageKey, t } from '../../i18n';
+import { MAX_TRIES, WORD_LENGTH, bounds, feedback, generate, type Band, type SidequestPuzzle } from './logic';
 import { SOLUTIONS, isAccepted, normalize } from './words';
 
 export { feedback } from './logic';
@@ -87,17 +88,14 @@ export const sidequestGame: GameDefinition<SidequestPuzzle, SidequestState> = {
     root.className = 'sq';
 
     const intro = document.createElement('p');
-    intro.textContent =
-      `Trouvez le mot caché de ${WORD_LENGTH} lettres en ${MAX_TRIES} essais. Pas de lettres colorées : chaque essai donne une ` +
-      'température alphabétique. Plus il y a peu de mots à deviner entre votre mot et le mot caché dans le dictionnaire, ' +
-      'plus c’est chaud ; la flèche dit si le mot caché vient avant ▲ ou après ▼ dans l’alphabet.';
+    intro.textContent = t('sidequest.intro', { len: WORD_LENGTH, tries: MAX_TRIES });
     const boundsEl = document.createElement('p');
     boundsEl.className = 'sq-bounds';
     boundsEl.setAttribute('aria-live', 'polite');
 
     const history = document.createElement('ol');
     history.className = 'sq-history';
-    history.setAttribute('aria-label', 'Historique des essais');
+    history.setAttribute('aria-label', t('sidequest.history'));
     history.setAttribute('aria-live', 'polite');
 
     const form = document.createElement('form');
@@ -110,11 +108,11 @@ export const sidequestGame: GameDefinition<SidequestPuzzle, SidequestState> = {
     input.autocomplete = 'off';
     input.autocapitalize = 'characters';
     input.spellcheck = false;
-    input.setAttribute('aria-label', `Votre mot de ${WORD_LENGTH} lettres`);
+    input.setAttribute('aria-label', t('sidequest.input', { len: WORD_LENGTH }));
     const submit = document.createElement('button');
     submit.type = 'submit';
     submit.className = 'btn primary';
-    submit.textContent = 'Valider';
+    submit.textContent = t('sidequest.submit');
     form.append(input, submit);
 
     const msg = document.createElement('p');
@@ -124,7 +122,7 @@ export const sidequestGame: GameDefinition<SidequestPuzzle, SidequestState> = {
     const kb = document.createElement('div');
     kb.className = 'sq-kb';
     kb.setAttribute('role', 'group');
-    kb.setAttribute('aria-label', 'Clavier');
+    kb.setAttribute('aria-label', t('sidequest.keyboard'));
     const keyButtons = new Map<string, HTMLButtonElement>();
     const keyBtn = (label: string, aria: string, cls = ''): HTMLButtonElement => {
       const b = document.createElement('button');
@@ -138,7 +136,7 @@ export const sidequestGame: GameDefinition<SidequestPuzzle, SidequestState> = {
       const row = document.createElement('div');
       row.className = 'sq-kb-row';
       if (idx === 2) {
-        const enter = keyBtn('Entrer', 'Entrer', 'wide');
+        const enter = keyBtn(t('sidequest.enter'), t('sidequest.enter'), 'wide');
         enter.addEventListener('click', () => submitGuess());
         row.appendChild(enter);
       }
@@ -153,7 +151,7 @@ export const sidequestGame: GameDefinition<SidequestPuzzle, SidequestState> = {
         row.appendChild(b);
       }
       if (idx === 2) {
-        const back = keyBtn('⌫', 'Effacer', 'wide');
+        const back = keyBtn('⌫', t('sidequest.erase'), 'wide');
         back.addEventListener('click', () => {
           input.value = input.value.slice(0, -1);
           input.focus();
@@ -167,7 +165,7 @@ export const sidequestGame: GameDefinition<SidequestPuzzle, SidequestState> = {
       const { after, before } = bounds(guesses.slice(0, shown), target);
       boundsEl.replaceChildren();
       if (guesses.slice(0, shown).includes(target)) {
-        boundsEl.textContent = `Le mot caché est ${target}.`;
+        boundsEl.textContent = t('sidequest.found', { word: target });
         return;
       }
       const w = (word: string): HTMLSpanElement => {
@@ -175,11 +173,11 @@ export const sidequestGame: GameDefinition<SidequestPuzzle, SidequestState> = {
         e.textContent = word;
         return e;
       };
-      boundsEl.append('Le mot caché vient ');
-      if (after) boundsEl.append('après ', w(after));
-      if (after && before) boundsEl.append(' et ');
-      if (before) boundsEl.append('avant ', w(before));
-      if (!after && !before) boundsEl.append('quelque part dans l’alphabet');
+      boundsEl.append(t('sidequest.comes'));
+      if (after) boundsEl.append(t('sidequest.after'), w(after));
+      if (after && before) boundsEl.append(t('sidequest.and'));
+      if (before) boundsEl.append(t('sidequest.before'), w(before));
+      if (!after && !before) boundsEl.append(t('sidequest.anywhere'));
       boundsEl.append('.');
     };
 
@@ -206,19 +204,20 @@ export const sidequestGame: GameDefinition<SidequestPuzzle, SidequestState> = {
       barEl.textContent = bar(fb.band);
       const name = document.createElement('span');
       name.className = 'sq-name';
-      name.textContent = fb.found ? 'trouvé' : BAND_NAMES[fb.band];
+      const bandName = t(`sidequest.band.${fb.band}` as MessageKey);
+      name.textContent = fb.found ? t('sidequest.foundShort') : bandName;
       temp.append(barEl, name);
       if (!fb.found) {
         const dirEl = document.createElement('span');
         dirEl.className = 'sq-dir';
-        dirEl.textContent = fb.dir > 0 ? '▼ après' : '▲ avant';
+        dirEl.textContent = fb.dir > 0 ? t('sidequest.dirAfter') : t('sidequest.dirBefore');
         temp.append(dirEl);
       }
       const label = document.createElement('span');
       label.className = 'sq-sr';
       label.textContent = fb.found
-        ? `Essai ${shown} : ${guess}. Trouvé.`
-        : `Essai ${shown} : ${guess}. Température : ${BAND_NAMES[fb.band]}. Le mot caché vient ${fb.dir > 0 ? 'après' : 'avant'} ${guess}.`;
+        ? t('sidequest.srFound', { n: shown, word: guess })
+        : t('sidequest.srTry', { n: shown, word: guess, band: bandName, dir: fb.dir > 0 ? t('sidequest.srAfter') : t('sidequest.srBefore') });
       grid.append(word, temp);
       li.append(label, grid);
       history.appendChild(li);
@@ -260,11 +259,11 @@ export const sidequestGame: GameDefinition<SidequestPuzzle, SidequestState> = {
       renderBounds();
       if (guess === target) {
         finish();
-        msg.textContent = live ? `Bravo, le mot était ${target} !` : `Résolu : ${target}.`;
+        msg.textContent = live ? t('sidequest.win', { word: target }) : t('sidequest.solved', { word: target });
         if (live) callbacks.onSolved();
       } else if (shown >= MAX_TRIES) {
         finish();
-        msg.textContent = `Perdu. Le mot caché était ${target}.`;
+        msg.textContent = t('sidequest.lose', { word: target });
         if (live) callbacks.onFailed?.();
       }
     };
@@ -273,12 +272,12 @@ export const sidequestGame: GameDefinition<SidequestPuzzle, SidequestState> = {
       if (over) return;
       const guess = normalize(input.value);
       if (guess.length !== WORD_LENGTH) {
-        msg.textContent = `Il faut ${WORD_LENGTH} lettres.`;
+        msg.textContent = t('sidequest.needLetters', { len: WORD_LENGTH });
         input.focus();
         return;
       }
       if (!isAccepted(guess)) {
-        msg.textContent = `« ${guess} » n’est pas dans la liste de mots.`;
+        msg.textContent = t('sidequest.notListed', { word: guess });
         input.focus();
         return;
       }

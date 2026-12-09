@@ -5,6 +5,8 @@
  * fond du texte ci-dessous exige d'incrémenter NOTICE_VERSION côté serveur.
  */
 
+import { t } from '../i18n';
+
 export interface ConsentContent {
   title: string;
   intro: string;
@@ -14,36 +16,31 @@ export interface ConsentContent {
   refuse: string;
 }
 
+/** Contenu de la notice, lu dans la langue courante à chaque accès (la langue peut changer entre deux écrans). */
 export const CONSENT_CONTENT: ConsentContent = {
-  title: 'Avant de jouer : vos données dans Interlude',
-  intro:
-    'Interlude utilise votre compte Orqea. Avant votre première partie, voici ce que le serveur d’Interlude enregistre et pourquoi. Vous devez accepter pour jouer.',
-  sections: [
-    {
-      heading: 'Données traitées',
-      items: [
-        'Votre identifiant Orqea et votre nom affiché, reçus d’Orqea.',
-        'Votre équipe (identifiant et nom du tableau Orqea).',
-        'Vos résultats, temps et journaux de coups, et les instants de départ de vos parties.',
-        'Vos défis et vos messages du fil d’équipe, visibles par les membres de votre équipe.',
-      ],
-    },
-    {
-      heading: 'Finalité',
-      items: ['Classement d’équipe et de saison, badges, séries de jours, fil d’équipe, défis et progression de vos agents. Aucun suivi, aucune publicité, aucun entraînement de modèle.'],
-    },
-    {
-      heading: 'Durée de conservation',
-      items: ['Jusqu’à la suppression de votre compte Interlude, ou après 12 mois sans aucune activité (suppression automatique).'],
-    },
-    {
-      heading: 'Vos droits',
-      items: ['Export de vos données et suppression de votre compte à tout moment depuis l’écran Équipe ; vous pouvez retirer votre accord en supprimant votre compte.'],
-    },
-  ],
-  privacyLink: { href: '#/confidentialite', label: 'Lire la politique de confidentialité' },
-  accept: 'J’accepte',
-  refuse: 'Refuser et quitter',
+  get title() {
+    return t('consent.title');
+  },
+  get intro() {
+    return t('consent.intro');
+  },
+  get sections() {
+    return [
+      { heading: t('consent.h.data'), items: [t('consent.data.1'), t('consent.data.2'), t('consent.data.3'), t('consent.data.4')] },
+      { heading: t('consent.h.purpose'), items: [t('consent.purpose')] },
+      { heading: t('consent.h.retention'), items: [t('consent.retention')] },
+      { heading: t('consent.h.rights'), items: [t('consent.rights')] },
+    ];
+  },
+  get privacyLink() {
+    return { href: '#/confidentialite', label: t('consent.privacy') };
+  },
+  get accept() {
+    return t('consent.accept');
+  },
+  get refuse() {
+    return t('consent.refuse');
+  },
 };
 
 export interface ConsentHandlers {
@@ -71,7 +68,7 @@ export function buildConsent(handlers: ConsentHandlers, doc: Document = document
   h1.id = 'consent-titre';
   const kicker = doc.createElement('p');
   kicker.className = 'kicker';
-  kicker.textContent = 'Avant le lever de rideau';
+  kicker.textContent = t('consent.kicker');
   article.append(kicker, h1, intro);
   for (const s of content.sections) {
     const h2 = doc.createElement('h2');

@@ -1,5 +1,7 @@
 /** Habillage « programme de concert » : numéros de mouvements en chiffres romains et genre de chaque jeu. */
 
+import { t, tDynamic } from '../i18n';
+
 const ROMAN: readonly (readonly [number, string])[] = [
   [10, 'X'],
   [9, 'IX'],
@@ -22,20 +24,7 @@ export function roman(n: number): string {
   return out;
 }
 
-/** Genre affiché en petites capitales sous le nom du jeu. */
-const GENRES: Readonly<Record<string, string>> = {
-  pausa: 'Placement',
-  respire: 'Chemin',
-  entracte: 'Binaire',
-  sidequest: 'Mots cachés',
-  sprint: 'Tri rapide',
-  relais: 'Mots en chaîne',
-  focus: 'Mémoire',
-  cadence: 'Rythme',
-  passerelles: 'Réseau',
-  esquisse: 'Image cachée',
-};
-
+/** Genre affiché en petites capitales sous le nom du jeu (texte traduit : `genre.<jeu>`). */
 export function genreOf(gameId: string): string {
-  return GENRES[gameId] ?? 'Divertissement';
+  return tDynamic(`genre.${gameId}`, t('genre.default'));
 }

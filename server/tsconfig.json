@@ -14,5 +14,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "test", "../src/core/seed.ts", "../src/ui/legal.ts", "../src/games/*/logic.ts"]
+  "include": ["src", "test", "../src/core/seed.ts", "../src/ui/legal.ts", "../src/i18n/index.ts", "../src/i18n/fr.ts", "../src/i18n/en.ts", "../src/games/*/logic.ts"]
 }

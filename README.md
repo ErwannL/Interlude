@@ -267,9 +267,16 @@ src/core/             graine, chrono, stockage, résultat partageable
 src/games/            jeux (registre dans index.ts)
 src/orqea/            connexion (token, client API, connexion, agents, ui) + pont iframe historique
 src/social/           TeamBackend : HttpTeamBackend (seul backend), écrans
+src/i18n/             interface FR (défaut) / EN : dictionnaires typés, détection, bascule
 src/main.ts           accueil, jeu, résultat, câblage Orqea
+docs/                 guide utilisateur (guide-utilisateur.md, user-guide.md)
+demo/                 démo guidée (DEMO.md) et script de la vidéo (SCRIPT-VIDEO.md)
 e2e/                  parcours Playwright, faux Orqea, démarrage du serveur de test
 ```
+
+## Langues (français / anglais)
+
+Le français est la langue par défaut ; l'anglais s'active si `navigator.language` commence par « en » ou par la bascule **English / Français** (choix mémorisé dans `localStorage`, clé `interlude:lang`, conservée à la déconnexion), qui recharge la page. Les textes sont dans `src/i18n/fr.ts` (référence) et `src/i18n/en.ts` (mêmes clés, imposées par le compilateur et par `src/i18n/i18n.test.ts`) ; `t(clé, params)` et `tn(base, n)` (pluriels `.one` / `.other`) les lisent à l'affichage. L'écran sans session du serveur (`server/src/gate.ts`) choisit la langue par `?lang=fr|en`, sinon `Accept-Language`, avec la même CSP (messages du script passés en attributs `data-*`). Les pages légales restent en français, précédées d'un résumé anglais. Les mots de Sidequest et de Relais sont des mots français dans les deux langues ; les cartes de Sprint ont une traduction (`src/games/sprint/catalog-en.ts`). Un nouveau texte affiché s'ajoute aux deux dictionnaires ; `src/i18n/en-screens.test.ts` vérifie qu'aucun français ne fuit en anglais sur les écrans clés. Les e2e tournent en `fr-FR` (`locale` dans les configurations Playwright), `e2e/anglais.spec.ts` en `en-US`.
 
 ## Ajouter un jeu
 
