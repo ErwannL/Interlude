@@ -145,3 +145,23 @@ export function findConflicts(puzzle: PausaPuzzle, pieces: readonly number[]): S
 export function isSolved(puzzle: PausaPuzzle, pieces: readonly number[]): boolean {
   return pieces.length === puzzle.size && findConflicts(puzzle, pieces).size === 0;
 }
+
+/** Borne du journal de clics : sert aussi de limite de taille côté serveur. */
+export const MAX_CLICKS = 1500;
+
+/**
+ * Rejoue un journal de clics (indices de cases) depuis une grille vide : chaque clic fait passer la case de vide à
+ * croix, puis à pièce, puis à vide. Renvoie les marques finales (0 vide, 1 croix, 2 pièce), ou null si un clic est
+ * hors grille ou joué après la résolution (le jeu se verrouille alors).
+ */
+export function replayClicks(puzzle: PausaPuzzle, clicks: readonly number[]): number[] | null {
+  if (clicks.length > MAX_CLICKS) return null;
+  const marks = new Array<number>(puzzle.size * puzzle.size).fill(0);
+  let solved = false;
+  for (const i of clicks) {
+    if (solved || !Number.isInteger(i) || i < 0 || i >= marks.length) return null;
+    marks[i] = ((marks[i] as number) + 1) % 3;
+    solved = isSolved(puzzle, marks.flatMap((m, k) => (m === 2 ? [k] : [])));
+  }
+  return marks;
+}

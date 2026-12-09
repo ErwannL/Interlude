@@ -58,7 +58,14 @@ describe('mount Sprint', () => {
     expect(calls.moves).toBe(1);
     cols[idx(first.column)]!.click();
     expect(left()).toBe(11);
-    expect(calls.states.at(-1)).toEqual({ placed: [first.id], errors: 1 });
+    expect(calls.states.at(-1)).toEqual({
+      placed: [first.id],
+      errors: 1,
+      log: [
+        [first.id, (idx(first.column) + 1) % 3],
+        [first.id, idx(first.column)],
+      ],
+    });
   });
   it('touches 1/2/3 jusqu’à la résolution', () => {
     const { puzzle, calls, left } = setup();
@@ -76,10 +83,13 @@ describe('mount Sprint', () => {
   });
   it('reprise partielle et reprise déjà résolue', () => {
     const p = puzzleFor(0);
-    const part = setup({ placed: [p.cards[0]!.id, 999], errors: 2 });
-    expect(part.left()).toBe(11);
-    expect(part.calls.solved).toBe(0);
-    const done = setup({ placed: p.cards.map((c) => c.id), errors: 0 });
+    const part = setup({ log: [[p.cards[0]!.id, idx(p.cards[0]!.column)], [999, 0]] });
+    // Journal invalide (carte inconnue) : on repart de zéro.
+    expect(part.left()).toBe(12);
+    const ok = setup({ log: [[p.cards[0]!.id, (idx(p.cards[0]!.column) + 1) % 3], [p.cards[0]!.id, idx(p.cards[0]!.column)]] });
+    expect(ok.left()).toBe(11);
+    expect(ok.calls.solved).toBe(0);
+    const done = setup({ log: p.cards.map((c) => [c.id, idx(c.column)]) });
     expect(done.calls.solved).toBe(1);
   });
 });

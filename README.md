@@ -87,8 +87,22 @@ Lancement local : `npm run build && npm run build:server`, puis `SESSION_SECRET=
 Le classement ne repose plus sur le temps déclaré par le navigateur (le tableau des routes ci-dessus décrit le corps historique de `POST /api/results`).
 
 1. **Départ** : à l'ouverture d'un jeu en mode connecté, le front appelle `POST /api/puzzles/:gameId/start` (session + `X-Interlude: 1`). Le serveur enregistre l'instant pour (joueur, équipe, jeu, jour UTC), **le premier départ fait foi**, et répond `{ startedAt, date }`. Les départs de plus de 31 jours sont purgés ; ils figurent dans l'export RGPD et sont supprimés avec le compte.
-2. **Résultat** : `POST /api/results` exige, pour `solved: true`, `solution` = l'état final du jeu tel qu'émis par `onState` (Entracte : tableau de cases ; Pausa `{ marks }` ; Respire `{ path }` ; Sidequest `{ guesses }` ; Relais `{ chain }` ; Focus `{ matched, moves }` ; Sprint `{ placed, errors }` ; Cadence `{ outcome, taps }` ; Demo `{ guess }`). Le serveur régénère le puzzle du jour avec la même graine (`server/src/verify.ts` réutilise `src/core/seed.ts` et les `logic.ts` de chaque jeu, sans DOM) et rejoue la solution : grille ou tracé correct, essais et chaîne valides dans les limites, journal de taps rejugé contre le calendrier (même juge que le jeu), toutes les cartes de Sprint rangées.
-3. **Temps** : `timeMs` du classement = soumission - départ, mesuré par le serveur (+ 5 s par erreur Sprint, plafonné à 24 h). Le `timeMs` du client est ignoré. Les coups sont déduits de l'état (Sidequest, Relais, Sprint, Cadence) ou, sinon, le coup déclaré est remonté à un plancher plausible.
+2. **Résultat** : `POST /api/results` exige, pour `solved: true`, `solution` = l'état final du jeu tel qu'émis par `onState`, qui contient le **journal des coups** (Entracte `{ cells, clicks }` ; Pausa `{ marks, clicks }` ; Respire `{ path, actions }` ; Sidequest `{ guesses }` ; Relais `{ chain }` ; Focus `{ matched, moves, flips }` ; Sprint `{ placed, errors, log }` ; Cadence `{ outcome, taps }` ; Demo `{ guess }`). Le serveur ne lit que le journal (zod, taille bornée) et en rejoue les coups. Le serveur régénère le puzzle du jour avec la même graine (`server/src/verify.ts` réutilise `src/core/seed.ts` et les `logic.ts` de chaque jeu, sans DOM) et rejoue la solution : grille ou tracé correct, essais et chaîne valides dans les limites, journal de taps rejugé contre le calendrier (même juge que le jeu), toutes les cartes de Sprint rangées.
+3. **Temps** : `timeMs` du classement = soumission - départ, mesuré par le serveur (+ 5 s par erreur Sprint, plafonné à 24 h). Le `timeMs` du client est ignoré. Les coups (et les erreurs Sprint) sont **dérivés du journal rejoué par le serveur** ; le `moves` du client est ignoré, sauf pour Demo (jeu gabarit, remonté à 1 au moins).
+
+   | Jeu | Journal envoyé | Ce que le serveur rejoue et en déduit |
+   |---|---|---|
+   | Entracte | `clicks` : cases cliquées | cycle vide, ☀, ☾ depuis la grille du jour ; grille finale résolue ; coups = nombre de clics ; clic sur une case donnée, hors grille ou après la résolution refusé (max 1500) |
+   | Pausa | `clicks` : cases cliquées | cycle vide, croix, pièce ; grille finale résolue ; coups = nombre de clics (max 1500) |
+   | Respire | `actions` : case jouée, `-1` annuler, `-2` recommencer | mêmes règles que le jeu (`stepPath`) ; une action sans effet ou jouée après la résolution est refusée ; coups = actions qui changent le tracé, annulations comprises, « recommencer » exclu (max 2000) |
+   | Focus | `flips` : cartes retournées, dans l'ordre | rejoué avec `flip` et `resolveMismatch` ; toutes les paires trouvées ; coups = paires retournées, échecs compris (max 600) |
+   | Sprint | `log` : `[carte, colonne]` de chaque rangement tenté | erreurs = rangements dans la mauvaise colonne (pénalité de 5 s chacune, ajoutée par le serveur) ; coups = longueur du journal ; toutes les cartes rangées (max 300) |
+   | Sidequest | `guesses` | chaque essai est un mot accepté, le dernier est la cible ; coups = nombre d'essais (max 6) |
+   | Relais | `chain` | chaque étape est valide, la chaîne va du départ à l'arrivée ; coups = étapes (max 60 mots) |
+   | Cadence | `taps` | taps rejugés contre le calendrier ; coups = nombre de taps (max 300) |
+   | Demo | `guess` | non vérifiable (jeu gabarit) : coups déclarés, plancher de 1 |
+
+   Une reprise de partie (sauvegarde locale) rejoue aussi le journal ; une sauvegarde sans journal valide, par exemple écrite avant ce changement, est ignorée et la partie repart de zéro.
 4. **Refus** (422) : `no_start` (aucun départ pour ce jeu et ce jour), `invalid_solution`, `too_fast` (temps mesuré inférieur au plancher ci-dessous). Rejeu : une seconde soumission du même joueur pour le même jeu et jour répond `200 { accepted: false }` sans rien modifier ; renvoyer le corps d'un autre joueur ne change rien pour lui (chaque joueur est classé avec son propre départ). Une partie « ratée » (`solved: false`) n'a pas d'état final à vérifier mais exige un départ.
 
 Planchers de plausibilité (`MIN_SOLVE_MS` dans `server/src/verify.ts`) :
@@ -105,7 +119,7 @@ Planchers de plausibilité (`MIN_SOLVE_MS` dans `server/src/verify.ts`) :
 | Sprint | 1 s par carte (12 s) |
 | Cadence | durée de la séquence (≈ 14 s, jusqu'à la dernière balise + délai de grâce), au moins 10 s |
 
-Limites assumées : le serveur ne peut pas prouver qu'un humain a joué. Les puzzles sont publics (graine du jour) : un script qui appelle `start`, résout avec le solveur, attend le plancher puis soumet sera accepté ; les erreurs Sprint et les coups de Pausa, Respire, Focus et Demo sont déclaratifs ; le temps inclut les pauses (onglet masqué) et se compte depuis la première ouverture du jeu ce jour-là. Le mode invité reste local et inchangé.
+Limites assumées : le serveur ne peut pas prouver qu'un humain a joué. Les puzzles sont publics (graine du jour) : un script qui appelle `start`, résout avec le solveur, attend le plancher puis soumet sera accepté ; un journal de coups est rejoué mais ne prouve pas qu'un humain l'a joué (un script qui rejoue la solution produit un journal parfait) ; seuls les coups de Demo sont déclaratifs ; les défis (`POST /api/challenges/:id/respond`) acceptent encore `timeMs` et `moves` du client, sans vérification ; le temps inclut les pauses (onglet masqué) et se compte depuis la première ouverture du jeu ce jour-là. Le mode invité reste local et inchangé.
 
 ## Guide de mise en service
 

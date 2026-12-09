@@ -36,7 +36,7 @@ describe('pausa mount', () => {
     const marks = new Array<number>(49).fill(0);
     for (const i of solution(puzzle)) marks[i] = 2;
     const cb = callbacks();
-    pausaGame.mount(document.createElement('div'), puzzle, cb, { resume: { marks } });
+    pausaGame.mount(document.createElement('div'), puzzle, cb, { resume: { marks, clicks: solution(puzzle).flatMap((i) => [i, i]) } });
     expect(cb.onSolved).toHaveBeenCalledTimes(1);
   });
 

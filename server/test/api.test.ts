@@ -269,16 +269,16 @@ describe('CSRF et entrées', () => {
 describe('résultats et classement', () => {
   it('classe résolus > temps > coups, par équipe', async () => {
     // Même temps mesuré par le serveur : les coups départagent (Bob en a moins).
-    await play(h, alice, { gameId: 'entracte', elapsedMs: 50_000, moves: 300 });
-    await play(h, bob, { gameId: 'entracte', elapsedMs: 50_000, moves: 200 });
+    await play(h, alice, { gameId: 'demo', elapsedMs: 50_000, moves: 300 });
+    await play(h, bob, { gameId: 'demo', elapsedMs: 50_000, moves: 200 });
     // Carol est dans une autre équipe : invisible.
-    await play(h, carol, { gameId: 'entracte', elapsedMs: 20_000 });
-    const lb = await h.req('GET', `/api/leaderboard?game=entracte&date=${DAY}`, { cookie: alice });
+    await play(h, carol, { gameId: 'demo', elapsedMs: 20_000 });
+    const lb = await h.req('GET', `/api/leaderboard?game=demo&date=${DAY}`, { cookie: alice });
     expect(lb.status).toBe(200);
     const entries = lb.body as { player: { id: string }; solved: boolean }[];
     expect(entries.map((e) => e.player.id)).toEqual(['u-bob', 'u-alice']);
 
-    const carolBoard = await h.req('GET', `/api/leaderboard?game=entracte&date=${DAY}`, { cookie: carol });
+    const carolBoard = await h.req('GET', `/api/leaderboard?game=demo&date=${DAY}`, { cookie: carol });
     expect((carolBoard.body as unknown[]).length).toBe(1);
   });
 

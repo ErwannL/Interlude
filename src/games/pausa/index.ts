@@ -1,11 +1,13 @@
 import type { GameDefinition } from '../../core/game';
 import './pausa.css';
-import { findConflicts, generate, isSolved, solve, type PausaPuzzle } from './logic';
+import { findConflicts, generate, isSolved, replayClicks, solve, type PausaPuzzle } from './logic';
 
 /** Case : 0 vide, 1 croix (marque), 2 pièce. */
 type Mark = 0 | 1 | 2;
 export interface PausaState {
   marks: Mark[];
+  /** Journal des clics (indices de cases) : le serveur le rejoue pour vérifier la grille et compter les coups. */
+  clicks: number[];
 }
 
 const HUES = [210, 35, 130, 330, 55, 270, 175, 0, 100];
@@ -24,12 +26,14 @@ const PATTERNS = [
   'repeating-linear-gradient(45deg, rgb(0 0 0 / 0.08) 0 6px, transparent 6px 12px)',
 ];
 
-function parseResume(resume: unknown, n: number): Mark[] {
-  const marks = (resume as Partial<PausaState> | undefined)?.marks;
-  if (Array.isArray(marks) && marks.length === n && marks.every((m) => m === 0 || m === 1 || m === 2)) {
-    return [...(marks as Mark[])];
+/** Reprise : le journal de clics est rejoué ; sans journal valide, la partie repart de zéro. */
+function parseResume(puzzle: PausaPuzzle, resume: unknown): { marks: Mark[]; clicks: number[] } {
+  const clicks = (resume as Partial<PausaState> | undefined)?.clicks;
+  if (Array.isArray(clicks) && clicks.every((c) => Number.isInteger(c))) {
+    const marks = replayClicks(puzzle, clicks as number[]);
+    if (marks) return { marks: marks as Mark[], clicks: [...(clicks as number[])] };
   }
-  return new Array<Mark>(n).fill(0);
+  return { marks: new Array<Mark>(puzzle.size * puzzle.size).fill(0), clicks: [] };
 }
 
 export const pausaGame: GameDefinition<PausaPuzzle, PausaState> = {
@@ -40,7 +44,7 @@ export const pausaGame: GameDefinition<PausaPuzzle, PausaState> = {
   solve,
   mount(container, puzzle, callbacks, options) {
     const { size, zones } = puzzle;
-    const marks = parseResume(options?.resume, size * size);
+    const { marks, clicks } = parseResume(puzzle, options?.resume);
     let solved = false;
     let active = 0;
 
@@ -126,9 +130,10 @@ export const pausaGame: GameDefinition<PausaPuzzle, PausaState> = {
         if (solved) return;
         setActive(i);
         marks[i] = (((marks[i] as number) + 1) % 3) as Mark;
+        clicks.push(i);
         callbacks.onMove();
         refresh();
-        callbacks.onState?.({ marks: [...marks] });
+        callbacks.onState?.({ marks: [...marks], clicks: [...clicks] } satisfies PausaState);
         if (isSolved(puzzle, pieces())) {
           solved = true;
           status.textContent = 'Bravo, pause bien méritée !';

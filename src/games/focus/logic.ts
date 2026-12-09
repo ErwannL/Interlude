@@ -88,3 +88,23 @@ export function generate(rng: Rng): FocusPuzzle {
   const chosen = rng.shuffle(SYMBOLS).slice(0, PAIRS);
   return { cards: rng.shuffle([...chosen, ...chosen]) };
 }
+
+/** Borne du journal de retournements (≈ 300 essais) : sert aussi de limite de taille côté serveur. */
+export const MAX_FLIPS = 600;
+
+/**
+ * Rejoue un journal de retournements (indices de cartes, dans l'ordre) depuis une partie neuve. Un échec en cours est
+ * recaché avant le retournement suivant, comme dans le jeu. Renvoie null si un retournement est impossible
+ * (carte hors grille, déjà trouvée ou déjà ouverte) ; les coups sont `state.moves`.
+ */
+export function replayFlips(puzzle: FocusPuzzle, flips: readonly number[]): FocusState | null {
+  if (flips.length > MAX_FLIPS) return null;
+  let state = initialState(puzzle);
+  for (const index of flips) {
+    state = resolveMismatch(state);
+    const res = flip(state, index);
+    if (res.event === 'ignored') return null;
+    state = res.state;
+  }
+  return state;
+}

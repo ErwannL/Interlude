@@ -111,3 +111,31 @@ export function solve(puzzle: SprintPuzzle, limit = 2): number {
 export function isCorrect(card: SprintCard, column: ColumnId): boolean {
   return card.column === column;
 }
+
+/** Un rangement tenté : [id de la carte, indice de la colonne dans `COLUMNS`]. */
+export type Placement = readonly [card: number, column: number];
+
+/** Borne du journal (12 cartes, erreurs comprises) : sert aussi de limite de taille côté serveur. */
+export const MAX_PLACEMENTS = 300;
+
+/**
+ * Rejoue un journal de rangements depuis une partie neuve. Chaque rangement vise une carte encore à ranger ; un
+ * mauvais rangement compte une erreur et la carte reste. Renvoie null si le journal est invalide.
+ */
+export function replayPlacements(
+  puzzle: SprintPuzzle,
+  log: readonly Placement[],
+): { placed: number[]; errors: number } | null {
+  if (log.length > MAX_PLACEMENTS) return null;
+  const byId = new Map(puzzle.cards.map((c) => [c.id, c]));
+  const placed: number[] = [];
+  let errors = 0;
+  for (const [id, col] of log) {
+    const card = byId.get(id);
+    const column = COLUMNS[col];
+    if (!card || !column || placed.includes(id) || placed.length === puzzle.cards.length) return null;
+    if (isCorrect(card, column.id)) placed.push(id);
+    else errors++;
+  }
+  return { placed, errors };
+}

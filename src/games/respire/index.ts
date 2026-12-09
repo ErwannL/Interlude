@@ -2,13 +2,17 @@ import type { GameDefinition } from '../../core/game';
 import './respire.css';
 import {
   type RespirePuzzle,
-  areAdjacent,
+  RESET,
+  UNDO,
   generate,
   isSolved,
   isValidPath,
   maxNumber,
   neighbors,
+  nextNumber as nextNumberOf,
+  replayActions,
   solve,
+  stepPath,
 } from './logic';
 
 export type { RespirePuzzle } from './logic';
@@ -16,14 +20,18 @@ export { generate, isSolved, isValidPath, solve } from './logic';
 
 export interface RespireState {
   path: number[];
+  /** Journal des actions (cases, UNDO, RESET) : le serveur le rejoue pour compter les coups. */
+  actions: number[];
 }
 
-function readPath(puzzle: RespirePuzzle, resume: unknown): number[] {
-  if (typeof resume !== 'object' || resume === null) return [];
-  const path = (resume as { path?: unknown }).path;
-  if (!Array.isArray(path) || !path.every((x) => Number.isInteger(x))) return [];
-  const p = path as number[];
-  return isValidPath(puzzle, p) ? p.slice() : [];
+/** Reprise : le journal est rejoué ; sans journal valide, la partie repart de zéro. */
+function readResume(puzzle: RespirePuzzle, resume: unknown): { path: number[]; actions: number[] } {
+  const none = { path: [], actions: [] };
+  if (typeof resume !== 'object' || resume === null) return none;
+  const actions = (resume as { actions?: unknown }).actions;
+  if (!Array.isArray(actions) || !actions.every((x) => Number.isInteger(x))) return none;
+  const replay = replayActions(puzzle, actions as number[]);
+  return replay && isValidPath(puzzle, replay.path) ? { path: replay.path, actions: [...(actions as number[])] } : none;
 }
 
 export const respireGame: GameDefinition<RespirePuzzle, RespireState> = {
@@ -36,7 +44,9 @@ export const respireGame: GameDefinition<RespirePuzzle, RespireState> = {
     const n = puzzle.size;
     const total = n * n;
     const k = maxNumber(puzzle.numbers);
-    const path = readPath(puzzle, options?.resume);
+    const resumed = readResume(puzzle, options?.resume);
+    const path = resumed.path;
+    const log = resumed.actions;
     let solved = isSolved(puzzle, path);
     let active = path.length > 0 ? (path[path.length - 1] as number) : puzzle.numbers.indexOf(1);
     let message = '';
@@ -77,11 +87,7 @@ export const respireGame: GameDefinition<RespirePuzzle, RespireState> = {
       to === from - n ? 'u' : to === from + 1 ? 'r' : to === from + n ? 'd' : 'l';
 
     /** Prochain numéro à franchir. */
-    const nextNumber = (): number => {
-      let next = 1;
-      for (const i of path) if ((puzzle.numbers[i] as number) !== 0) next++;
-      return next;
-    };
+    const nextNumber = (): number => nextNumberOf(puzzle, path);
 
     const refresh = (): void => {
       const step = new Map<number, number>();
@@ -123,7 +129,7 @@ export const respireGame: GameDefinition<RespirePuzzle, RespireState> = {
       if (!changed) return;
       if (count) callbacks.onMove();
       solved = isSolved(puzzle, path);
-      callbacks.onState?.({ path: path.slice() });
+      callbacks.onState?.({ path: path.slice(), actions: [...log] } satisfies RespireState);
       if (path.length > 0) active = path[path.length - 1] as number;
       refresh();
       if (solved) callbacks.onSolved();
@@ -132,39 +138,22 @@ export const respireGame: GameDefinition<RespirePuzzle, RespireState> = {
     /** Joue sur la case i : démarrer, étendre, ou revenir en arrière. Renvoie true si le tracé a changé. */
     const act = (i: number, quiet = false): boolean => {
       if (solved) return false;
-      message = '';
-      const head = path.length > 0 ? (path[path.length - 1] as number) : -1;
-      let changed = false;
-      const v = puzzle.numbers[i] as number;
-      if (path.length === 0) {
-        if (v === 1) {
-          path.push(i);
-          changed = true;
-        } else if (!quiet) message = 'Le tracé commence sur la case 1.';
-      } else if (i === head) {
-        // Rien à faire sur l'extrémité.
-      } else if (path.includes(i)) {
-        path.length = path.indexOf(i) + 1;
-        changed = true;
-      } else if (!areAdjacent(head, i, n)) {
-        if (!quiet) message = 'Prolongez le tracé depuis son extrémité, case voisine.';
-      } else if (v !== 0 && v !== nextNumber()) {
-        if (!quiet) message = `Passez d’abord par le numéro ${nextNumber()}.`;
-      } else if (v === k && path.length !== total - 1) {
-        if (!quiet) message = `Le ${k} termine le tracé : couvrez d’abord toutes les autres cases.`;
-      } else {
-        path.push(i);
-        changed = true;
+      const r = stepPath(puzzle, path, i);
+      message = quiet ? '' : r.message;
+      if (r.changed) {
+        path.splice(0, path.length, ...r.path);
+        log.push(i);
       }
-      commit(changed, true);
-      if (!changed) refresh();
-      return changed;
+      commit(r.changed, true);
+      if (!r.changed) refresh();
+      return r.changed;
     };
 
     const undo = (): void => {
       if (solved || path.length === 0) return;
       message = '';
       path.pop();
+      log.push(UNDO);
       commit(true, true);
       buttons[active]?.focus();
     };
@@ -172,10 +161,11 @@ export const respireGame: GameDefinition<RespirePuzzle, RespireState> = {
     const reset = (): void => {
       if (path.length === 0) return;
       path.length = 0;
+      log.push(RESET);
       message = '';
       solved = false;
       active = Math.max(0, puzzle.numbers.indexOf(1));
-      callbacks.onState?.({ path: [] });
+      callbacks.onState?.({ path: [], actions: [...log] } satisfies RespireState);
       refresh();
       buttons[active]?.focus();
     };

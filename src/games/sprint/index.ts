@@ -1,6 +1,6 @@
 import type { GameCallbacks, GameDefinition, GameInstance, MountOptions } from '../../core/game';
-import { COLUMNS, PENALTY_SECONDS, generate, isCorrect, solve } from './logic';
-import type { ColumnId, SprintPuzzle } from './logic';
+import { COLUMNS, PENALTY_SECONDS, generate, replayPlacements, solve } from './logic';
+import type { ColumnId, Placement, SprintPuzzle } from './logic';
 import './sprint.css';
 
 export type { SprintPuzzle };
@@ -9,16 +9,18 @@ interface SprintState {
   /** Identifiants des cartes déjà rangées, dans l'ordre. */
   placed: number[];
   errors: number;
+  /** Journal des rangements tentés, erreurs comprises : le serveur le rejoue pour compter erreurs et coups. */
+  log: Placement[];
 }
 
+/** Reprise : le journal est rejoué ; sans journal valide, la partie repart de zéro. */
 function restore(puzzle: SprintPuzzle, resume: unknown): SprintState {
-  const raw = resume as Partial<SprintState> | null | undefined;
-  const ids = new Set(puzzle.cards.map((c) => c.id));
-  const placed = Array.isArray(raw?.placed)
-    ? [...new Set((raw.placed as unknown[]).filter((v): v is number => typeof v === 'number' && ids.has(v)))]
-    : [];
-  const errors = typeof raw?.errors === 'number' && raw.errors >= 0 ? Math.floor(raw.errors) : 0;
-  return { placed, errors };
+  const raw = (resume as Partial<SprintState> | null | undefined)?.log;
+  const valid =
+    Array.isArray(raw) &&
+    raw.every((e) => Array.isArray(e) && e.length === 2 && Number.isInteger(e[0]) && Number.isInteger(e[1]));
+  const replay = valid ? replayPlacements(puzzle, raw as Placement[]) : null;
+  return replay ? { ...replay, log: (raw as Placement[]).map(([c, k]) => [c, k] as const) } : { placed: [], errors: 0, log: [] };
 }
 
 function mount(
@@ -124,7 +126,7 @@ function mount(
   }
 
   function emitState(): void {
-    callbacks.onState?.({ placed: [...state.placed], errors: state.errors } satisfies SprintState);
+    callbacks.onState?.({ placed: [...state.placed], errors: state.errors, log: [...state.log] } satisfies SprintState);
   }
 
   function place(columnId: ColumnId): void {
@@ -132,7 +134,8 @@ function mount(
     const card = target();
     if (!card) return;
     callbacks.onMove();
-    if (!isCorrect(card, columnId)) {
+    state.log.push([card.id, COLUMNS.findIndex((c) => c.id === columnId)]);
+    if (card.column !== columnId) {
       state.errors++;
       callbacks.onPenalty?.(PENALTY_SECONDS * 1000);
       const col = COLUMNS.find((c) => c.id === columnId);

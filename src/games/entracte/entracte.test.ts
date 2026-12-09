@@ -3,12 +3,15 @@ import { describe, expect, it } from 'vitest';
 import { createRng, dailySeed } from '../../core/seed';
 import { UNIQUENESS_DAYS, uniquenessDays } from '../../core/uniqueness-days';
 import { entracteGame } from './index';
-import { type Cell, findErrors, generate, isSolved, solve, solveOne } from './logic';
+import { type Cell, type EntractePuzzle, findErrors, generate, isSolved, replayClicks, solve, solveOne } from './logic';
 
 function day(i: number): string {
   return new Date(Date.UTC(2026, 11, 8 + i)).toISOString().slice(0, 10);
 }
 const puzzleFor = (i: number) => generate(createRng(dailySeed('entracte', day(i))));
+/** Clics qui mènent de la grille de départ à `sol` (vide -> ☀ -> ☾). */
+const clicksFor = (p: EntractePuzzle, sol: Cell[]): number[] =>
+  sol.flatMap((v, i) => (p.cells[i] !== -1 ? [] : v === 0 ? [i] : [i, i]));
 
 describe('entracte', () => {
   it(`${UNIQUENESS_DAYS} graines : solution unique et conforme aux règles`, () => {
@@ -22,6 +25,20 @@ describe('entracte', () => {
       });
       expect(p.cells.some((v) => v === -1)).toBe(true);
     }
+  });
+
+  it('replayClicks : rejoue le journal, refuse case donnée, hors grille et clic après résolution', () => {
+    const p = puzzleFor(1);
+    const sol = solveOne(p) as Cell[];
+    const clicks = clicksFor(p, sol);
+    expect(replayClicks(p, clicks)).toEqual(sol);
+    const given = p.cells.findIndex((v) => v !== -1);
+    const free = p.cells.findIndex((v) => v === -1);
+    expect(replayClicks(p, [given])).toBeNull();
+    expect(replayClicks(p, [-1])).toBeNull();
+    expect(replayClicks(p, [p.cells.length])).toBeNull();
+    expect(replayClicks(p, [...clicks, free])).toBeNull();
+    expect(replayClicks(p, new Array<number>(1501).fill(free))).toBeNull();
   });
 
   it('est déterministe', () => {
@@ -95,7 +112,7 @@ describe('entracte', () => {
       document.createElement('div'),
       p,
       { onMove: () => {}, onSolved: () => solved++ },
-      { resume: sol },
+      { resume: { cells: sol, clicks: clicksFor(p, sol) } },
     );
     expect(solved).toBe(1);
   });

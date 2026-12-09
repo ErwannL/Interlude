@@ -1,5 +1,5 @@
 import type { GameDefinition } from '../../core/game';
-import { GRID, flip, generate, initialState, isValidLayout, resolveMismatch } from './logic';
+import { GRID, flip, generate, initialState, isValidLayout, replayFlips, resolveMismatch } from './logic';
 import type { FocusPuzzle, FocusState } from './logic';
 
 export type { FocusPuzzle } from './logic';
@@ -9,13 +9,16 @@ const MISMATCH_DELAY_MS = 800;
 interface FocusSave {
   matched: number[];
   moves: number;
+  /** Journal des retournements (indices de cartes, dans l'ordre) : le serveur le rejoue pour compter les coups. */
+  flips: number[];
 }
 
-function parseSave(raw: unknown): FocusSave | null {
-  if (typeof raw !== 'object' || raw === null) return null;
-  const { matched, moves } = raw as Partial<FocusSave>;
-  if (!Array.isArray(matched) || typeof moves !== 'number') return null;
-  return { matched: matched.filter((n): n is number => typeof n === 'number'), moves };
+/** Reprise : le journal est rejoué ; sans journal valide, la partie repart de zéro. */
+function parseSave(puzzle: FocusPuzzle, raw: unknown): { state: FocusState; flips: number[] } | null {
+  const flips = (raw as Partial<FocusSave> | null | undefined)?.flips;
+  if (!Array.isArray(flips) || !flips.every((n) => Number.isInteger(n))) return null;
+  const state = replayFlips(puzzle, flips as number[]);
+  return state ? { state, flips: [...(flips as number[])] } : null;
 }
 
 export const focusGame: GameDefinition<FocusPuzzle, FocusState> = {
@@ -25,8 +28,9 @@ export const focusGame: GameDefinition<FocusPuzzle, FocusState> = {
   generate,
   solve: (puzzle) => (isValidLayout(puzzle) ? 1 : 0),
   mount(container, puzzle, callbacks, options) {
-    const save = parseSave(options?.resume);
-    let state = initialState(puzzle, save?.matched, save?.moves);
+    const save = parseSave(puzzle, options?.resume);
+    let state = save?.state ?? initialState(puzzle);
+    const flips = save?.flips ?? [];
     let timeout: number | undefined;
 
     const grid = document.createElement('div');
@@ -96,10 +100,11 @@ export const focusGame: GameDefinition<FocusPuzzle, FocusState> = {
       const res = flip(state, i);
       if (res.event === 'ignored') return;
       state = res.state;
+      flips.push(i);
       paint();
       if (res.event === 'first') return;
       callbacks.onMove();
-      callbacks.onState?.({ matched: [...state.matched], moves: state.moves } satisfies FocusSave);
+      callbacks.onState?.({ matched: [...state.matched], moves: state.moves, flips: [...flips] } satisfies FocusSave);
       if (res.event === 'match') {
         const pairs = state.matched.length / 2;
         live.textContent = `Paire trouvée : ${puzzle.cards[i]}. ${pairs} sur ${puzzle.cards.length / 2}.`;

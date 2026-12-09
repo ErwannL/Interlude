@@ -207,3 +207,24 @@ export function generate(rng: Rng, size = DEFAULT_SIZE): EntractePuzzle {
   }
   return { size, cells };
 }
+
+/** Borne du journal de clics : sert aussi de limite de taille côté serveur. */
+export const MAX_CLICKS = 1500;
+
+/**
+ * Rejoue un journal de clics (indices de cases) : chaque clic sur une case libre la fait passer de vide à soleil, puis
+ * à lune, puis à vide. Renvoie la grille finale, ou null si un clic vise une case donnée, sort de la grille ou est
+ * joué après la résolution (le jeu se verrouille alors).
+ */
+export function replayClicks(puzzle: EntractePuzzle, clicks: readonly number[]): Cell[] | null {
+  if (clicks.length > MAX_CLICKS) return null;
+  const cells = puzzle.cells.slice();
+  let solved = false;
+  for (const i of clicks) {
+    if (solved || !Number.isInteger(i) || i < 0 || i >= cells.length || puzzle.cells[i] !== -1) return null;
+    const cur = cells[i] as Cell;
+    cells[i] = (cur === -1 ? 0 : cur === 0 ? 1 : -1) as Cell;
+    solved = isSolved(cells, puzzle.size);
+  }
+  return cells;
+}

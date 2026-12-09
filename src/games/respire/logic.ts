@@ -202,3 +202,77 @@ export function generate(rng: Rng, size?: number): RespirePuzzle {
   }
   return { size: n, numbers: numbersFromWaypoints(total, path, waypoints) };
 }
+
+/** Actions du journal en plus des cases (indices >= 0) : annuler le dernier pas, tout effacer. */
+export const UNDO = -1;
+export const RESET = -2;
+/** Borne du journal d'actions : sert aussi de limite de taille côté serveur. */
+export const MAX_ACTIONS = 2000;
+
+/** Prochain numéro à franchir pour ce tracé. */
+export function nextNumber(puzzle: RespirePuzzle, path: readonly number[]): number {
+  let next = 1;
+  for (const i of path) if ((puzzle.numbers[i] as number) !== 0) next++;
+  return next;
+}
+
+/**
+ * Joue sur la case `i` : démarrer sur le 1, étendre depuis l'extrémité, ou revenir en arrière sur une case du tracé.
+ * Renvoie le nouveau tracé (le même objet s'il est inchangé) et, si rien ne change, le message d'aide à afficher.
+ */
+export function stepPath(
+  puzzle: RespirePuzzle,
+  path: readonly number[],
+  i: number,
+): { path: readonly number[]; changed: boolean; message: string } {
+  const n = puzzle.size;
+  const k = maxNumber(puzzle.numbers);
+  const v = puzzle.numbers[i] as number | undefined;
+  const same = (message: string) => ({ path, changed: false, message });
+  if (v === undefined) return same('');
+  if (path.length === 0) {
+    return v === 1 ? { path: [i], changed: true, message: '' } : same('Le tracé commence sur la case 1.');
+  }
+  const head = path[path.length - 1] as number;
+  if (i === head) return same('');
+  const at = path.indexOf(i);
+  if (at >= 0) return { path: path.slice(0, at + 1), changed: true, message: '' };
+  if (!areAdjacent(head, i, n)) return same('Prolongez le tracé depuis son extrémité, case voisine.');
+  const next = nextNumber(puzzle, path);
+  if (v !== 0 && v !== next) return same(`Passez d’abord par le numéro ${next}.`);
+  if (v === k && path.length !== n * n - 1) return same(`Le ${k} termine le tracé : couvrez d’abord toutes les autres cases.`);
+  return { path: [...path, i], changed: true, message: '' };
+}
+
+/**
+ * Rejoue un journal d'actions depuis une grille vide. Renvoie le tracé final et le nombre de coups (chaque action qui
+ * change le tracé, annulation comprise ; « tout effacer » ne compte pas), ou null si une action est sans effet ou
+ * jouée après la résolution (le jeu se verrouille alors, sauf « tout effacer »).
+ */
+export function replayActions(
+  puzzle: RespirePuzzle,
+  actions: readonly number[],
+): { path: number[]; moves: number } | null {
+  if (actions.length > MAX_ACTIONS) return null;
+  let path: readonly number[] = [];
+  let moves = 0;
+  for (const a of actions) {
+    if (!Number.isInteger(a) || a < RESET) return null;
+    if (a === RESET) {
+      if (path.length === 0) return null;
+      path = [];
+      continue;
+    }
+    if (isSolved(puzzle, path)) return null;
+    if (a === UNDO) {
+      if (path.length === 0) return null;
+      path = path.slice(0, -1);
+    } else {
+      const r = stepPath(puzzle, path, a);
+      if (!r.changed) return null;
+      path = r.path;
+    }
+    moves++;
+  }
+  return { path: [...path], moves };
+}

@@ -7,14 +7,14 @@ import { z } from 'zod';
 import { createRng, dailySeed } from '../../src/core/seed.js';
 import { END_GRACE, beatTimes, evaluateTaps, generate as generateCadence } from '../../src/games/cadence/logic.js';
 import { generate as generateDemo } from '../../src/games/demo-logic.js';
-import { generate as generateEntracte, isSolved as entracteSolved } from '../../src/games/entracte/logic.js';
-import { generate as generateFocus, PAIRS } from '../../src/games/focus/logic.js';
-import { generate as generatePausa, isSolved as pausaSolved } from '../../src/games/pausa/logic.js';
+import { MAX_CLICKS as ENTRACTE_MAX_CLICKS, generate as generateEntracte, isSolved as entracteSolved, replayClicks as replayEntracte } from '../../src/games/entracte/logic.js';
+import { MAX_FLIPS, generate as generateFocus, replayFlips } from '../../src/games/focus/logic.js';
+import { MAX_CLICKS as PAUSA_MAX_CLICKS, generate as generatePausa, isSolved as pausaSolved, replayClicks as replayPausa } from '../../src/games/pausa/logic.js';
 import { generate as generateRelais, validateStep } from '../../src/games/relais/logic.js';
-import { generate as generateRespire, isSolved as respireSolved } from '../../src/games/respire/logic.js';
+import { MAX_ACTIONS, generate as generateRespire, isSolved as respireSolved, replayActions } from '../../src/games/respire/logic.js';
 import { MAX_TRIES, WORD_LENGTH, generate as generateSidequest } from '../../src/games/sidequest/logic.js';
 import { isAccepted } from '../../src/games/sidequest/words.js';
-import { PENALTY_SECONDS, generate as generateSprint } from '../../src/games/sprint/logic.js';
+import { MAX_PLACEMENTS, PENALTY_SECONDS, COLUMNS, generate as generateSprint, replayPlacements } from '../../src/games/sprint/logic.js';
 import { MAX_MOVES } from './games.js';
 import type { GameId } from './games.js';
 
@@ -80,13 +80,16 @@ export function puzzleFor(gameId: GameId, date: string): unknown {
 const int = z.number().int();
 const SCHEMAS = {
   demo: z.object({ guess: int }),
-  entracte: z.array(int.min(-1).max(1)).max(400),
-  pausa: z.object({ marks: z.array(int.min(0).max(2)).max(400) }),
-  respire: z.object({ path: z.array(int.min(0).max(999)).max(400) }),
+  // Journaux de coups : le serveur rejoue le journal depuis la grille du jour ; tout autre champ de l'état est ignoré.
+  entracte: z.object({ clicks: z.array(int.min(0).max(399)).max(ENTRACTE_MAX_CLICKS) }),
+  pausa: z.object({ clicks: z.array(int.min(0).max(399)).max(PAUSA_MAX_CLICKS) }),
+  respire: z.object({ actions: z.array(int.min(-2).max(399)).max(MAX_ACTIONS) }),
   sidequest: z.object({ guesses: z.array(z.string().max(16)).min(1).max(MAX_TRIES) }),
   relais: z.object({ chain: z.array(z.string().max(8)).min(2).max(60) }),
-  focus: z.object({ matched: z.array(int.min(0).max(63)).max(64), moves: int.min(0).max(MAX_MOVES) }),
-  sprint: z.object({ placed: z.array(int.min(0).max(999)).max(100), errors: int.min(0).max(1000) }),
+  focus: z.object({ flips: z.array(int.min(0).max(63)).max(MAX_FLIPS) }),
+  sprint: z.object({
+    log: z.array(z.tuple([int.min(0).max(999), int.min(0).max(COLUMNS.length - 1)])).max(MAX_PLACEMENTS),
+  }),
   cadence: z.object({ outcome: z.enum(['solved', 'failed']), taps: z.array(z.number().finite().min(0).max(120_000)).max(300) }),
 } as const satisfies Record<GameId, z.ZodType>;
 
@@ -94,7 +97,7 @@ const clamp = (v: number, min: number): number => Math.min(MAX_MOVES, Math.max(m
 
 /**
  * Vérifie l'état final `solution` pour le puzzle `(gameId, date)`. Renvoie null si l'état n'est pas une solution.
- * `clientMoves` n'est utilisé que pour les jeux dont les coups ne se déduisent pas de l'état (il est alors borné par un plancher).
+ * Les coups sont déduits du journal de coups pour tous les jeux sauf Demo (jeu gabarit) : `clientMoves` ne sert qu'à lui.
  */
 export function verifySolution(gameId: GameId, date: string, solution: unknown, clientMoves: number): Verified | null {
   const parsed = SCHEMAS[gameId].safeParse(solution);
@@ -111,27 +114,24 @@ export function verifySolution(gameId: GameId, date: string, solution: unknown, 
     }
     case 'entracte': {
       const p = puzzle as ReturnType<typeof generateEntracte>;
-      const cells = data as z.infer<typeof SCHEMAS.entracte>;
-      if (cells.length !== p.cells.length) return null;
-      if (p.cells.some((given, i) => given !== -1 && given !== cells[i])) return null;
-      if (!entracteSolved(cells as Parameters<typeof entracteSolved>[0], p.size)) return null;
-      const empty = p.cells.filter((c) => c === -1).length;
-      return { moves: clamp(clientMoves, empty), penaltyMs: 0, minMs: base };
+      const { clicks } = data as z.infer<typeof SCHEMAS.entracte>;
+      const cells = replayEntracte(p, clicks);
+      if (!cells || !entracteSolved(cells, p.size)) return null;
+      return { moves: clicks.length, penaltyMs: 0, minMs: base };
     }
     case 'pausa': {
       const p = puzzle as ReturnType<typeof generatePausa>;
-      const { marks } = data as z.infer<typeof SCHEMAS.pausa>;
-      if (marks.length !== p.size * p.size) return null;
-      const pieces = marks.flatMap((m, i) => (m === 2 ? [i] : []));
-      if (!pausaSolved(p, pieces)) return null;
-      // Chaque pièce demande deux clics (vide -> croix -> pièce).
-      return { moves: clamp(clientMoves, 2 * p.size), penaltyMs: 0, minMs: base };
+      const { clicks } = data as z.infer<typeof SCHEMAS.pausa>;
+      const marks = replayPausa(p, clicks);
+      if (!marks || !pausaSolved(p, marks.flatMap((m, i) => (m === 2 ? [i] : [])))) return null;
+      return { moves: clicks.length, penaltyMs: 0, minMs: base };
     }
     case 'respire': {
       const p = puzzle as ReturnType<typeof generateRespire>;
-      const { path } = data as z.infer<typeof SCHEMAS.respire>;
-      if (!respireSolved(p, path)) return null;
-      return { moves: clamp(clientMoves, 1), penaltyMs: 0, minMs: base };
+      const { actions } = data as z.infer<typeof SCHEMAS.respire>;
+      const replay = replayActions(p, actions);
+      if (!replay || !respireSolved(p, replay.path)) return null;
+      return { moves: replay.moves, penaltyMs: 0, minMs: base };
     }
     case 'sidequest': {
       const p = puzzle as ReturnType<typeof generateSidequest>;
@@ -155,23 +155,20 @@ export function verifySolution(gameId: GameId, date: string, solution: unknown, 
     }
     case 'focus': {
       const p = puzzle as ReturnType<typeof generateFocus>;
-      const { matched, moves } = data as z.infer<typeof SCHEMAS.focus>;
-      const total = p.cards.length;
-      if (matched.length !== total || new Set(matched).size !== total || matched.some((i) => i >= total)) return null;
-      for (let k = 0; k < matched.length; k += 2) {
-        if (p.cards[matched[k] as number] !== p.cards[matched[k + 1] as number]) return null;
-      }
-      return { moves: clamp(moves, PAIRS), penaltyMs: 0, minMs: base };
+      const { flips } = data as z.infer<typeof SCHEMAS.focus>;
+      const end = replayFlips(p, flips);
+      if (!end || end.status !== 'won') return null;
+      return { moves: end.moves, penaltyMs: 0, minMs: base };
     }
     case 'sprint': {
       const p = puzzle as ReturnType<typeof generateSprint>;
-      const { placed, errors } = data as z.infer<typeof SCHEMAS.sprint>;
-      const ids = new Set(p.cards.map((c) => c.id));
-      if (placed.length !== ids.size || new Set(placed).size !== ids.size || placed.some((id) => !ids.has(id))) return null;
+      const { log } = data as z.infer<typeof SCHEMAS.sprint>;
+      const end = replayPlacements(p, log);
+      if (!end || end.placed.length !== p.cards.length) return null;
       return {
-        moves: placed.length + errors,
-        penaltyMs: errors * PENALTY_SECONDS * 1000,
-        minMs: base * placed.length,
+        moves: log.length,
+        penaltyMs: end.errors * PENALTY_SECONDS * 1000,
+        minMs: base * end.placed.length,
       };
     }
     case 'cadence': {

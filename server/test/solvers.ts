@@ -8,9 +8,9 @@ import { ACCEPTED } from '../../src/games/relais/accepted.js';
 import { validateStep, type RelaisPuzzle } from '../../src/games/relais/logic.js';
 import { isSolved as respireSolved, neighbors, type RespirePuzzle } from '../../src/games/respire/logic.js';
 import type { SidequestPuzzle } from '../../src/games/sidequest/logic.js';
-import type { SprintPuzzle } from '../../src/games/sprint/logic.js';
+import { COLUMNS, type SprintPuzzle } from '../../src/games/sprint/logic.js';
 
-function solvePausa(p: PausaPuzzle): { marks: number[] } {
+function solvePausa(p: PausaPuzzle): { clicks: number[] } {
   const pieces: number[] = [];
   const rec = (row: number): boolean => {
     if (row === p.size) return true;
@@ -22,12 +22,11 @@ function solvePausa(p: PausaPuzzle): { marks: number[] } {
     return false;
   };
   if (!rec(0)) throw new Error('pausa : aucune solution');
-  const marks = new Array<number>(p.size * p.size).fill(0);
-  for (const i of pieces) marks[i] = 2;
-  return { marks };
+  // Deux clics par pièce : vide -> croix -> pièce.
+  return { clicks: pieces.flatMap((i) => [i, i]) };
 }
 
-function solveRespire(p: RespirePuzzle): { path: number[] } {
+function solveRespire(p: RespirePuzzle): { actions: number[] } {
   const n = p.size;
   const total = n * n;
   const visited = new Array<boolean>(total).fill(false);
@@ -62,7 +61,7 @@ function solveRespire(p: RespirePuzzle): { path: number[] } {
   visited[start] = true;
   path.push(start);
   if (!rec(start, 2)) throw new Error('respire : aucune solution');
-  return { path };
+  return { actions: path };
 }
 
 function solveRelais(p: RelaisPuzzle): { chain: string[] } {
@@ -99,7 +98,9 @@ export function solutionFor(gameId: string, puzzle: unknown): unknown {
     case 'entracte': {
       const cells = solveOne(puzzle as EntractePuzzle);
       if (!cells) throw new Error('entracte : aucune solution');
-      return cells;
+      const given = (puzzle as EntractePuzzle).cells;
+      // Vide -> soleil (1 clic) -> lune (2 clics).
+      return { clicks: cells.flatMap((v, i) => (given[i] !== -1 ? [] : v === 0 ? [i] : [i, i])) };
     }
     case 'pausa':
       return solvePausa(puzzle as PausaPuzzle);
@@ -113,10 +114,10 @@ export function solutionFor(gameId: string, puzzle: unknown): unknown {
       const cards = (puzzle as FocusPuzzle).cards;
       const bySymbol = new Map<string, number[]>();
       cards.forEach((s, i) => bySymbol.set(s, [...(bySymbol.get(s) ?? []), i]));
-      return { matched: [...bySymbol.values()].flat(), moves: 12 };
+      return { flips: [...bySymbol.values()].flat() };
     }
     case 'sprint':
-      return { placed: (puzzle as SprintPuzzle).cards.map((c) => c.id), errors: 0 };
+      return { log: (puzzle as SprintPuzzle).cards.map((c) => [c.id, COLUMNS.findIndex((k) => k.id === c.column)]) };
     case 'cadence':
       return { outcome: 'solved', taps: beatTimes(puzzle as CadencePuzzle) };
     default:

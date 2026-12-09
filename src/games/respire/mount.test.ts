@@ -42,18 +42,18 @@ describe('mount Respire', () => {
     expect(status()).toContain('case 1');
     cell(0).click();
     expect(cb.onMove).toHaveBeenCalledTimes(1);
-    expect(cb.onState).toHaveBeenLastCalledWith({ path: [0] });
+    expect(cb.onState).toHaveBeenLastCalledWith(expect.objectContaining({ path: [0] }));
   });
 
   it('clic : prolonger, refuser le non-adjacent et les numéros hors ordre, revenir en arrière', () => {
     const { cell, cb, status } = setup();
     cell(0).click();
     cell(8).click(); // non adjacent
-    expect(cb.onState).toHaveBeenLastCalledWith({ path: [0] });
+    expect(cb.onState).toHaveBeenLastCalledWith(expect.objectContaining({ path: [0] }));
     cell(3).click();
     cell(4).click(); // le 3 avant le 2
     expect(status()).toContain('numéro 2');
-    expect(cb.onState).toHaveBeenLastCalledWith({ path: [0, 3] });
+    expect(cb.onState).toHaveBeenLastCalledWith(expect.objectContaining({ path: [0, 3] }));
     cell(6).click();
     cell(7).click();
     cell(8).click(); // le 4 avant le 3
@@ -62,9 +62,10 @@ describe('mount Respire', () => {
     cell(5).click();
     cell(8).click(); // le 4 termine le tracé : cases restantes
     expect(status()).toContain('termine');
-    expect(cb.onState).toHaveBeenLastCalledWith({ path: [0, 3, 6, 7, 4, 5] });
+    expect(cb.onState).toHaveBeenLastCalledWith(expect.objectContaining({ path: [0, 3, 6, 7, 4, 5] }));
     cell(3).click(); // retour en arrière sur une case antérieure
-    expect(cb.onState).toHaveBeenLastCalledWith({ path: [0, 3] });
+    expect(cb.onState).toHaveBeenLastCalledWith({ path: [0, 3], actions: [0, 3, 6, 7, 4, 5, 3] });
+    expect(cb.onState).toHaveBeenLastCalledWith(expect.objectContaining({ path: [0, 3] }));
     expect(cell(4).dataset.path).toBe('false');
   });
 
@@ -74,24 +75,24 @@ describe('mount Respire', () => {
     cell(0).click(); // clic clavier (detail 0)
     key(0, 'ArrowDown');
     expect(document.activeElement).toBe(cell(3));
-    expect(cb.onState).toHaveBeenLastCalledWith({ path: [0, 3] });
+    expect(cb.onState).toHaveBeenLastCalledWith(expect.objectContaining({ path: [0, 3] }));
     key(3, 'ArrowUp'); // reculer
-    expect(cb.onState).toHaveBeenLastCalledWith({ path: [0] });
+    expect(cb.onState).toHaveBeenLastCalledWith(expect.objectContaining({ path: [0] }));
     key(0, 'ArrowDown');
     key(3, 'Backspace');
-    expect(cb.onState).toHaveBeenLastCalledWith({ path: [0] });
+    expect(cb.onState).toHaveBeenLastCalledWith(expect.objectContaining({ path: [0] }));
     key(0, 'ArrowLeft'); // bord : rien
     key(0, 'ArrowDown');
     key(3, 'ArrowRight'); // le 3 avant le 2 : refusé
-    expect(cb.onState).toHaveBeenLastCalledWith({ path: [0, 3] });
+    expect(cb.onState).toHaveBeenLastCalledWith(expect.objectContaining({ path: [0, 3] }));
     key(3, 'ArrowDown');
-    expect(cb.onState).toHaveBeenLastCalledWith({ path: [0, 3, 6] });
+    expect(cb.onState).toHaveBeenLastCalledWith(expect.objectContaining({ path: [0, 3, 6] }));
     // Hors extrémité, une flèche ne fait que déplacer le focus.
     key(0, 'ArrowRight');
     expect(document.activeElement).toBe(cell(1));
     const reset = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Recommencer');
     (reset as HTMLButtonElement).click();
-    expect(cb.onState).toHaveBeenLastCalledWith({ path: [] });
+    expect(cb.onState).toHaveBeenLastCalledWith(expect.objectContaining({ path: [] }));
     expect(cell(0).dataset.path).toBe('false');
   });
 
@@ -106,14 +107,14 @@ describe('mount Respire', () => {
   });
 
   it('reprise : tracé partiel restauré, onSolved non appelé', () => {
-    const { cell, cb } = setup({ path: [0, 3, 6] });
+    const { cell, cb } = setup({ actions: [0, 3, 6] });
     expect(cell(6).dataset.head).toBe('true');
     expect(cell(3).dataset.path).toBe('true');
     expect(cb.onSolved).not.toHaveBeenCalled();
   });
 
   it('reprise : état résolu rappelle onSolved', () => {
-    const { cb } = setup({ path: SOLUTION });
+    const { cb } = setup({ actions: SOLUTION });
     expect(cb.onSolved).toHaveBeenCalledTimes(1);
   });
 

@@ -1,6 +1,6 @@
 import type { GameDefinition } from '../../core/game';
 import './entracte.css';
-import { type Cell, type EntractePuzzle, findErrors, generate, isSolved, solve } from './logic';
+import { type Cell, type EntractePuzzle, findErrors, generate, isSolved, replayClicks, solve } from './logic';
 
 export type { Cell, EntractePuzzle } from './logic';
 export { findErrors, generate, isSolved, solve, solveOne } from './logic';
@@ -8,11 +8,23 @@ export { findErrors, generate, isSolved, solve, solveOne } from './logic';
 const SYMBOLS: Record<Cell, string> = { [-1]: '', 0: '☀', 1: '☾' };
 const LABELS: Record<Cell, string> = { [-1]: 'vide', 0: 'soleil', 1: 'lune' };
 
-function isCellArray(v: unknown, len: number): v is Cell[] {
-  return Array.isArray(v) && v.length === len && v.every((x) => x === -1 || x === 0 || x === 1);
+export interface EntracteState {
+  cells: Cell[];
+  /** Journal des clics (indices de cases) : le serveur le rejoue pour vérifier la grille et compter les coups. */
+  clicks: number[];
 }
 
-export const entracteGame: GameDefinition<EntractePuzzle, Cell[]> = {
+/** Reprise : le journal de clics est rejoué ; sans journal valide, la partie repart de zéro. */
+function readResume(puzzle: EntractePuzzle, resume: unknown): { cells: Cell[]; clicks: number[] } {
+  const clicks = (resume as Partial<EntracteState> | null | undefined)?.clicks;
+  if (Array.isArray(clicks) && clicks.every((c) => Number.isInteger(c))) {
+    const cells = replayClicks(puzzle, clicks as number[]);
+    if (cells) return { cells, clicks: [...(clicks as number[])] };
+  }
+  return { cells: puzzle.cells.slice(), clicks: [] };
+}
+
+export const entracteGame: GameDefinition<EntractePuzzle, EntracteState> = {
   id: 'entracte',
   name: 'Entracte',
   icon: '☀️',
@@ -20,10 +32,7 @@ export const entracteGame: GameDefinition<EntractePuzzle, Cell[]> = {
   solve: (puzzle, limit) => solve(puzzle, limit),
   mount(container, puzzle, callbacks, options) {
     const n = puzzle.size;
-    const resume = options?.resume;
-    const state: Cell[] = isCellArray(resume, n * n)
-      ? resume.map((v, i) => (puzzle.cells[i] !== -1 ? (puzzle.cells[i] as Cell) : v))
-      : puzzle.cells.slice();
+    const { cells: state, clicks } = readResume(puzzle, options?.resume);
     let solved = false;
 
     const rule = document.createElement('p');
@@ -69,10 +78,11 @@ export const entracteGame: GameDefinition<EntractePuzzle, Cell[]> = {
       if (solved || puzzle.cells[i] !== -1) return;
       const cur = state[i] as Cell;
       state[i] = (cur === -1 ? 0 : cur === 0 ? 1 : -1) as Cell;
+      clicks.push(i);
       callbacks.onMove();
       solved = isSolved(state, n);
       refresh();
-      callbacks.onState?.(state.slice());
+      callbacks.onState?.({ cells: state.slice(), clicks: [...clicks] } satisfies EntracteState);
       if (solved) callbacks.onSolved();
     };
 

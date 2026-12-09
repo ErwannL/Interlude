@@ -31,7 +31,7 @@ describe('mount Focus', () => {
     expect(cb.onMove).not.toHaveBeenCalled();
     card(2).click();
     expect(cb.onMove).toHaveBeenCalledTimes(1);
-    expect(cb.onState).toHaveBeenLastCalledWith({ matched: [0, 1], moves: 1 });
+    expect(cb.onState).toHaveBeenLastCalledWith({ matched: [0, 1], moves: 1, flips: [0, 1] });
     expect(card(1).getAttribute('aria-label')).toContain('☕');
   });
 
@@ -39,7 +39,7 @@ describe('mount Focus', () => {
     const { cb, card } = setup();
     card(1).click();
     card(3).click();
-    expect(cb.onState).toHaveBeenLastCalledWith({ matched: [], moves: 1 });
+    expect(cb.onState).toHaveBeenLastCalledWith({ matched: [], moves: 1, flips: [0, 2] });
     card(5).click();
     // le clic recache la paire sans retourner de 3e carte
     expect(card(5).getAttribute('aria-label')).toBe('carte 5, cachée');
@@ -85,11 +85,11 @@ describe('mount Focus', () => {
   });
 
   it('reprise depuis un état', () => {
-    const { cb, card } = setup({ matched: [0, 1], moves: 3 });
+    const { cb, card } = setup({ flips: [0, 1] });
     expect(card(1).getAttribute('aria-label')).toBe('carte 1, ☕, trouvée');
     card(3).click();
     card(4).click();
-    expect(cb.onState).toHaveBeenLastCalledWith({ matched: [0, 1, 2, 3], moves: 4 });
+    expect(cb.onState).toHaveBeenLastCalledWith({ matched: [0, 1, 2, 3], moves: 2, flips: [0, 1, 2, 3] });
   });
 
   it('destroy vide le conteneur', () => {

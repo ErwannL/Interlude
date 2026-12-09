@@ -67,20 +67,20 @@ describe('classement vérifié : solution acceptée pour chaque jeu', () => {
 describe('classement vérifié : solutions refusées (422 invalid_solution)', () => {
   const corrupt: Record<GameId, (good: unknown) => unknown> = {
     demo: (g) => ({ guess: ((g as { guess: number }).guess % 9) + 1 }),
-    entracte: (g) => (g as number[]).map((v, i) => (i === 0 ? 1 - v : v)),
-    pausa: (g) => ({ marks: (g as { marks: number[] }).marks.map(() => 0) }),
-    respire: (g) => ({ path: [...(g as { path: number[] }).path].reverse() }),
+    entracte: (g) => ({ clicks: (g as { clicks: number[] }).clicks.slice(1) }),
+    pausa: (g) => ({ clicks: (g as { clicks: number[] }).clicks.slice(2) }),
+    respire: (g) => ({ actions: [...(g as { actions: number[] }).actions].reverse() }),
     // Le mot du jour change : on envoie un mot accepté qui n'est pas la cible.
     sidequest: () => ({
       guesses: [(puzzleFor('sidequest', DAY) as { target: string }).target === 'ABORD' ? 'ACIDE' : 'ABORD'],
     }),
     relais: (g) => ({ chain: (g as { chain: string[] }).chain.slice(0, -1) }),
     focus: (g) => {
-      const m = [...(g as { matched: number[] }).matched];
-      [m[1], m[2]] = [m[2] as number, m[1] as number];
-      return { matched: m, moves: 8 };
+      const f = [...(g as { flips: number[] }).flips];
+      [f[1], f[2]] = [f[2] as number, f[1] as number];
+      return { flips: f };
     },
-    sprint: (g) => ({ placed: (g as { placed: number[] }).placed.slice(1), errors: 0 }),
+    sprint: (g) => ({ log: (g as { log: unknown[] }).log.slice(1) }),
     cadence: () => ({ outcome: 'solved', taps: [] }),
   };
 
@@ -121,12 +121,14 @@ describe('classement vérifié : solutions refusées (422 invalid_solution)', ()
     expect((await rl([...chain, chain[0]])).status).toBe(422);
   });
 
-  it('Sprint : carte en double ou inconnue', async () => {
+  it('Sprint : carte en double, inconnue, colonne hors plage ou rangement après la fin', async () => {
     const p = await newPlayer();
-    const { placed } = solutionOf('sprint', DAY) as { placed: number[] };
-    const sp = (ids: number[]) => play(h, p.cookie, { gameId: 'sprint', solution: { placed: ids, errors: 0 } });
-    expect((await sp([...placed.slice(1), placed[1] as number])).status).toBe(422);
-    expect((await sp([...placed.slice(1), 999])).status).toBe(422);
+    const { log } = solutionOf('sprint', DAY) as { log: [number, number][] };
+    const sp = (l: unknown[]) => play(h, p.cookie, { gameId: 'sprint', solution: { log: l } });
+    expect((await sp([...log.slice(1), log[1]])).status).toBe(422);
+    expect((await sp([...log.slice(1), [999, 0]])).status).toBe(422);
+    expect((await sp([...log.slice(1), [log[0]?.[0], 7]])).status).toBe(422);
+    expect((await sp([...log, log[0]])).status).toBe(422);
   });
 
   it('Cadence : taps hors cible, désordonnés ou après la fin, résultat « raté » déguisé', async () => {
@@ -157,10 +159,12 @@ describe('classement vérifié : temps mesuré par le serveur', () => {
 
   it('Sprint : +5 s par erreur, ajoutés par le serveur', async () => {
     const p = await newPlayer();
-    const { placed } = solutionOf('sprint', DAY) as { placed: number[] };
-    const r = await play(h, p.cookie, { gameId: 'sprint', elapsedMs: 40_000, solution: { placed, errors: 3 } });
+    const { log } = solutionOf('sprint', DAY) as { log: [number, number][] };
+    // Trois mauvais rangements (mauvaise colonne) intercalés : les erreurs sont recalculées par le serveur.
+    const wrong = log.slice(0, 3).map(([id, col]) => [id, (col + 1) % 3]);
+    const r = await play(h, p.cookie, { gameId: 'sprint', elapsedMs: 40_000, solution: { log: [...wrong, ...log] } });
     expect(r.status).toBe(201);
-    expect(await entryOf(p, 'sprint')).toMatchObject({ timeMs: 55_000, moves: placed.length + 3 });
+    expect(await entryOf(p, 'sprint')).toMatchObject({ timeMs: 55_000, moves: log.length + 3 });
   });
 
   it('Sidequest : les coups viennent de l\'état, pas du client', async () => {
@@ -169,10 +173,15 @@ describe('classement vérifié : temps mesuré par le serveur', () => {
     expect((await entryOf(p, 'sidequest'))?.moves).toBe(1);
   });
 
-  it('borne les coups du client au plancher plausible (Pausa : 2 clics par pièce)', async () => {
-    const p = await newPlayer();
-    await play(h, p.cookie, { gameId: 'pausa', moves: 1 });
-    expect((await entryOf(p, 'pausa'))?.moves).toBe(14);
+  it('Pausa, Entracte, Respire, Focus : les coups viennent du journal, pas du client', async () => {
+    for (const gameId of ['pausa', 'entracte', 'respire', 'focus'] as const) {
+      const p = await newPlayer();
+      await play(h, p.cookie, { gameId, moves: 1 });
+      const sol = solutionOf(gameId, DAY) as Record<string, number[]>;
+      const log = sol['clicks'] ?? sol['actions'] ?? sol['flips'];
+      // Focus : un coup = deux retournements.
+      expect((await entryOf(p, gameId))?.moves, gameId).toBe(gameId === 'focus' ? (log?.length ?? 0) / 2 : log?.length);
+    }
   });
 });
 
