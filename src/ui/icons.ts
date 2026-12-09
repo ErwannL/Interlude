@@ -17,6 +17,8 @@ const ICONS: Readonly<Record<string, string>> = {
   focus: '<rect x="3" y="6" width="9" height="13" rx="2"/><rect x="12" y="5" width="9" height="13" rx="2"/><path d="M7.5 11v3M16.5 10v3"/>',
   // Cadence : onde de rythme
   cadence: '<path d="M2 12h4l2-6 3 12 3-9 2 3h6"/>',
+  // Esquisse : grille de nonogramme, indices et cases noircies
+  esquisse: '<rect x="9" y="9" width="12" height="12" rx="1.5"/><path d="M15 9v12M9 15h12"/><rect x="9" y="9" width="6" height="6" fill="currentColor"/><rect x="15" y="15" width="6" height="6" fill="currentColor"/><path d="M3 12h3M3 18h3M12 3v3M18 3v3"/>',
   // Demo : dé
   demo: '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1.3" fill="currentColor"/><circle cx="15" cy="15" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/>',
 };

@@ -12,7 +12,7 @@ const WIDTHS = [
   { label: '1280 px', width: 1280, height: 800 },
   { label: '360 px', width: 360, height: 640 },
 ];
-const GAMES = ['Pausa', 'Respire', 'Entracte', 'Sidequest', 'Sprint', 'Relais', 'Focus', 'Cadence'];
+const GAMES = ['Pausa', 'Respire', 'Entracte', 'Sidequest', 'Sprint', 'Relais', 'Focus', 'Cadence', 'Esquisse'];
 
 async function audit(page: Page, where: string): Promise<void> {
   const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze();

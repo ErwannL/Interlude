@@ -4,7 +4,7 @@ import { login } from './orqea-login';
 // Compte Orqea obligatoire (carte 233) : sans session, ni jeu ni API. L'appli est construite avec
 // VITE_ORQEA_APP_URL=https://app.orqea.example (voir playwright.config.ts).
 const GATE = 'Interlude s’ouvre depuis Orqea';
-const GAME_ROUTES = ['demo', 'pausa', 'entracte', 'sidequest', 'relais', 'focus', 'respire', 'sprint', 'cadence'];
+const GAME_ROUTES = ['demo', 'pausa', 'entracte', 'sidequest', 'relais', 'focus', 'respire', 'sprint', 'cadence', 'esquisse'];
 const DAY = new Date().toISOString().slice(0, 10);
 const ID = '00000000-0000-4000-8000-000000000000';
 
@@ -16,7 +16,7 @@ test('sans session Orqea, aucun jeu ni API accessible : page Orqea', async ({ pa
   await expect(page.getByRole('heading', { name: GATE })).toBeVisible();
   const link = page.getByRole('link', { name: 'Ouvrir Orqea' });
   await expect(link).toHaveAttribute('href', 'https://app.orqea.example/');
-  await expect(page.getByRole('button', { name: /Demo|Pausa|Entracte|Sidequest|Relais|Focus|Respire|Sprint|Cadence/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Demo|Pausa|Entracte|Sidequest|Relais|Focus|Respire|Sprint|Cadence|Esquisse/ })).toHaveCount(0);
   await expect(page.getByRole('timer')).toHaveCount(0);
 
   for (const route of [...GAME_ROUTES.map((g) => `/#/${g}`), '/#/equipe', '/#/defi/abc']) {
@@ -34,8 +34,8 @@ test('présentation publique : contenu, 8 jeux listés, aucun jeu jouable', asyn
   await expect(page.getByText('Détendez-vous pendant que vos agents traitent vos tâches.')).toBeVisible();
   await expect(page.getByText(/2 à 5 minutes/)).toBeVisible();
   const items = page.locator('li.presentation-game');
-  await expect(items).toHaveCount(8);
-  for (const name of ['Pausa', 'Respire', 'Entracte', 'Sidequest', 'Sprint', 'Relais', 'Focus', 'Cadence']) {
+  await expect(items).toHaveCount(9);
+  for (const name of ['Pausa', 'Respire', 'Entracte', 'Sidequest', 'Sprint', 'Relais', 'Focus', 'Cadence', 'Esquisse']) {
     await expect(page.getByRole('heading', { name, level: 3 })).toBeVisible();
   }
   await expect(page.getByRole('heading', { name: 'Demo', level: 3 })).toHaveCount(0);
@@ -53,7 +53,7 @@ test('présentation publique : contenu, 8 jeux listés, aucun jeu jouable', asyn
 test('présentation publique à 360 px : pas de défilement horizontal, CTA visible', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto('/');
-  await expect(page.locator('li.presentation-game')).toHaveCount(8);
+  await expect(page.locator('li.presentation-game')).toHaveCount(9);
   await expect(page.getByRole('link', { name: 'Ouvrir Orqea' })).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);

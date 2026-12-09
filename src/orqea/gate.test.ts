@@ -46,9 +46,9 @@ describe('page de présentation publique', () => {
     });
 
   it('liste les 8 jeux (sans la démo), avec nom, icône et description', () => {
-    expect(presentedGames(registry)).toHaveLength(8);
+    expect(presentedGames(registry)).toHaveLength(9);
     const items = build().flatMap((n) => [...n.querySelectorAll('li.presentation-game')]);
-    expect(items).toHaveLength(8);
+    expect(items).toHaveLength(9);
     expect(items.map((li) => li.querySelector('h3')?.textContent)).not.toContain('Demo');
     for (const li of items) {
       expect(li.querySelector('.icon')).not.toBeNull();
