@@ -7,8 +7,8 @@ const ICONS: Readonly<Record<string, string>> = {
   respire: '<path d="M4 18c0-6 6-2 6-8s6 0 6-5M16 5l4 1M16 5l1 4"/><circle cx="4" cy="18" r="1.5" fill="currentColor"/>',
   // Entracte : deux notes (noire et croche)
   entracte: '<ellipse cx="6.5" cy="17" rx="2.6" ry="2" fill="currentColor"/><path d="M9 17V5"/><ellipse cx="16.5" cy="19" rx="2.6" ry="2" fill="currentColor"/><path d="M19 19V8l3 2"/>',
-  // Sidequest : loupe
-  sidequest: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l6 6"/>',
+  // Sidequest : thermomètre (température alphabétique)
+  sidequest: '<path d="M10 14.5V5a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0z"/><path d="M12 9v7"/>',
   // Sprint : colonnes kanban
   sprint: '<rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="9.5" y="4" width="5" height="10" rx="1.5"/><rect x="16" y="4" width="5" height="13" rx="1.5"/>',
   // Relais : maillons de chaîne

@@ -1,9 +1,9 @@
 import type { GameDefinition, GameInstance } from '../../core/game';
-import { MAX_TRIES, WORD_LENGTH, generate, score, type Clue, type SidequestPuzzle } from './logic';
+import { BAND_NAMES, MAX_TRIES, WORD_LENGTH, bounds, feedback, generate, type Band, type SidequestPuzzle } from './logic';
 import { SOLUTIONS, isAccepted, normalize } from './words';
 
-export { score } from './logic';
-export type { Clue } from './logic';
+export { feedback } from './logic';
+export type { Feedback } from './logic';
 
 export type { SidequestPuzzle } from './logic';
 
@@ -11,28 +11,29 @@ interface SidequestState {
   guesses: string[];
 }
 
-const LABEL: Record<Clue, string> = {
-  place: 'bien placée',
-  ailleurs: 'présente ailleurs',
-  absente: 'absente',
-};
-/** Formes distinctes en plus des couleurs : disque, losange, croix. */
-const SHAPE: Record<Clue, string> = { place: '●', ailleurs: '◆', absente: '✕' };
-const RANK: Record<Clue, number> = { absente: 0, ailleurs: 1, place: 2 };
+/** Thermomètre : cinq barres pleines pour brûlant, une seule pour glacial (la forme porte l'information en plus de la couleur). */
+const bar = (band: Band): string => '▰'.repeat(5 - band) + '▱'.repeat(band);
 
 const ROWS = ['AZERTYUIOP', 'QSDFGHJKLM', 'WXCVBN'];
 
 const CSS = `
 .sq { display: grid; gap: 0.75rem; }
-.sq-legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 0; padding: 0; list-style: none; font-size: 0.9rem; color: var(--muted); }
+.sq-bounds { margin: 0; font-weight: 600; }
+.sq-bounds span { font-variant-numeric: tabular-nums; letter-spacing: 0.08em; }
 .sq-history { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
-.sq-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.35rem; }
-.sq-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 3.25rem; border: 2px solid var(--border); border-radius: 0.6rem; font-weight: 700; font-size: 1.35rem; line-height: 1.1; background: var(--card); }
-.sq-cell small { font-size: 0.8rem; font-weight: 400; }
+.sq-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.75rem; }
+.sq-word { display: grid; grid-template-columns: repeat(5, 2.4rem); gap: 0.25rem; }
+.sq-cell { display: flex; align-items: center; justify-content: center; min-height: 2.6rem; border: 2px solid var(--border); border-radius: 0.5rem; font-weight: 700; font-size: 1.25rem; line-height: 1; background: var(--card); }
 .sq-cell.empty { opacity: 0.45; }
-.sq-cell.place { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
-.sq-cell.ailleurs { border-style: dashed; border-color: var(--accent); border-width: 3px; }
-.sq-cell.absente { opacity: 0.75; border-style: dotted; }
+.sq-temp { display: flex; align-items: center; gap: 0.5rem; flex: 1 1 9rem; min-width: 0; padding: 0.35rem 0.6rem; border: 2px solid var(--border); border-radius: 0.5rem; font-weight: 600; }
+.sq-bar { letter-spacing: 0.05em; font-size: 1.05rem; }
+.sq-dir { margin-left: auto; font-weight: 400; font-size: 0.9rem; white-space: nowrap; }
+.sq-temp.b0 { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.sq-temp.b1 { border-color: var(--accent); border-width: 3px; }
+.sq-temp.b2 { border-color: var(--accent); border-style: dashed; }
+.sq-temp.b3 { border-style: dotted; opacity: 0.9; }
+.sq-temp.b4 { border-style: dotted; opacity: 0.75; }
+.sq-temp.found { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
 .sq-form { display: flex; gap: 0.5rem; }
 .sq-input { flex: 1; min-width: 0; font: inherit; font-size: 1.25rem; letter-spacing: 0.3em; text-transform: uppercase; padding: 0.5rem 0.75rem; border: 2px solid var(--border); border-radius: 0.6rem; background: var(--bg); color: var(--fg); }
 .sq-msg { min-height: 1.5rem; margin: 0; font-weight: 600; }
@@ -40,11 +41,8 @@ const CSS = `
 .sq-kb-row { display: flex; gap: 0.25rem; justify-content: center; }
 .sq-key { flex: 1 1 0; min-width: 0; padding: 0.4rem 0; min-height: 2.75rem; font-size: 1rem; font-weight: 600; }
 .sq-key.wide { flex: 1.6 1 0; font-size: 0.8rem; }
-.sq-key.place { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
-.sq-key.ailleurs { border-style: dashed; border-color: var(--accent); }
-.sq-key.absente { opacity: 0.7; text-decoration: line-through; }
 .sq-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-@media (max-width: 26rem) { .sq-cell { min-height: 2.75rem; font-size: 1.15rem; } .sq-key { padding: 0.25rem 0; } }
+@media (max-width: 26rem) { .sq-word { grid-template-columns: repeat(5, 2.1rem); } .sq-cell { min-height: 2.3rem; font-size: 1.1rem; } .sq-key { padding: 0.25rem 0; } }
 `;
 
 function ensureStyle(): void {
@@ -89,14 +87,13 @@ export const sidequestGame: GameDefinition<SidequestPuzzle, SidequestState> = {
     root.className = 'sq';
 
     const intro = document.createElement('p');
-    intro.textContent = `Trouvez le mot caché de ${WORD_LENGTH} lettres en ${MAX_TRIES} essais.`;
-    const legend = document.createElement('ul');
-    legend.className = 'sq-legend';
-    for (const c of ['place', 'ailleurs', 'absente'] as Clue[]) {
-      const li = document.createElement('li');
-      li.textContent = `${SHAPE[c]} ${LABEL[c]}`;
-      legend.appendChild(li);
-    }
+    intro.textContent =
+      `Trouvez le mot caché de ${WORD_LENGTH} lettres en ${MAX_TRIES} essais. Pas de lettres colorées : chaque essai donne une ` +
+      'température alphabétique. Plus il y a peu de mots à deviner entre votre mot et le mot caché dans le dictionnaire, ' +
+      'plus c’est chaud ; la flèche dit si le mot caché vient avant ▲ ou après ▼ dans l’alphabet.';
+    const boundsEl = document.createElement('p');
+    boundsEl.className = 'sq-bounds';
+    boundsEl.setAttribute('aria-live', 'polite');
 
     const history = document.createElement('ol');
     history.className = 'sq-history';
@@ -166,43 +163,63 @@ export const sidequestGame: GameDefinition<SidequestPuzzle, SidequestState> = {
       kb.appendChild(row);
     });
 
-    const keyState = new Map<string, Clue>();
-    const renderKeys = (): void => {
-      for (const [l, b] of keyButtons) {
-        const c = keyState.get(l);
-        b.classList.remove('place', 'ailleurs', 'absente');
-        b.setAttribute('aria-label', l);
-        if (c) {
-          b.classList.add(c);
-          b.setAttribute('aria-label', `${l}, ${LABEL[c]}`);
-        }
+    const renderBounds = (): void => {
+      const { after, before } = bounds(guesses.slice(0, shown), target);
+      boundsEl.replaceChildren();
+      if (guesses.slice(0, shown).includes(target)) {
+        boundsEl.textContent = `Le mot caché est ${target}.`;
+        return;
       }
+      const w = (word: string): HTMLSpanElement => {
+        const e = document.createElement('span');
+        e.textContent = word;
+        return e;
+      };
+      boundsEl.append('Le mot caché vient ');
+      if (after) boundsEl.append('après ', w(after));
+      if (after && before) boundsEl.append(' et ');
+      if (before) boundsEl.append('avant ', w(before));
+      if (!after && !before) boundsEl.append('quelque part dans l’alphabet');
+      boundsEl.append('.');
     };
 
     const addRow = (guess: string): void => {
-      const clues = score(guess, target);
+      const fb = feedback(guess, target);
       shown += 1;
       const li = document.createElement('li');
       const grid = document.createElement('div');
       grid.className = 'sq-row';
-      clues.forEach((c, i) => {
-        const letter = guess[i] as string;
+      const word = document.createElement('span');
+      word.className = 'sq-word';
+      word.setAttribute('aria-hidden', 'true');
+      for (const letter of guess) {
         const cell = document.createElement('span');
-        cell.className = `sq-cell ${c}`;
-        const sh = document.createElement('small');
-        sh.setAttribute('aria-hidden', 'true');
-        sh.textContent = SHAPE[c];
-        const sr = document.createElement('span');
-        sr.className = 'sq-sr';
-        sr.textContent = ` ${LABEL[c]}`;
-        cell.append(letter, sh, sr);
-        grid.appendChild(cell);
-        const prev = keyState.get(letter);
-        if (prev === undefined || RANK[c] > RANK[prev]) keyState.set(letter, c);
-      });
+        cell.className = 'sq-cell';
+        cell.textContent = letter;
+        word.appendChild(cell);
+      }
+      const temp = document.createElement('span');
+      temp.className = fb.found ? 'sq-temp found' : `sq-temp b${fb.band}`;
+      temp.setAttribute('aria-hidden', 'true');
+      const barEl = document.createElement('span');
+      barEl.className = 'sq-bar';
+      barEl.textContent = bar(fb.band);
+      const name = document.createElement('span');
+      name.className = 'sq-name';
+      name.textContent = fb.found ? 'trouvé' : BAND_NAMES[fb.band];
+      temp.append(barEl, name);
+      if (!fb.found) {
+        const dirEl = document.createElement('span');
+        dirEl.className = 'sq-dir';
+        dirEl.textContent = fb.dir > 0 ? '▼ après' : '▲ avant';
+        temp.append(dirEl);
+      }
       const label = document.createElement('span');
       label.className = 'sq-sr';
-      label.textContent = `Essai ${shown} : ${guess}. `;
+      label.textContent = fb.found
+        ? `Essai ${shown} : ${guess}. Trouvé.`
+        : `Essai ${shown} : ${guess}. Température : ${BAND_NAMES[fb.band]}. Le mot caché vient ${fb.dir > 0 ? 'après' : 'avant'} ${guess}.`;
+      grid.append(word, temp);
       li.append(label, grid);
       history.appendChild(li);
     };
@@ -215,12 +232,15 @@ export const sidequestGame: GameDefinition<SidequestPuzzle, SidequestState> = {
         li.setAttribute('aria-hidden', 'true');
         const grid = document.createElement('div');
         grid.className = 'sq-row';
+        const word = document.createElement('span');
+        word.className = 'sq-word';
         for (let i = 0; i < WORD_LENGTH; i++) {
           const cell = document.createElement('span');
           cell.className = 'sq-cell empty';
           cell.textContent = '·';
-          grid.appendChild(cell);
+          word.appendChild(cell);
         }
+        grid.appendChild(word);
         li.appendChild(grid);
         history.appendChild(li);
       }
@@ -237,7 +257,7 @@ export const sidequestGame: GameDefinition<SidequestPuzzle, SidequestState> = {
       history.querySelectorAll('.sq-empty').forEach((n) => n.remove());
       addRow(guess);
       fillEmptyRows();
-      renderKeys();
+      renderBounds();
       if (guess === target) {
         finish();
         msg.textContent = live ? `Bravo, le mot était ${target} !` : `Résolu : ${target}.`;
@@ -279,7 +299,7 @@ export const sidequestGame: GameDefinition<SidequestPuzzle, SidequestState> = {
       input.value = normalize(input.value).slice(0, WORD_LENGTH);
     });
 
-    root.append(intro, legend, history, form, msg, kb);
+    root.append(intro, boundsEl, history, form, msg, kb);
     container.appendChild(root);
     fillEmptyRows();
     for (const g of guesses) afterGuess(g, false);
@@ -288,7 +308,7 @@ export const sidequestGame: GameDefinition<SidequestPuzzle, SidequestState> = {
       if (guesses[guesses.length - 1] === target) callbacks.onSolved();
       else callbacks.onFailed?.();
     }
-    renderKeys();
+    renderBounds();
 
     return { destroy: () => container.replaceChildren() };
   },

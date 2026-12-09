@@ -2,12 +2,9 @@ import { expect, test } from '@playwright/test';
 import { login } from './orqea-login';
 import { createRng, dailySeed, dayKey } from '../src/core/seed';
 import { sidequestGame } from '../src/games/sidequest';
-import { score } from '../src/games/sidequest/logic';
+import { BAND_NAMES, feedback } from '../src/games/sidequest/logic';
 
-const LABEL = { place: 'bien placée', ailleurs: 'présente ailleurs', absente: 'absente' } as const;
-const SHAPE = { place: '●', ailleurs: '◆', absente: '✕' } as const;
-
-test('Sidequest : mot inconnu refusé, essai valide avec indices exacts', async ({ page }) => {
+test('Sidequest : mot inconnu refusé, essai valide avec température et direction exactes', async ({ page }) => {
   const target = sidequestGame.generate(createRng(dailySeed('sidequest', dayKey()))).target;
   const guess = target === 'TABLE' ? 'ECOLE' : 'TABLE';
 
@@ -26,15 +23,13 @@ test('Sidequest : mot inconnu refusé, essai valide avec indices exacts', async 
   await page.getByRole('button', { name: 'Entrer', exact: true }).click();
 
   const history = page.getByRole('list', { name: 'Historique des essais' });
-  const cells = history.locator('li').first().locator('.sq-cell');
-  await expect(cells).toHaveCount(5);
-  const clues = score(guess, target);
-  for (let i = 0; i < 5; i++) {
-    const clue = clues[i] as keyof typeof LABEL;
-    const cell = cells.nth(i);
-    await expect(cell).toHaveClass(new RegExp(`\\b${clue}\\b`));
-    await expect(cell).toContainText(guess[i] as string);
-    await expect(cell.locator('small')).toHaveText(SHAPE[clue]);
-    await expect(cell.locator('.sq-sr')).toHaveText(LABEL[clue]);
-  }
+  const row = history.locator('li').first();
+  await expect(row.locator('.sq-cell')).toHaveCount(5);
+  await expect(row.locator('.sq-word')).toHaveText(guess);
+  const fb = feedback(guess, target);
+  await expect(row.locator('.sq-name')).toHaveText(BAND_NAMES[fb.band]);
+  await expect(row.locator('.sq-dir')).toHaveText(fb.dir > 0 ? '▼ après' : '▲ avant');
+  await expect(row.locator('.sq-sr')).toContainText(`Température : ${BAND_NAMES[fb.band]}`);
+  // Les bornes alphabétiques se mettent à jour.
+  await expect(page.locator('.sq-bounds')).toContainText(guess);
 });

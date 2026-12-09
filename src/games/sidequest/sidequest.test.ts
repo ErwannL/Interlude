@@ -2,47 +2,58 @@ import { describe, expect, it } from 'vitest';
 import { createRng, dailySeed } from '../../core/seed';
 import { UNIQUENESS_DAYS, uniquenessDays } from '../../core/uniqueness-days';
 import { sidequestGame } from './index';
-import { score } from './logic';
+import { BAND_LIMITS, BAND_NAMES, MAX_TRIES, bounds, feedback, wordsBetween } from './logic';
 import { ACCEPTED, SOLUTIONS, isAccepted, normalize } from './words';
 
-describe('score', () => {
-  it('tout bien placé', () => {
-    expect(score('TABLE', 'TABLE')).toEqual(['place', 'place', 'place', 'place', 'place']);
+describe('feedback (température alphabétique)', () => {
+  const S = [...SOLUTIONS].sort();
+
+  it('trouvé : seul le mot caché', () => {
+    expect(feedback('TABLE', 'TABLE')).toEqual({ found: true, dir: 0, band: 0 });
+    expect(feedback('TABLES', 'TABLE').found).toBe(false);
   });
 
-  it('tout absent', () => {
-    expect(score('ABCDE', 'FGHIJ')).toEqual(['absente', 'absente', 'absente', 'absente', 'absente']);
+  it('direction : le mot caché vient avant ou après l’essai', () => {
+    expect(feedback('ABORD', 'TABLE').dir).toBe(1);
+    expect(feedback('ZESTE', 'TABLE').dir).toBe(-1);
   });
 
-  it('lettres présentes ailleurs', () => {
-    expect(score('LIVRE', 'VIRUS')).toEqual(['absente', 'place', 'ailleurs', 'ailleurs', 'absente']);
+  it('voisins immédiats : brûlant, quel que soit le sens', () => {
+    const i = Math.floor(S.length / 2);
+    expect(feedback(S[i] as string, S[i + 1] as string)).toEqual({ found: false, dir: 1, band: 0 });
+    expect(feedback(S[i + 1] as string, S[i] as string)).toEqual({ found: false, dir: -1, band: 0 });
+    expect(wordsBetween(S[i] as string, S[i + 1] as string)).toBe(0);
+    expect(wordsBetween(S[i] as string, S[i + 3] as string)).toBe(2);
   });
 
-  it('doublon dans l’essai, une seule occurrence dans le mot', () => {
-    // deux E dans l'essai, un seul dans la cible
-    expect(score('EERIE', 'ABCDE')).toEqual(['absente', 'absente', 'absente', 'absente', 'place']);
-    expect(score('EEXXX', 'ABCDE')).toEqual(['ailleurs', 'absente', 'absente', 'absente', 'absente']);
+  it('la température se refroidit avec l’écart et suit les seuils', () => {
+    const t = S.length - 1;
+    const bands = S.map((g, i) => (i === t ? -1 : feedback(g, S[t] as string).band));
+    // de proche en proche, la température ne refroidit jamais quand on se rapproche de la cible
+    for (let i = 1; i < t; i++) expect(bands[i]).toBeLessThanOrEqual(bands[i - 1] as number);
+    expect(bands[0]).toBe(4);
+    expect(bands[t - 1]).toBe(0);
+    for (const [k, limit] of BAND_LIMITS.entries()) {
+      const g = S[t - limit - 1] as string; // `limit` mots à deviner entre g et la cible
+      expect(wordsBetween(g, S[t] as string)).toBe(limit);
+      expect(feedback(g, S[t] as string).band).toBe(k);
+      expect(feedback(S[t - limit - 2] as string, S[t] as string).band).toBe(k + 1);
+    }
+    expect(BAND_NAMES).toHaveLength(5);
   });
 
-  it('une lettre bien placée consomme l’exemplaire avant un « ailleurs »', () => {
-    // cible BALLE : le premier L de l'essai est mal placé mais les deux L existent
-    expect(score('LLAMA', 'BALLE')).toEqual(['ailleurs', 'ailleurs', 'ailleurs', 'absente', 'absente']);
-    // cible PAPAS, essai AAAAA : seuls les A aux positions 1 et 3 sont bien placés
-    expect(score('AAAAA', 'PAPAS')).toEqual(['absente', 'place', 'absente', 'place', 'absente']);
+  it('un mot accepté hors solutions est jugé par sa place dans l’alphabet', () => {
+    const outsider = ACCEPTED.find((w) => !SOLUTIONS.includes(w) && w > 'M' && w < 'N') as string;
+    expect(outsider).toBeDefined();
+    const f = feedback(outsider, 'ZEBRE');
+    expect(f.found).toBe(false);
+    expect(f.dir).toBe(1);
   });
 
-  it('doublon dans les deux mots', () => {
-    expect(score('ALLEE', 'BALLE')).toEqual(['ailleurs', 'ailleurs', 'place', 'absente', 'place']);
-  });
-
-  it('priorité au bien placé sur un doublon antérieur', () => {
-    expect(score('SORES', 'ROBES')).toEqual(['absente', 'place', 'ailleurs', 'place', 'place']);
-    // cible ABEIL : un seul E, présent mais mal placé -> seul le premier E est signalé
-    expect(score('EEXXX', 'ABEIL')).toEqual(['ailleurs', 'absente', 'absente', 'absente', 'absente']);
-  });
-
-  it('chaîne vide', () => {
-    expect(score('', 'TABLE')).toEqual([]);
+  it('bornes : plus proche essai avant et après', () => {
+    expect(bounds([], 'MERCI')).toEqual({ after: null, before: null });
+    expect(bounds(['ABORD', 'JOUER', 'ZESTE', 'PAUSE', 'NOBLE'], 'MERCI')).toEqual({ after: 'JOUER', before: 'NOBLE' });
+    expect(bounds(['MERCI'], 'MERCI')).toEqual({ after: null, before: null });
   });
 });
 
@@ -75,6 +86,43 @@ describe('generate / solve', () => {
       const puzzle = sidequestGame.generate(createRng(dailySeed('sidequest', day)));
       expect(SOLUTIONS).toContain(puzzle.target);
       expect(sidequestGame.solve?.(puzzle, 2)).toBe(1);
+    }
+  });
+
+  it(`un joueur méthodique trouve chaque mot de ${UNIQUENESS_DAYS} jours en ${MAX_TRIES} essais au plus, guidé par les seuls indices`, () => {
+    // Stratégie : parmi les mots encore compatibles avec tous les indices, jouer celui qui répartit le mieux les
+    // candidats entre les réponses possibles (direction + température). Le mot caché est alors la seule issue.
+    const S = [...SOLUTIONS];
+    const key = (g: string, t: string): string => {
+      const f = feedback(g, t);
+      return `${f.dir}${f.band}`;
+    };
+    const cache = new Map<string, number>();
+    const tries = (target: string): number => {
+      let cand = S;
+      for (let n = 1; n <= MAX_TRIES; n++) {
+        const step = Math.max(1, Math.floor(cand.length / 60));
+        let best = cand[0] as string;
+        let bestMax = Infinity;
+        for (let k = 0; k < cand.length; k += step) {
+          const g = cand[k] as string;
+          const counts = new Map<string, number>();
+          for (const c of cand) counts.set(key(g, c), (counts.get(key(g, c)) ?? 0) + 1);
+          const max = Math.max(...counts.values());
+          if (max < bestMax) [best, bestMax] = [g, max];
+        }
+        if (best === target) return n;
+        const want = key(best, target);
+        cand = cand.filter((c) => key(best, c) === want);
+        if (cand.length === 1) return cand[0] === target ? n + 1 : 99;
+      }
+      return 99;
+    };
+    for (const day of uniquenessDays) {
+      const target = sidequestGame.generate(createRng(dailySeed('sidequest', day))).target;
+      let n = cache.get(target);
+      if (n === undefined) cache.set(target, (n = tries(target)));
+      expect(n, `${day} ${target}`).toBeLessThanOrEqual(MAX_TRIES);
     }
   });
 
