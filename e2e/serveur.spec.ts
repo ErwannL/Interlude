@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { audit, THEMES } from './axe';
 import { acceptNotice, control, registerUser } from './orqea-login';
 import { playEntracteToVictory } from './play-entracte';
 
@@ -193,4 +194,85 @@ test('mode connecté : refus serveur 422 no_start affiche l’alerte et le bouto
   await expect(page.getByRole('button', { name: 'Charger le nouveau puzzle' })).toBeVisible();
   expect(posts).toBe(1);
   await expect(page.getByText('Classement indisponible.')).toHaveCount(0);
+});
+
+// --- Carte 275 : overlay des agents et toasts, à 360 px et en grand écran ---------------------------------------------
+
+const TASKS = [
+  { id: 'm1', title: 'Rédiger le rapport', progress: 0.4 },
+  { id: 'm2', title: 'Trier les tickets', progress: 0.75 },
+];
+
+for (const theme of THEMES) {
+  test(`overlay des agents, toasts et jeu : axe ${theme}, 360 px puis 1280 px`, async ({ page, request }) => {
+    test.setTimeout(120_000);
+    await page.emulateMedia({ colorScheme: theme });
+    await page.setViewportSize({ width: 360, height: 640 });
+    const { token } = await registerUser(request, 'Camille Mobile');
+    await control(request, '/agents', { tasks: TASKS, done: [] });
+    await page.goto(`/#orqea_token=${token}`);
+    await acceptNotice(page);
+    const overlay = page.getByRole('complementary', { name: /agents Orqea/i });
+    await expect(overlay).toBeVisible();
+    const toggle = overlay.getByRole('button', { name: 'Agents Orqea' });
+    // Petit écran : panneau replié (compact), le résumé reste visible.
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(overlay.getByText('2 tâches en cours')).toBeVisible();
+    await expect(overlay.getByText('Rédiger le rapport')).toBeHidden();
+    await audit(page, 'accueil, overlay replié (360 px)');
+    await toggle.click();
+    await expect(overlay.getByText('Rédiger le rapport')).toBeVisible();
+    await audit(page, 'accueil, overlay déplié (360 px)');
+
+    // Toast de fin de tâche : audité tant qu'il est affiché.
+    await control(request, '/agents', { tasks: [TASKS[1]], done: [{ taskId: 'm1', title: 'Rédiger le rapport', at: new Date().toISOString() }] });
+    await expect(page.locator('.orqea-toast')).toHaveCount(1);
+    await audit(page, 'toast de fin de tâche (360 px)');
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await audit(page, 'accueil, overlay déplié (1280 px)');
+    await page.getByRole('button', { name: /Pausa/ }).click();
+    await audit(page, 'jeu avec overlay (1280 px)');
+    await control(request, '/agents', { tasks: [], done: [] });
+  });
+}
+
+test('360 px : l’overlay des agents ne recouvre jamais la zone de jeu, partie d’Entracte aux vrais clics', async ({ page, request }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 360, height: 640 });
+  const { token } = await registerUser(request, 'Camille Mobile');
+  await control(request, '/agents', { tasks: TASKS, done: [] });
+  await page.goto(`/#orqea_token=${token}`);
+  await acceptNotice(page);
+  const overlay = page.getByRole('complementary', { name: /agents Orqea/i });
+  await expect(overlay.getByText('2 tâches en cours')).toBeVisible();
+  // Déplié : le cas le plus encombrant.
+  await overlay.getByRole('button', { name: 'Agents Orqea' }).click();
+  await expect(overlay.getByText('Rédiger le rapport')).toBeVisible();
+
+  await page.getByRole('button', { name: /Entracte/ }).click();
+  await expect(page.getByRole('timer')).toBeVisible();
+  const stage = page.locator('.stage');
+  await expect(page.locator('.entracte-cell').first()).toBeVisible();
+
+  // Aucune intersection entre la grille et le panneau, ni verticalement ni sous la grille.
+  const box = async (loc: ReturnType<Page['locator']>) => (await loc.boundingBox())!;
+  const grid = await box(page.locator('.entracte-grid'));
+  const panel = await box(overlay);
+  const stageBox = await box(stage);
+  const overlaps = grid.x < panel.x + panel.width && panel.x < grid.x + grid.width && grid.y < panel.y + panel.height && panel.y < grid.y + grid.height;
+  expect(overlaps, 'le panneau recouvre la grille').toBe(false);
+  expect(panel.y).toBeGreaterThanOrEqual(stageBox.y + stageBox.height - 1);
+  // La dernière case de la grille reçoit réellement le clic (aucun élément ne l'intercepte).
+  const last = page.locator('.entracte-cell').last();
+  await last.scrollIntoViewIfNeeded();
+  const lastBox = await box(last);
+  const topmost = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('.entracte-cell') !== null, { x: lastBox.x + lastBox.width / 2, y: lastBox.y + lastBox.height / 2 });
+  expect(topmost, 'une case est interceptée par un autre élément').toBe(true);
+
+  // Partie complète avec de vrais clics (pas de dispatchEvent) ; un toast s'affiche pendant la partie sans la gêner.
+  await control(request, '/agents', { tasks: [TASKS[1]], done: [{ taskId: 'm1', title: 'Rédiger le rapport', at: new Date().toISOString() }] });
+  await playEntracteToVictory(page, { open: false });
+  await expect(page.getByRole('heading', { name: /Bravo/ })).toBeVisible();
+  await control(request, '/agents', { tasks: [], done: [] });
 });
