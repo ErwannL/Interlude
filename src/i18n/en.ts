@@ -78,24 +78,8 @@ export const en: Readonly<Record<MessageKey, string>> = {
   'gate.err.refused': 'Orqea session refused: reopen Interlude from Orqea.',
   'gate.err.down': 'Interlude is temporarily unavailable: please try again in a moment.',
   'consent.pageTitle': 'Before you play',
-  'consent.kicker': 'Before the curtain rises',
-  'consent.title': 'Before you play: your data in Interlude',
-  'consent.intro':
-    'Interlude uses your Orqea account. Before your first game, here is what the Interlude server stores and why. You must accept to play.',
-  'consent.h.data': 'Data processed',
-  'consent.data.1': 'Your Orqea identifier and display name, received from Orqea.',
-  'consent.data.2': 'Your team (identifier and name of the Orqea board).',
-  'consent.data.3': 'Your results, times and move logs, and the start times of your games.',
-  'consent.data.4': 'Your challenges and your team feed messages, visible to the members of your team.',
-  'consent.h.purpose': 'Purpose',
-  'consent.purpose':
-    'Team and season rankings, badges, day streaks, team feed, challenges and your agents’ progress. No tracking, no advertising, no model training.',
-  'consent.h.retention': 'Retention period',
-  'consent.retention': 'Until you delete your Interlude account, or after 12 months without any activity (automatic deletion).',
-  'consent.h.rights': 'Your rights',
-  'consent.rights':
-    'Export your data and delete your account at any time from the Team screen; you can withdraw your consent by deleting your account.',
-  'consent.privacy': 'Read the privacy policy',
+  'consent.summary':
+    'Interlude uses your Orqea account. Before your first game you must read and accept the information notice below, which is the reference text and is only available in French. In short: Interlude stores your Orqea identifier and display name, your team, your results and times, your challenges and team messages; this serves team rankings, badges, streaks and challenges only (no tracking, no advertising, no model training); it is kept until you delete your account or after 12 months without activity; you can export your data and delete your account at any time from the Team screen.',
   'consent.accept': 'I accept',
   'consent.refuse': 'Decline and leave',
   'consent.error': 'Could not save right now. Please try again.',

@@ -60,9 +60,18 @@ describe('mode anglais : accueil, notice, écran sans session', () => {
     expect(text).toContain('10 games to discover');
   });
 
-  it('notice de première connexion', () => {
+  it('notice de première connexion : texte de référence français (lang="fr") sous un résumé anglais, boutons anglais', () => {
     const view = buildConsent({ onAccept: () => undefined, onRefuse: () => undefined });
-    const text = view.nodes.map(allText).join('\n');
+    const [article, linkP, actions] = view.nodes as [HTMLElement, HTMLElement, HTMLElement];
+    const summary = article.querySelector('.legal-summary') as HTMLElement;
+    const reference = article.querySelector('[lang="fr"]') as HTMLElement;
+    expect(frenchIn(allText(summary))).toBeNull();
+    expect(summary.lang).toBe('en');
+    expect(summary.compareDocumentPosition(reference) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(reference.textContent).toContain('Avant de jouer : vos données dans Interlude');
+    expect(reference.textContent).toContain('12 mois');
+    expect(linkP.querySelector('a')?.lang).toBe('fr');
+    const text = allText(actions);
     expect(frenchIn(text)).toBeNull();
     expect(text).toContain('I accept');
     expect(text).toContain('Decline and leave');

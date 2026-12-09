@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import { CONSENT_CONTENT, buildConsent } from './consent';
+import { setLang } from '../i18n';
 import { ApiClient, ApiError } from './client';
 
 const handlers = () => ({ onAccept: vi.fn(), onRefuse: vi.fn() });
@@ -40,6 +41,20 @@ describe('notice de première connexion', () => {
     view.setStatus('Erreur');
     expect(view.nodes[3]?.getAttribute('role')).toBe('status');
     expect(view.nodes[3]?.textContent).toBe('Erreur');
+  });
+
+  it('en français : aucun résumé ni lang ; en anglais : texte français inchangé sous lang="fr" avec résumé anglais', () => {
+    const fr = buildConsent(handlers()).nodes[0] as HTMLElement;
+    expect(fr.querySelector('.legal-summary')).toBeNull();
+    expect(fr.querySelector('[lang]')).toBeNull();
+    setLang('en', false);
+    try {
+      const en = buildConsent(handlers()).nodes[0] as HTMLElement;
+      expect(en.querySelector('.legal-summary')?.textContent).toContain('information notice');
+      expect(en.querySelector('[lang="fr"]')?.textContent).toBe(fr.textContent);
+    } finally {
+      setLang('fr', false);
+    }
   });
 
   it('contenu inséré en texte (aucun HTML interprété)', () => {
