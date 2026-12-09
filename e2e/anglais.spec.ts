@@ -31,8 +31,10 @@ test('parcours en anglais : notice, accueil, jeu, résultat, équipe, légal, ba
   await page.goto(`/#orqea_token=${token}`);
 
   // Notice d'information
-  await expect(page.getByRole('heading', { name: 'Before you play: your data in Interlude' })).toBeVisible();
-  await expect(page.getByRole('article')).toContainText('12 months');
+  // Texte de référence : français même en mode anglais (lang="fr"), précédé d'un résumé anglais.
+  await expect(page.getByRole('heading', { name: 'Avant de jouer : vos données dans Interlude' })).toBeVisible();
+  await expect(page.locator('article.consent-notice [lang="fr"]')).toContainText('12 mois');
+  await expect(page.locator('article.consent-notice .legal-summary')).toContainText('information notice');
   await page.getByRole('button', { name: 'I accept' }).click();
 
   // Accueil

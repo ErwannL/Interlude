@@ -32,9 +32,9 @@ describe('dictionnaires FR et EN', () => {
     }
   });
 
-  it('n’ont aucune valeur vide, sauf les résumés légaux français', () => {
+  it('n’ont aucune valeur vide, sauf les résumés (légaux, notice) français', () => {
     for (const k of Object.keys(fr) as (keyof typeof fr)[]) {
-      if (k.startsWith('legal.summary.')) {
+      if (k.startsWith('legal.summary.') || k === 'consent.summary') {
         expect(fr[k], k).toBe('');
         expect(en[k].length, k).toBeGreaterThan(40);
       } else {
