@@ -1,0 +1,53 @@
+// Configuration Playwright dédiée à la démo (npm run demo). Distincte de playwright.config.ts :
+// la CI et `npx playwright test` ne lancent jamais la démo (testDir 'e2e'). Les serveurs sont les mêmes
+// que pour les e2e : vrai serveur Interlude (4173) + faux Orqea (4177 API, 4178 contrôle). Aucun vrai Orqea.
+import { existsSync } from 'node:fs';
+import { defineConfig, devices } from '@playwright/test';
+
+const CLOUD_CHROMIUM = '/opt/pw-browsers/chromium';
+const executablePath =
+  process.env['PW_CHROMIUM_PATH'] ??
+  (!process.env['CI'] && existsSync(CLOUD_CHROMIUM) ? CLOUD_CHROMIUM : undefined);
+
+export default defineConfig({
+  testDir: '.',
+  testMatch: 'demo.spec.ts',
+  // Ne pas écraser demo/out (captures) : le dossier de résultats Playwright est séparé.
+  outputDir: 'out/.playwright',
+  fullyParallel: false,
+  workers: 1,
+  retries: 0,
+  timeout: 10 * 60_000,
+  reporter: 'list',
+  use: {
+    baseURL: 'http://localhost:4173',
+    viewport: { width: 1280, height: 720 },
+    trace: 'off',
+  },
+  projects: [
+    {
+      name: 'chromium',
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1280, height: 720 },
+        ...(executablePath ? { launchOptions: { executablePath } } : {}),
+      },
+    },
+  ],
+  webServer: [
+    {
+      cwd: '..', // racine du dépôt (par défaut, Playwright lance les serveurs depuis le dossier de la config)
+      command:
+        'VITE_AGENTS_POLL_MS=1000 VITE_ORQEA_APP_URL=https://app.orqea.example npm run build && npm run build:server && node e2e/start-server.mjs',
+      url: 'http://localhost:4173/health',
+      reuseExistingServer: !process.env['CI'],
+      timeout: 180_000,
+    },
+    {
+      cwd: '..',
+      command: 'node e2e/fake-orqea-server.mjs',
+      url: 'http://127.0.0.1:4178/health',
+      reuseExistingServer: !process.env['CI'],
+    },
+  ],
+});

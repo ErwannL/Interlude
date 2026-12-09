@@ -11,3 +11,4 @@ test-results/
 .env
 *.log
 .DS_Store
+demo/out/

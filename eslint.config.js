@@ -3,7 +3,7 @@ import tseslint from 'typescript-eslint';
 import globals from 'globals';
 
 export default tseslint.config(
-  { ignores: ['dist', 'dist-server', 'dist-iframe', 'node_modules', 'playwright-report', 'test-results'] },
+  { ignores: ['dist', 'dist-server', 'dist-iframe', 'node_modules', 'playwright-report', 'test-results', 'demo/out'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -11,7 +11,7 @@ export default tseslint.config(
     languageOptions: { globals: globals.browser },
   },
   {
-    files: ['*.config.ts', '*.config.js', 'e2e/**/*.ts', 'e2e/**/*.mjs', 'scripts/**/*.mjs', 'server/**/*.ts'],
+    files: ['*.config.ts', '*.config.js', 'e2e/**/*.ts', 'e2e/**/*.mjs', 'demo/**/*.ts', 'scripts/**/*.mjs', 'server/**/*.ts'],
     languageOptions: { globals: globals.node },
   },
   {
