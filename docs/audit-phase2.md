@@ -9,7 +9,7 @@ Audit indépendant d'Interlude, branche `claude/epic-tesla-fsj06j` (HEAD `d3e0aa
 | Sévérité | Nombre | Principaux points |
 |---|---|---|
 | Bloquant | 0 | - |
-| Important | 8 | pages légales à compléter ; jeu Demo exposé en production (série et classement triviaux) ; rétention illimitée et absence d'information explicite à la première connexion ; solution du jour calculable côté client ; accessibilité testée seulement à l'état initial ; pas de mesure de couverture ; unicité testée hors des jours réellement joués ; garde-fou RGPD par table absent |
+| Important | 10 | pages légales à compléter ; jeu Demo exposé en production ; pas d'information explicite à la première connexion ; rétention illimitée ; garde-fou RGPD par table absent ; solution du jour calculable côté client ; axe limité à l'état initial ; Cadence et Sprint sans alternative au chrono ; pas de mesure de couverture ; unicité non testée sur les jours de décembre 2026 |
 | Mineur | 14 | voir sections 2 à 6 |
 
 ### Résultats des outils
