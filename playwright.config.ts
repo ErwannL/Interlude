@@ -35,7 +35,7 @@ export default defineConfig({
       // Le vrai serveur Interlude (mode « token ») sur 4173 : front buildé + API + SQLite jetable.
       // Il appelle le faux Orqea (4177). VITE_AGENTS_POLL_MS accélère l'interrogation des agents.
       command:
-        'VITE_AGENTS_POLL_MS=1000 npm run build && npm run build:server && node e2e/start-server.mjs',
+        'VITE_AGENTS_POLL_MS=1000 VITE_ORQEA_APP_URL=https://app.orqea.example npm run build && npm run build:server && node e2e/start-server.mjs',
       url: 'http://localhost:4173/health',
       reuseExistingServer: !process.env['CI'],
       timeout: 180_000,
@@ -49,7 +49,7 @@ export default defineConfig({
     {
       // Build « iframe » (pont postMessage historique) servi sur 4176 ; l'hôte simulé (4174) est la seule origine autorisée.
       command:
-        'VITE_ORQEA_MODE=iframe VITE_ORQEA_ORIGINS=http://localhost:4174 npx vite build --outDir dist-iframe && npx vite preview --outDir dist-iframe --port 4176 --strictPort --bypass-lock',
+        'VITE_ORQEA_MODE=iframe VITE_ORQEA_APP_URL=https://app.orqea.example VITE_ORQEA_ORIGINS=http://localhost:4174 npx vite build --outDir dist-iframe && npx vite preview --outDir dist-iframe --port 4176 --strictPort --bypass-lock',
       url: 'http://localhost:4176',
       reuseExistingServer: !process.env['CI'],
       timeout: 180_000,

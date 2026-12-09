@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { login } from './orqea-login';
 
 const GAMES: { name: string; control: string }[] = [
   { name: 'Entracte', control: '.entracte-cell' },
@@ -36,7 +37,7 @@ async function expectVisibleFocus(page: Page): Promise<void> {
 }
 
 test('accueil : Tab atteint le son, chaque jeu, Équipe et les liens légaux', async ({ page }) => {
-  await page.goto('/');
+  await login(page);
   await expect(page.getByRole('heading', { name: 'Interlude', level: 1 })).toBeVisible();
   expect(await tabUntil(page, '.toolbar button', 5)).toBe(true);
   await expectVisibleFocus(page);
@@ -51,7 +52,7 @@ test('accueil : Tab atteint le son, chaque jeu, Équipe et les liens légaux', a
 });
 
 test('accueil : chaque carte de jeu reçoit le focus clavier', async ({ page }) => {
-  await page.goto('/');
+  await login(page);
   for (const { name } of GAMES) {
     const card = page.getByRole('button', { name: new RegExp(name) });
     await card.focus();
@@ -62,7 +63,7 @@ test('accueil : chaque carte de jeu reçoit le focus clavier', async ({ page }) 
 
 for (const { name, control } of GAMES) {
   test(`${name} : le contrôle principal est atteignable au clavier, avec focus visible`, async ({ page }) => {
-    await page.goto('/');
+    await login(page);
     // Ouverture au clavier : c'est le parcours d'un utilisateur sans souris.
     await page.getByRole('button', { name: new RegExp(name) }).focus();
     await page.keyboard.press('Enter');

@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { login } from './orqea-login';
 
 test('Respire : tracé au clavier et à la souris, annulation, reset', async ({ page }) => {
-  await page.goto('/');
+  await login(page);
   await page.getByRole('button', { name: /Respire/ }).click();
 
   const cells = page.locator('.respire-cell');

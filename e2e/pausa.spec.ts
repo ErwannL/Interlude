@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { login } from './orqea-login';
 
 test('Pausa : grille visible, pièce posée au clavier', async ({ page }) => {
-  await page.goto('/');
+  await login(page);
   await page.getByRole('button', { name: /Pausa/ }).click();
   const cells = page.locator('.pausa-cell');
   await expect(cells).toHaveCount(49);

@@ -1,23 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-
-const today = (): string => new Date().toISOString().slice(0, 10);
-
-/** Marque le jeu demo comme résolu aujourd'hui, puis ouvre son écran de résultat. */
-async function seedSolvedDemo(page: Page, timeMs: number, moves: number): Promise<void> {
-  await page.goto('/');
-  await page.evaluate(
-    ([day, t, m]) => {
-      localStorage.setItem(
-        `interlude:v1:progress:demo:${day}`,
-        JSON.stringify({ solved: true, timeMs: t, moves: m }),
-      );
-    },
-    [today(), timeMs, moves] as const,
-  );
-  await page.reload();
-  await page.getByRole('button', { name: /Demo/ }).click();
-  await expect(page.getByRole('heading', { name: /Bravo/ })).toBeVisible();
-}
+import { login } from './orqea-login';
 
 async function playDemoToVictory(page: Page): Promise<void> {
   for (let n = 1; n <= 9; n++) {
@@ -27,10 +9,19 @@ async function playDemoToVictory(page: Page): Promise<void> {
   }
 }
 
+/** Joue Demo jusqu'à la victoire (résultat vérifié par le serveur), puis affiche l'écran de résultat. */
+async function playSolvedDemo(page: Page): Promise<void> {
+  await page.getByRole('button', { name: /Demo/ }).click();
+  await expect(page.getByRole('timer')).toBeVisible();
+  await playDemoToVictory(page);
+  await expect(page.getByRole('heading', { name: /Bravo/ })).toBeVisible();
+}
+
 test('un résultat soumis apparaît dans le classement du jour et dans l’espace d’équipe', async ({ page }) => {
-  await seedSolvedDemo(page, 42_000, 7);
+  await login(page, { name: 'Léa Social' });
+  await playSolvedDemo(page);
   const block = page.locator('.social-block');
-  await expect(block.getByRole('listitem').first()).toContainText('0:42 · 7 coups');
+  await expect(block.getByRole('listitem').first()).toContainText('Léa Social');
   await expect(block.getByRole('listitem').first()).toContainText('(vous)');
 
   await page.getByRole('button', { name: 'Partager dans l’espace d’équipe' }).click();
@@ -40,76 +31,67 @@ test('un résultat soumis apparaît dans le classement du jour et dans l’espac
   await page.getByRole('link', { name: 'Équipe' }).click();
   await expect(page.getByRole('heading', { name: 'Équipe', level: 1 })).toBeVisible();
   await expect(page.locator('.feed')).toContainText('Interlude');
-  await expect(page.locator('main')).toContainText('0:42 · 7 coups');
+  await expect(page.locator('main')).toContainText('Léa Social');
 });
 
-test('le pseudonyme est modifiable et apparaît au classement', async ({ page }) => {
-  await seedSolvedDemo(page, 42_000, 7);
-  await page.goto('/#/equipe');
-  await page.getByLabel('Pseudonyme').fill('Léa');
-  await page.getByRole('button', { name: 'Enregistrer' }).click();
-  await expect(page.getByText('Pseudonyme enregistré.')).toBeVisible();
-  await page.reload();
-  await expect(page.getByLabel('Pseudonyme')).toHaveValue('Léa');
+test('le nom vient d’Orqea : champ en lecture seule, aucun pseudonyme local', async ({ page }) => {
+  await login(page, { name: 'Léa Social' });
+  await page.getByRole('link', { name: 'Équipe' }).click();
+  const name = page.getByLabel('Nom', { exact: true });
+  await expect(name).toHaveValue('Léa Social');
+  await expect(name).toHaveJSProperty('readOnly', true);
+  await expect(page.getByRole('button', { name: 'Enregistrer' })).toHaveCount(0);
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => /player|team:/.test(k)))).toEqual([]);
+  await expect(page.locator('main')).not.toContainText(/Joueur-/);
 });
 
-test('lien de défi : envoi puis réception, victoire du destinataire', async ({ page, browser, baseURL }) => {
-  await seedSolvedDemo(page, 600_000, 50);
+test('lien de défi : destinataire ayant déjà joué, verdict immédiat', async ({ page, browser, baseURL }) => {
+  const author = await login(page, { name: 'Ana Social' });
+  await playSolvedDemo(page);
   await page.getByRole('button', { name: 'Défier un membre' }).click();
-  await page.getByLabel(/Destinataire/).fill('Sam');
   await page.getByRole('button', { name: 'Créer le défi' }).click();
   const link = await page.getByLabel('Lien du défi').inputValue();
   expect(link).toContain('#/defi/');
 
   const other = await browser.newContext({ baseURL: baseURL ?? 'http://localhost:4173' });
   const recipient = await other.newPage();
+  await login(recipient, { name: 'Ben Social', boardId: author.boardId });
+  await playSolvedDemo(recipient);
   await recipient.goto(link);
-  await expect(recipient.getByText(/vous défie à Demo/)).toBeVisible();
-  await expect(recipient.getByText(/10:00, 50 coups/)).toBeVisible();
-  await recipient.getByRole('button', { name: 'Relever le défi' }).click();
-  await playDemoToVictory(recipient);
-  await expect(recipient.getByRole('status').filter({ hasText: 'Gagné' })).toBeVisible();
-
-  // Le défi relu depuis l'écran Équipe indique le résultat.
-  await recipient.goto('/#/equipe');
-  await expect(recipient.locator('.challenges')).toContainText('gagné');
-  await other.close();
-});
-
-test('lien de défi : destinataire ayant déjà joué, verdict immédiat (perdu)', async ({ page, browser, baseURL }) => {
-  await seedSolvedDemo(page, 5_000, 3);
-  await page.getByRole('button', { name: 'Défier un membre' }).click();
-  await page.getByRole('button', { name: 'Créer le défi' }).click();
-  const link = await page.getByLabel('Lien du défi').inputValue();
-
-  const other = await browser.newContext({ baseURL: baseURL ?? 'http://localhost:4173' });
-  const recipient = await other.newPage();
-  await seedSolvedDemo(recipient, 90_000, 20);
-  await recipient.goto(link);
-  await expect(recipient.getByRole('status').filter({ hasText: 'Perdu' })).toBeVisible();
+  await recipient.reload();
+  await expect(recipient.getByRole('status').filter({ hasText: /Gagné|Perdu|Égalité/ })).toBeVisible();
   await other.close();
 });
 
 test('lien de défi malformé : message d’erreur, rien ne casse', async ({ page }) => {
+  await login(page);
   await page.goto('/#/defi/not-a-valid-code!');
   await expect(page.getByRole('alert')).toContainText('invalide');
   await page.goto('/#/defi/' + 'A'.repeat(5000));
   await expect(page.getByRole('alert')).toContainText('invalide');
 });
 
-test('Effacer mes données supprime toutes les clés interlude:v1:*', async ({ page }) => {
-  await seedSolvedDemo(page, 42_000, 7);
-  await page.goto('/#/equipe');
+test('se déconnecter efface les clés locales interlude:v1:* et ramène à la page Orqea', async ({ page }) => {
+  await login(page);
+  await playSolvedDemo(page);
+  await page.getByRole('button', { name: 'Retour à l’accueil' }).click();
+  await page.getByRole('link', { name: 'Équipe' }).click();
   const before = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('interlude:v1:')).length);
   expect(before).toBeGreaterThan(0);
 
-  const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: /Exporter mes données/ }).click();
-  expect((await download).suggestedFilename()).toMatch(/^interlude-.*\.json$/);
-
-  await page.getByRole('button', { name: 'Effacer mes données', exact: true }).click();
-  await page.getByRole('button', { name: 'Confirmer l’effacement' }).click();
-  await expect(page.getByRole('heading', { name: 'Interlude' })).toBeVisible();
+  await page.getByRole('button', { name: 'Se déconnecter' }).click();
+  await expect(page.getByRole('heading', { name: 'Interlude s’ouvre depuis Orqea' })).toBeVisible();
   const after = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('interlude:v1:')).length);
   expect(after).toBe(0);
+  expect((await page.request.get('/api/me')).status()).toBe(401);
+});
+
+test('un autre compte sur le même navigateur n’hérite pas de la progression locale', async ({ page }) => {
+  await login(page, { name: 'Premier' });
+  await playSolvedDemo(page);
+  await page.request.delete('/api/session', { headers: { 'X-Interlude': '1' } });
+  // Orqea rouvre Interlude par un chargement complet (nouvelle URL à jeton).
+  await page.goto('about:blank');
+  await login(page, { name: 'Second' });
+  await expect(page.getByRole('button', { name: /Demo/ })).not.toContainText('✓');
 });

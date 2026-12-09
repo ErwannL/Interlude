@@ -1,36 +1,7 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { control, registerUser } from './orqea-login';
 
-// Le vrai serveur Interlude tourne sur 4173 (baseURL) et appelle le faux Orqea (4177).
-// Le faux Orqea est piloté par HTTP sur 4178 (voir e2e/fake-orqea-server.mjs).
-const CONTROL = 'http://127.0.0.1:4178';
-
-let counter = 0;
-function unique(): string {
-  counter += 1;
-  return `${Date.now().toString(36)}${counter}${Math.random().toString(36).slice(2, 6)}`;
-}
-
-async function control(request: APIRequestContext, path: string, body: unknown): Promise<void> {
-  const res = await request.post(`${CONTROL}${path}`, { data: body });
-  expect(res.ok()).toBe(true);
-}
-
-/** Enregistre un utilisateur auprès du faux Orqea et renvoie son jeton. */
-async function registerUser(
-  request: APIRequestContext,
-  displayName: string,
-  sharedBoardId?: string,
-): Promise<{ token: string; userId: string; boardId: string }> {
-  const id = unique();
-  const token = `tok-${id}`;
-  const userId = `user-${id}`;
-  const boardId = sharedBoardId ?? `board-${id}`;
-  await control(request, '/users', {
-    token,
-    who: { user: { id: userId, displayName }, board: { id: boardId, name: 'Équipe e2e' } },
-  });
-  return { token, userId, boardId };
-}
+// Le vrai serveur Interlude tourne sur 4173 (baseURL) et appelle le faux Orqea (4177), piloté par HTTP sur 4178.
 
 async function playDemoToVictory(page: Page): Promise<void> {
   for (let n = 1; n <= 9; n++) {
@@ -96,20 +67,15 @@ test('rechargement sans jeton : la session est restaurée par le cookie', async 
   await expect(page.getByText('Connecté via Orqea : Bob Durand')).toBeVisible();
 });
 
-test('jeton invalide : mode invité, jeu entièrement jouable', async ({ page }) => {
+test('jeton invalide : page « Interlude s’ouvre depuis Orqea », aucun jeu ni progression locale', async ({ page }) => {
   await page.goto('/#orqea_token=jeton-refuse');
-  await expect(page.getByRole('heading', { name: 'Interlude' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Interlude s’ouvre depuis Orqea' })).toBeVisible();
   await expect.poll(() => page.url()).not.toContain('orqea_token');
   await expect(page.getByText(/Connecté via Orqea/)).toBeHidden();
   await expect(page.getByRole('complementary')).toBeHidden();
-
-  await page.getByRole('button', { name: /Demo/ }).click();
-  await expect(page.getByRole('timer')).toBeVisible();
-  await playDemoToVictory(page);
-  await expect(page.getByRole('heading', { name: /Bravo/ })).toBeVisible();
-  await expect(page.locator('.social-block').getByRole('listitem').first()).toContainText('(vous)');
-  const res = await page.request.get('/api/me');
-  expect(res.status()).toBe(401);
+  await expect(page.getByRole('button', { name: /Demo/ })).toHaveCount(0);
+  expect((await page.request.get('/api/me')).status()).toBe(401);
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('interlude:v1:')))).toEqual([]);
 });
 
 test('le reste du fragment (route) est conservé quand le jeton est retiré', async ({ page, request }) => {
@@ -125,7 +91,7 @@ test('RGPD connecté : export serveur, puis suppression du compte', async ({ pag
   await page.goto(`/#orqea_token=${token}`);
   await expect(page.getByText('Connecté via Orqea : Dana Roche')).toBeVisible();
   await page.getByRole('link', { name: 'Équipe' }).click();
-  await expect(page.getByLabel('Pseudonyme')).toHaveValue('Dana Roche');
+  await expect(page.getByLabel('Nom', { exact: true })).toHaveValue('Dana Roche');
 
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: /Exporter mes données du serveur/ }).click();
@@ -133,7 +99,7 @@ test('RGPD connecté : export serveur, puis suppression du compte', async ({ pag
 
   await page.getByRole('button', { name: 'Supprimer mon compte Interlude' }).click();
   await page.getByRole('button', { name: 'Confirmer la suppression' }).click();
-  await expect(page.getByRole('heading', { name: 'Interlude' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Interlude s’ouvre depuis Orqea' })).toBeVisible();
   await expect(page.getByText(/Connecté via Orqea/)).toBeHidden();
   expect((await page.request.get('/api/me')).status()).toBe(401);
 });

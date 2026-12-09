@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { login } from './orqea-login';
 
 test('Entracte : grille et interaction clavier', async ({ page }) => {
-  await page.goto('/');
+  await login(page);
   await page.getByRole('button', { name: /Entracte/ }).click();
 
   const cells = page.locator('.entracte-cell');

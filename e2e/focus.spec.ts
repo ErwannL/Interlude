@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { login } from './orqea-login';
 
 test('Focus : retourner 2 cartes au clavier', async ({ page }) => {
-  await page.goto('/');
+  await login(page);
   await page.getByRole('button', { name: /Focus/ }).click();
   const first = page.getByRole('button', { name: /^carte 1,/ });
   await first.focus();

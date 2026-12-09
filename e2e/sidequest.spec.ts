@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { login } from './orqea-login';
 import { createRng, dailySeed, dayKey } from '../src/core/seed';
 import { sidequestGame } from '../src/games/sidequest';
 import { score } from '../src/games/sidequest/logic';
@@ -10,7 +11,7 @@ test('Sidequest : mot inconnu refusé, essai valide avec indices exacts', async 
   const target = sidequestGame.generate(createRng(dailySeed('sidequest', dayKey()))).target;
   const guess = target === 'TABLE' ? 'ECOLE' : 'TABLE';
 
-  await page.goto('/');
+  await login(page);
   await page.getByRole('button', { name: /Sidequest/ }).click();
 
   const input = page.getByLabel(/Votre mot de 5 lettres/);

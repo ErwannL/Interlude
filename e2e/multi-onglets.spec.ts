@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test';
+import { login } from './orqea-login';
 
 test('un onglet en cours bascule sur le résultat quand un autre onglet résout le même jeu', async ({ context }) => {
   const a = await context.newPage();
   const b = await context.newPage();
-  await a.goto('/');
+  await login(a);
   await b.goto('/');
 
   await a.getByRole('button', { name: /Demo/ }).click();
@@ -26,7 +27,7 @@ test('un onglet en cours bascule sur le résultat quand un autre onglet résout 
 test('un onglet en cours bascule sur « Raté » quand un autre onglet enregistre un échec', async ({ context }) => {
   const a = await context.newPage();
   const b = await context.newPage();
-  await a.goto('/');
+  await login(a);
   await b.goto('/');
   await a.getByRole('button', { name: /Demo/ }).click();
   await expect(a.getByRole('timer')).toBeVisible();

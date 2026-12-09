@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { login } from './orqea-login';
 
 test('Sprint : une erreur puis un rangement correct, sans dépendre du puzzle du jour', async ({ page }) => {
-  await page.goto('/');
+  await login(page);
   await page.getByRole('button', { name: /Sprint/ }).click();
   const cards = page.locator('.sprint-queue .sprint-card');
   await expect(cards).toHaveCount(12);

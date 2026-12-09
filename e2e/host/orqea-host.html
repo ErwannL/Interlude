@@ -20,13 +20,15 @@
       const params = new URLSearchParams(location.search);
       const appOrigin = params.get('app') || 'http://localhost:4176';
       const force = params.get('force') === '1';
+      // Jeton Orqea de test (enregistré auprès du faux Orqea par le test), échangé par Interlude contre une session serveur.
+      const token = params.get('token') || 'jeton-de-test';
       const frame = document.getElementById('interlude');
       const log = document.getElementById('log');
       const say = (t) => { log.textContent += t + ' | '; };
       const send = (msg) => frame.contentWindow.postMessage(msg, appOrigin);
 
       const auth = () => ({
-        v: 1, type: 'orqea:auth', token: 'jeton-de-test',
+        v: 1, type: 'orqea:auth', token,
         expiresAt: Date.now() + 10 * 60 * 1000,
         user: { id: 'u1', displayName: 'Alice Martin' },
         team: { id: 't1', name: 'Équipe Test' },

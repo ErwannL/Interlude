@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test';
+import { login } from './orqea-login';
 
 const GAMES = ['Entracte', 'Pausa', 'Sidequest', 'Relais', 'Focus', 'Respire', 'Sprint', 'Cadence'];
 
 test('accueil : logo, slogan et les 8 jeux avec icône', async ({ page }) => {
-  await page.goto('/');
+  await login(page);
   await expect(page.getByRole('heading', { name: 'Interlude', level: 1 })).toBeVisible();
   await expect(page.locator('.hero .logo svg')).toBeVisible();
   await expect(page.getByText('Détendez-vous pendant que vos agents traitent vos tâches.')).toBeVisible();
@@ -17,7 +18,7 @@ test('accueil : logo, slogan et les 8 jeux avec icône', async ({ page }) => {
 });
 
 test('bascule du son, persistée', async ({ page }) => {
-  await page.goto('/');
+  await login(page);
   const toggle = page.getByRole('button', { name: /Sons/ });
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   await toggle.click();
@@ -30,7 +31,7 @@ test('bascule du son, persistée', async ({ page }) => {
 });
 
 test('pages légales accessibles depuis le pied de page, au clavier', async ({ page }) => {
-  await page.goto('/');
+  await login(page);
   await page.getByRole('link', { name: 'Mentions légales' }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Mentions légales', level: 1 })).toBeVisible();
@@ -42,7 +43,7 @@ test('pages légales accessibles depuis le pied de page, au clavier', async ({ p
 
 test('mobile : pas de défilement horizontal', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 });
-  await page.goto('/');
+  await login(page);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   expect(overflow).toBe(false);
 });

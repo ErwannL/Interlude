@@ -250,19 +250,41 @@ describe('CSRF et entrées', () => {
     expect((await h.req('GET', '/api/leaderboard?game=pausa%27%20OR%201=1&date=' + DAY, { cookie: alice })).status).toBe(400);
   });
 
-  it('requiert une session sur toutes les routes de données', async () => {
-    for (const [m, p] of [
+  it('requiert une session sur toutes les routes de données (compte Orqea obligatoire)', async () => {
+    const id = '00000000-0000-4000-8000-000000000000';
+    const routes = [
+      ['GET', '/api/me'],
+      ['DELETE', '/api/me'],
+      ['GET', '/api/me/export'],
+      ['POST', '/api/results'],
       ['GET', '/api/leaderboard?game=pausa&date=' + DAY],
       ['GET', '/api/streaks'],
       ['GET', '/api/feed'],
+      ['POST', '/api/feed'],
       ['GET', '/api/challenges'],
+      ['POST', '/api/challenges'],
+      ['POST', `/api/challenges/${id}/start`],
+      ['POST', `/api/challenges/${id}/respond`],
       ['GET', '/api/agents'],
-      ['GET', '/api/me/export'],
-      ['DELETE', '/api/me'],
-    ] as const) {
-      expect((await h.req(m, p)).status, `${m} ${p}`).toBe(401);
+      ['POST', '/api/puzzles/pausa/start'],
+      ['POST', '/api/puzzles/demo/start'],
+      ['POST', '/api/puzzles/inconnu/start'],
+      ['GET', '/api/inconnu'],
+    ] as const;
+    for (const [m, p] of routes) {
+      const body = m === 'POST' ? { body: {} } : {};
+      const r = await h.req(m, p, body);
+      expect(r.status, `${m} ${p}`).toBe(401);
+      expect(r.body, `${m} ${p}`).toEqual({ error: 'unauthenticated' });
+      // Un cookie bien formé mais inconnu ne vaut pas session.
+      expect((await h.req(m, p, { ...body, cookie: 'interlude_sid=' + 'a'.repeat(43) })).status, `${m} ${p} (cookie inconnu)`).toBe(401);
     }
     expect((await h.req('GET', '/api/inconnu', { cookie: alice })).status).toBe(404);
+  });
+
+  it('reste public : /health et POST /api/session (qui exige un jeton Orqea valide)', async () => {
+    expect((await h.req('GET', '/health')).status).toBe(200);
+    expect((await h.req('POST', '/api/session', { body: { orqeaToken: 'faux' } })).status).toBe(401);
   });
 });
 

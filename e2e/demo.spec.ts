@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { login } from './orqea-login';
 
 test('accueil → jeu demo → écran de résultat', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  await page.goto('/');
+  await login(page);
   await expect(page.getByRole('heading', { name: 'Interlude' })).toBeVisible();
 
   await page.getByRole('button', { name: /Demo/ }).click();

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { login } from './orqea-login';
 
 async function playDemoToVictory(page: Page): Promise<void> {
   for (let n = 1; n <= 9; n++) {
@@ -13,7 +14,7 @@ test.use({ timezoneId: 'Europe/Paris', locale: 'fr-FR' });
 test('onglet ouvert à travers minuit UTC : message, nouveau puzzle chargé, série conservée', async ({ page }) => {
   // 23:59:30 UTC le 9 décembre (00:59:30 le 10 à Paris).
   await page.clock.install({ time: new Date('2026-12-09T23:59:30Z') });
-  await page.goto('/');
+  await login(page);
   await expect(page.getByText(/2026-12-09/)).toBeVisible();
   await page.getByRole('button', { name: /Demo/ }).click();
   await expect(page.getByRole('timer')).toBeVisible();

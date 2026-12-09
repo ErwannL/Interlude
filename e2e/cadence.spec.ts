@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { login } from './orqea-login';
 
 test('Cadence : le jeu se charge et répond à un tap', async ({ page }) => {
-  await page.goto('/');
+  await login(page);
   await page.getByRole('button', { name: /Cadence/ }).click();
   const pad = page.locator('.cadence-pad');
   await expect(pad).toBeVisible();
