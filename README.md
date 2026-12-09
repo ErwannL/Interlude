@@ -11,7 +11,7 @@ npm ci
 npm run dev    # front seul (Vite) : mode invité
 ```
 
-Pour tester la connexion Orqea en local, construire puis lancer le serveur (voir « Serveur » ci-dessous).
+Pour tester la connexion Orqea en local, construire puis lancer le serveur (voir « Serveur » ci-dessous). Pour déployer, suivre le [Guide de mise en service](#guide-de-mise-en-service).
 
 ## Scripts
 
@@ -47,21 +47,7 @@ En CI, installer le navigateur avec `npx playwright install --with-deps chromium
 | `VITE_AGENTS_POLL_MS` | `10000` | Intervalle d'interrogation de `GET /api/agents` (500 à 300000 ms). |
 | `VITE_ORQEA_ORIGINS` | vide | Mode `iframe` uniquement : origines Orqea autorisées, séparées par des virgules. |
 
-**Serveur** (lues au démarrage, modèle dans `.env.example`) :
-
-| Variable | Rôle |
-|---|---|
-| `ORQEA_REVALIDATE_SECONDS` | Défaut `300`. Âge maximal de la dernière validation du jeton auprès d'Orqea (`/api/apps/interlude/me`, délai 5 s) avant de servir une route authentifiée ; `0` = à chaque requête. `401`/`403` : session et jeton scellé supprimés, réponse 401 `session_expired`. Erreur réseau, délai ou 5xx : **fail-open** (la requête est servie, avertissement journalisé sans jeton) pour que une panne d'Orqea ne coupe pas les jeux ; un jeton révoqué reste donc utilisable tant qu'Orqea est injoignable (au plus jusqu'à l'expiration de session de 12 h). |
-| `ORQEA_API_URL` | URL de base de l'API Orqea (obligatoire ; HTTPS exigé, `http` toléré seulement vers localhost/127.0.0.1/[::1]). |
-| `SESSION_SECRET` | Secret de scellement du jeton Orqea (obligatoire, 32 caractères minimum, ex. `openssl rand -hex 32`). |
-| `PORT` | Port publié sur `127.0.0.1` par `compose.yaml` (défaut 8787). Le serveur écoute sur `LISTEN_PORT` (défaut 8787) dans le conteneur. |
-| `HOST` | Adresse d'écoute (défaut `0.0.0.0`). |
-| `DB_PATH` | Chemin de la base SQLite (défaut `data/interlude.db`, `/data/interlude.db` dans Docker). |
-| `STATIC_DIR` | Dossier du front buildé (défaut `dist`). |
-| `COOKIE_SECURE` | Cookie `Secure` (défaut `true`) ; `false` uniquement en HTTP local. |
-| `FRAME_ANCESTORS` | Sources autorisées à embarquer Interlude (CSP `frame-ancestors`, défaut `'self'`). |
-| `TRUST_PROXY` | `true` derrière un reverse proxy de confiance (dernière entrée de `X-Forwarded-For`). |
-| `RATE_LIMIT_PER_MIN`, `USER_RATE_LIMIT_PER_MIN`, `SESSION_RATE_LIMIT_PER_MIN` | Limites par minute (par IP sur `/api`, par utilisateur, par IP sur `POST /api/session`) ; défauts 60, 60, 10. À ne relever que pour des tests. |
+**Serveur** (lues au démarrage, modèle dans `.env.example`) : liste exhaustive, avec défauts et provenance de chaque valeur, dans le [Guide de mise en service](#guide-de-mise-en-service) (étapes 3 à 5).
 
 ## Fonctionnement côté navigateur (mode `token`)
 
@@ -121,19 +107,48 @@ Planchers de plausibilité (`MIN_SOLVE_MS` dans `server/src/verify.ts`) :
 
 Limites assumées : le serveur ne peut pas prouver qu'un humain a joué. Les puzzles sont publics (graine du jour) : un script qui appelle `start`, résout avec le solveur, attend le plancher puis soumet sera accepté ; les erreurs Sprint et les coups de Pausa, Respire, Focus et Demo sont déclaratifs ; le temps inclut les pauses (onglet masqué) et se compte depuis la première ouverture du jeu ce jour-là. Le mode invité reste local et inchangé.
 
-## Mise en service (Docker Compose)
+## Guide de mise en service
 
-```bash
-cp .env.example .env
-# Éditer .env : ORQEA_API_URL, SESSION_SECRET (openssl rand -hex 32), COOKIE_SECURE, FRAME_ANCESTORS
-docker compose up -d --build
-curl http://127.0.0.1:8787/health   # {"ok":true}
-```
+Liste unique, à suivre dans l'ordre, par Erwann ou par l'agent Orqea. Aucun secret ne doit être écrit dans le dépôt : tout va dans `.env` (non versionné, modèle `.env.example`) ou dans les secrets du déploiement.
 
-- Le service `interlude` n'écoute que sur `127.0.0.1:${PORT:-8787}` : placer un reverse proxy TLS (Caddy, nginx, Traefik) devant, avec `TRUST_PROXY=true` et `COOKIE_SECURE=true`.
-- La base SQLite vit dans le volume `interlude-data` (`/data`) : à sauvegarder.
-- L'image (multi-stage, Node 22, utilisateur non root, `HEALTHCHECK` sur `/health`) est construite et sondée par le job `docker` de la CI.
-- Il n'y a plus de déploiement statique : le workflow GitHub Pages (`deploy.yml`) est désactivé sur push.
+1. **Prérequis** : un serveur avec Docker et Docker Compose v2, un nom de domaine public pour Interlude (ex. `interlude.example.com`) et un reverse proxy TLS (étape 6). Récupérer le dépôt, puis `cp .env.example .env`.
+2. **Côté Orqea d'abord** : l'agent Orqea réalise la checklist de la section « À créer côté Orqea » de [`CONTRAT_ORQEA.md`](CONTRAT_ORQEA.md#8-à-créer-côté-orqea-checklist-pour-lagent-orqea) (catalogue, portée `interlude`, routes `/api/apps/interlude/me` et `/agents`, droits d'accès, tuile, déploiement, variable `INTERLUDE_PUBLIC_URL`). Il en tire l'URL de l'API Orqea nécessaire à `ORQEA_API_URL`. Résumé des routes et du jeton : « Contrat Orqea (résumé) » plus bas.
+3. **Variables obligatoires** de `.env` (le serveur refuse de démarrer sans elles) :
+   - `ORQEA_API_URL` : URL de base de l'API Orqea, sans slash final. À demander à l'agent Orqea (même hôte que l'API d'Orqea). HTTPS exigé ; `http` toléré seulement vers `localhost`, `127.0.0.1` ou `[::1]`. Aucun défaut.
+   - `SESSION_SECRET` : secret de scellement du jeton Orqea (AES-256-GCM), 32 caractères minimum. Le générer une fois avec `openssl rand -hex 32` et le conserver (le changer rend les sessions existantes inutilisables : les utilisateurs rouvrent Interlude depuis Orqea). Aucun défaut ; `CHANGE_ME` est refusé.
+4. **Variables à vérifier** (facultatives, mais à régler pour la production) :
+   - `COOKIE_SECURE` : défaut `true`. Laisser `true` en production (HTTPS) ; `false` uniquement en HTTP local.
+   - `TRUST_PROXY` : défaut `false`. Mettre `true` derrière le reverse proxy (étape 6), qui doit écraser ou ajouter `X-Forwarded-For` ; sinon la limitation de débit voit l'IP du proxy.
+   - `FRAME_ANCESTORS` : défaut `'self'` (CSP `frame-ancestors`, jetons séparés par des espaces, caractères `A-Za-z0-9:/.*'_-` seulement). Interlude s'ouvre dans le même onglet, donc `'self'` suffit ; n'ajouter une origine (ex. `'self' https://app.orqea.example`) que pour un usage en iframe.
+   - `ORQEA_REVALIDATE_SECONDS` : défaut `300`. Âge maximal de la dernière validation du jeton auprès d'Orqea (`/api/apps/interlude/me`, délai 5 s) avant de servir une route authentifiée ; `0` = à chaque requête. `401`/`403` d'Orqea : session et jeton scellé supprimés, réponse 401 `session_expired`. Erreur réseau, délai ou 5xx : **fail-open** (requête servie, avertissement journalisé sans jeton), donc un jeton révoqué reste utilisable tant qu'Orqea est injoignable (au plus jusqu'à l'expiration de session de 12 h).
+   - `PORT` : défaut `8787`. Port publié sur `127.0.0.1` de l'hôte par `compose.yaml` (c'est celui que vise le reverse proxy).
+5. **Variables gérées par l'image ou réservées** (ne rien mettre dans `.env` pour un déploiement Compose standard) :
+   - `LISTEN_PORT` : défaut `8787`, port d'écoute dans le conteneur ; fixé à `8787` par `compose.yaml`.
+   - `HOST` : défaut `0.0.0.0`, adresse d'écoute.
+   - `DB_PATH` : défaut `data/interlude.db` hors Docker ; **forcé à `/data/interlude.db` par `compose.yaml` et l'image**, quelle que soit la valeur de `.env` (la valeur `./data/interlude.db` du modèle ne concerne que le lancement local sans Docker). Voir étape 7.
+   - `STATIC_DIR` : défaut `dist` ; `/app/dist` dans l'image.
+   - `RATE_LIMIT_PER_MIN` (défaut `60`, par IP sur `/api`), `USER_RATE_LIMIT_PER_MIN` (défaut `60`, par utilisateur connecté), `SESSION_RATE_LIMIT_PER_MIN` (défaut `10`, par IP sur `POST /api/session`) : à ne relever que pour des tests.
+   - Variables de **build du front** (préfixe `VITE_`, lues à la construction de l'image, absentes en production normale) : `VITE_ORQEA_MODE` (défaut `token` ; `iframe` = ancien pont `postMessage`, inactif par défaut), `VITE_AGENTS_POLL_MS` (défaut `10000`, 500 à 300000 ms, intervalle de `GET /api/agents`), `VITE_ORQEA_ORIGINS` (vide ; mode `iframe` uniquement, origines séparées par des virgules).
+6. **Reverse proxy TLS et HSTS** : le service n'écoute que sur `127.0.0.1:${PORT:-8787}`. Placer Caddy, nginx ou Traefik devant, avec `TRUST_PROXY=true` et `COOKIE_SECURE=true`, et poser `Strict-Transport-Security: max-age=31536000; includeSubDomains` au proxy (c'est lui qui termine TLS). Exemples Caddy et nginx : [Reverse proxy et en-têtes de sécurité](#reverse-proxy-et-en-têtes-de-sécurité). Ne pas ajouter de second `Content-Security-Policy` au proxy.
+7. **Base de données et sauvegardes** : SQLite (`node:sqlite`, mode WAL) dans le volume Docker `interlude-data`, monté sur `/data` (fichier `/data/interlude.db`, plus `-wal` et `-shm` à côté). Le dossier est créé au démarrage. Le conteneur est en lecture seule hors `/data` et `/tmp`. À sauvegarder régulièrement (cron quotidien conseillé), **sans copier le fichier à chaud** : utiliser une copie cohérente.
+   ```bash
+   docker compose exec interlude node --disable-warning=ExperimentalWarning -e \
+     "new (require('node:sqlite').DatabaseSync)('/data/interlude.db').exec(\"VACUUM INTO '/tmp/backup.db'\")"
+   docker compose cp interlude:/tmp/backup.db "./interlude-$(date +%F).db"
+   ```
+   Restauration : `docker compose down`, remplacer `interlude.db` dans le volume (supprimer les éventuels `-wal` et `-shm`), `docker compose up -d`. Alternative : arrêter le service et archiver le volume entier.
+8. **Démarrer** : `docker compose up -d --build`. L'image (multi-stage, Node 22, utilisateur non root, `HEALTHCHECK` sur `/health`) est construite et sondée par le job `docker` de la CI. Il n'y a plus de déploiement statique : le workflow GitHub Pages (`deploy.yml`) est désactivé sur push.
+9. **Relier Orqea** : une fois l'URL publique en HTTPS joignable, l'agent Orqea renseigne `INTERLUDE_PUBLIC_URL` (côté Orqea) avec cette URL et redémarre Orqea.
+10. **Checklist de vérification finale** (cocher chaque ligne) :
+    - [ ] Healthcheck : `curl http://127.0.0.1:8787/health` renvoie `{"ok":true}`, idem en HTTPS via le domaine public, et `docker compose ps` indique `healthy`.
+    - [ ] En-têtes : la réponse HTTPS porte `Strict-Transport-Security` (proxy) et `Content-Security-Policy` (application).
+    - [ ] Connexion par jeton de fragment : depuis Orqea, ouvrir la tuile Interlude ; l'URL arrive en `#orqea_token=…`, le jeton disparaît aussitôt de la barre d'adresse et l'en-tête affiche « Connecté via Orqea : <nom> » (sans nouvelle connexion).
+    - [ ] Un jeu joué : ouvrir un jeu, le terminer, voir l'écran de résultat ; la réponse de `POST /api/results` n'est pas un refus 422.
+    - [ ] Classement visible : l'écran Équipe affiche le résultat du joueur dans le classement du jour (ajouter un second compte Orqea du même tableau pour voir l'équipe).
+    - [ ] Overlay agents : lancer un agent dans Orqea, la progression apparaît ; une tâche terminée déclenche un toast.
+    - [ ] Persistance : `docker compose restart interlude`, rouvrir Interlude, le résultat et la série sont toujours là ; une première sauvegarde (étape 7) a été réalisée.
+
+Dépannage rapide : le conteneur s'arrête au démarrage avec `SESSION_SECRET manquant ou trop court` ou `ORQEA_API_URL manquant ou invalide` si l'étape 3 est incomplète ; `FRAME_ANCESTORS invalide` si la liste contient un caractère interdit ; 401 `session_expired` à répétition : jeton révoqué ou lien refait depuis un autre appareil, rouvrir Interlude depuis Orqea.
 
 ### Reverse proxy et en-têtes de sécurité
 
