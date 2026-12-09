@@ -103,10 +103,10 @@ Interlude est l'espace de mini-jeux d'Orqea : *« Détendez-vous pendant que vos
 
 | Nom | Type | Principe |
 |---|---|---|
-| Pausa | Logique de placement | Installer des pupitres d'orchestre sur une grille : un par ligne, colonne et section, jamais voisins, avec des sièges à chiffre qui comptent les pupitres voisins |
-| Respire | Chemin | Tracer un souffle par des repères numérotés en un seul chemin qui couvre la grille, tout droit sur les pauses, en virage sur les virages |
-| Entracte | Binaire | Remplir la grille de deux notes (♩ ♪) sans trois identiques alignés, selon le nombre de ♩ affiché en bordure de chaque ligne et colonne |
-| Sidequest | Mots | Trouver un mot caché en huit essais, avec une température alphabétique (brûlant à glacial) et une direction avant/après |
+| Pausa | Logique de placement | Placer des pièces sur une grille selon des contraintes de lignes, colonnes et zones |
+| Respire | Chemin | Relier des points numérotés en un seul tracé qui couvre toute la grille |
+| Entracte | Binaire | Remplir la grille de deux symboles sans trois identiques alignés |
+| Sidequest | Mots | Trouver un mot caché en un nombre d'essais limité, avec des indices de proximité |
 | Sprint | Tri rapide | Ranger des cartes de tâches dans la bonne colonne du kanban le plus vite possible |
 | Relais | Mots en chaîne | Passer d'un mot à un autre en changeant une lettre à la fois |
 | Focus | Mémoire | Retrouver des paires de cartes dans un minimum de coups |
