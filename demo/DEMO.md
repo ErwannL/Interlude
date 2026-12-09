@@ -33,6 +33,7 @@ La vidéo suit le parcours dans l'ordre : écran sans session, arrivée depuis O
 |---|---|
 | `sans-session`, `sans-session-pleine-page` | Écran « Interlude s'ouvre depuis Orqea » (carte 270) : visiteur sans session, nom, une phrase, bouton « Ouvrir Orqea », liens légaux ; aucun jeu, aucune présentation |
 | `sans-session-confidentialite` | Page légale lisible sans session |
+| `notice-premiere-connexion` | Notice d'information de première connexion (après l'échange du jeton par l'écran sans session) |
 | `arrivee-orqea-accueil` | Arrivée par `#orqea_token=…` : « Connecté via Orqea », nom et équipe venus d'Orqea, liste des jeux, overlay de progression des agents |
 | `jeu-<jeu>-initial` | Écran de départ de chacun des 8 jeux : Pausa, Respire, Entracte, Sidequest, Sprint, Relais, Focus, Cadence |
 | `jeu-<jeu>-en-cours` | Partie en cours, résolue pas à pas par le solveur |

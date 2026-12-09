@@ -5,7 +5,7 @@
 import { mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { control, registerUser } from '../e2e/orqea-login';
+import { acceptNotice, control, registerUser } from '../e2e/orqea-login';
 import { createRng, dailySeed, dayKey } from '../src/core/seed';
 import { beatTimes, generate as genCadence } from '../src/games/cadence/logic';
 import { generate as genEntracte, solveOne } from '../src/games/entracte/logic';
@@ -372,6 +372,8 @@ test('parcours guidé d’Interlude (vidéo + captures)', async ({ browser, requ
   // Orqea ouvre Interlude par un chargement complet de la nouvelle URL (le fragment seul ne recharge pas).
   await page.goto('about:blank');
   await page.goto(`/#orqea_token=${alice.token}`);
+  await shot(page, 'notice-premiere-connexion');
+  await acceptNotice(page);
   await expect(page.getByText('Connecté via Orqea : Alice Martin')).toBeVisible();
   await expect(page.getByRole('button', { name: /Pausa/ })).toBeVisible();
   await page.getByText('À propos d’Interlude').click(); // présentation des jeux : derrière la session seulement
@@ -446,6 +448,7 @@ async function challengeRecipient(browser: Browser, token: string, link: string)
   const ctx = await browser.newContext({ baseURL: BASE, viewport: VIEWPORT, locale: 'fr-FR' });
   const p = await ctx.newPage();
   await p.goto(`/#orqea_token=${token}`);
+  await acceptNotice(p);
   await expect(p.getByText('Connecté via Orqea : Bob Durand')).toBeVisible();
   await p.goto(link);
   await p.reload();
