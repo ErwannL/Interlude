@@ -1,8 +1,8 @@
 /** Icônes SVG originales (24x24, trait currentColor), une par jeu. Contenu statique et sûr. */
 
 const ICONS: Readonly<Record<string, string>> = {
-  // Pausa : grille avec pièces posées
-  pausa: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 3v18M3 12h18"/><circle cx="7.5" cy="7.5" r="1.6" fill="currentColor"/><circle cx="16.5" cy="16.5" r="1.6" fill="currentColor"/>',
+  // Pausa : pupitre (trépied et portée)
+  pausa: '<path d="M5 4h14v9H5zM8 7.5h8M8 10h8"/><path d="M12 13v5M12 18l-4 3M12 18l4 3"/>',
   // Respire : tracé continu
   respire: '<path d="M4 18c0-6 6-2 6-8s6 0 6-5M16 5l4 1M16 5l1 4"/><circle cx="4" cy="18" r="1.5" fill="currentColor"/>',
   // Entracte : deux symboles, soleil et lune

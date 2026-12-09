@@ -4,7 +4,7 @@ import { LEAD_IN, beatTimes, timingFor, type CadencePuzzle } from '../../src/gam
 import { solveOne, type EntractePuzzle } from '../../src/games/entracte/logic.js';
 import { solveOne as solveEsquisse, type EsquissePuzzle } from '../../src/games/esquisse/logic.js';
 import type { FocusPuzzle } from '../../src/games/focus/logic.js';
-import { findConflicts, type PausaPuzzle } from '../../src/games/pausa/logic.js';
+import { solveOne as solvePausaOne, type PausaPuzzle } from '../../src/games/pausa/logic.js';
 import { ACCEPTED } from '../../src/games/relais/accepted.js';
 import { validateStep, type RelaisPuzzle } from '../../src/games/relais/logic.js';
 import { solveOne as solvePasserellesOne, type PasserellesPuzzle } from '../../src/games/passerelles/logic.js';
@@ -13,18 +13,9 @@ import type { SidequestPuzzle } from '../../src/games/sidequest/logic.js';
 import { COLUMNS, type SprintPuzzle } from '../../src/games/sprint/logic.js';
 
 function solvePausa(p: PausaPuzzle): { clicks: number[] } {
-  const pieces: number[] = [];
-  const rec = (row: number): boolean => {
-    if (row === p.size) return true;
-    for (let c = 0; c < p.size; c++) {
-      pieces.push(row * p.size + c);
-      if (findConflicts(p, pieces).size === 0 && rec(row + 1)) return true;
-      pieces.pop();
-    }
-    return false;
-  };
-  if (!rec(0)) throw new Error('pausa : aucune solution');
-  // Deux clics par pièce : vide -> croix -> pièce.
+  const pieces = solvePausaOne(p);
+  if (!pieces) throw new Error('pausa : aucune solution');
+  // Deux clics par pupitre : vide -> croix -> pupitre.
   return { clicks: pieces.flatMap((i) => [i, i]) };
 }
 

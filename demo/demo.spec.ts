@@ -14,7 +14,7 @@ import { generate as genEntracte, solveOne } from '../src/games/entracte/logic';
 import { generate as genEsquisse, solveOne as solveEsquisse } from '../src/games/esquisse/logic';
 import { generate as genFocus } from '../src/games/focus/logic';
 import { edgesOf, generate as genPasserelles, solveOne as solvePasserelles } from '../src/games/passerelles/logic';
-import { generate as genPausa, type PausaPuzzle } from '../src/games/pausa/logic';
+import { generate as genPausa, solveOne as solvePausaOne, type PausaPuzzle } from '../src/games/pausa/logic';
 import { differsByOneLetter, generate as genRelais } from '../src/games/relais/logic';
 import { ACCEPTED } from '../src/games/relais/accepted';
 import { generate as genRespire, isSolved as respireSolved, neighbors, type RespirePuzzle } from '../src/games/respire/logic';
@@ -71,28 +71,9 @@ async function backHome(page: Page): Promise<void> {
 // --- Solveurs (pas de solution en dur : tout vient de la graine du jour) ------------------------
 
 function solvePausa(p: PausaPuzzle): number[] {
-  const { size, zones } = p;
-  const cols: number[] = [];
-  const usedCol = new Set<number>();
-  const usedZone = new Set<number>();
-  const rec = (r: number): boolean => {
-    if (r === size) return true;
-    for (let c = 0; c < size; c++) {
-      const prev = cols[r - 1];
-      if (prev !== undefined && Math.abs(c - prev) <= 1) continue;
-      const z = zones[r * size + c] as number;
-      if (usedCol.has(c) || usedZone.has(z)) continue;
-      cols[r] = c;
-      usedCol.add(c);
-      usedZone.add(z);
-      if (rec(r + 1)) return true;
-      usedCol.delete(c);
-      usedZone.delete(z);
-    }
-    return false;
-  };
-  if (!rec(0)) throw new Error('Pausa : aucune solution');
-  return cols.map((c, r) => r * size + c);
+  const pieces = solvePausaOne(p);
+  if (!pieces) throw new Error('Pausa : aucune solution');
+  return pieces;
 }
 
 function solveRespire(p: RespirePuzzle): number[] {
@@ -182,7 +163,7 @@ const GAMES: { id: string; label: RegExp; play: Play }[] = [
         if (k === cells.length - 1) await until(page, openedAt, MIN_SOLVE_MS.pausa);
         const cell = page.locator('.pausa-cell').nth(i);
         await cell.click(); // croix
-        await cell.click(); // pause
+        await cell.click(); // pupitre
         await beat(page, 350);
         if (k === 3) await shot(page, `${name}-en-cours`);
       }

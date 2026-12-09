@@ -43,7 +43,7 @@ export interface GameMeta {
 
 /** Description d'une ligne par jeu (présentation de l'accueil, derrière la session). Le jeu de démonstration n'y figure pas. */
 export const GAME_BLURBS: Readonly<Record<string, string>> = {
-  pausa: 'Placez des pièces sur une grille selon les contraintes de lignes, colonnes et zones.',
+  pausa: 'Installez les pupitres de l’orchestre : un par ligne, colonne et section, jamais voisins, selon les chiffres des sièges.',
   respire: 'Reliez des points numérotés en un seul tracé qui couvre toute la grille.',
   entracte: 'Remplissez la grille de deux symboles sans jamais en aligner trois identiques.',
   sidequest: 'Trouvez le mot caché en un nombre d’essais limité, guidé par des indices de proximité.',

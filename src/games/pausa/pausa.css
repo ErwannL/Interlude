@@ -58,3 +58,15 @@
 }
 .pausa-help { color: var(--muted); font-size: 0.95rem; }
 .pausa-status { min-height: 1.5rem; font-weight: 600; }
+/* Sièges (cases-repères) : le chiffre compte les pupitres voisins ; on n'y pose rien. */
+.pausa-cell.clue { cursor: default; box-shadow: inset 0 0 0 2px rgb(0 0 0 / 0.18); }
+.pausa-cell .seat {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: clamp(1.1rem, 5vw, 1.7rem);
+}
+.pausa-cell.clue .seat::before { content: '♪'; font-size: 0.45em; margin-right: 0.15em; opacity: 0.7; }
