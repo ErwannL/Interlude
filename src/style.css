@@ -52,7 +52,7 @@ main.lever > :nth-child(n + 6) { animation-delay: 200ms; }
 /* Le programme : une ligne par mouvement, numérotée en chiffres romains. */
 .game-list { list-style: none; padding: 0; margin: 0; counter-reset: mv; border-top: 1px solid var(--rule); }
 .game-list li { counter-increment: mv; border-bottom: 1px solid var(--hair); }
-.game-card {
+.btn.game-card {
   display: grid; grid-template-columns: 2.4rem 2.1rem minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-3);
   width: 100%; text-align: left; background: transparent; border: 0; border-radius: 0; box-shadow: none;
   padding: 0.8rem 0.5rem; min-height: 3.75rem; color: var(--fg); position: relative;
@@ -63,7 +63,7 @@ main.lever > :nth-child(n + 6) { animation-delay: 200ms; }
 .game-name { font-family: var(--display); font-size: 1.35rem; font-weight: 560; }
 .game-genre { font-size: 0.74rem; font-variant-caps: all-small-caps; letter-spacing: 0.16em; color: var(--muted); font-weight: 600; text-transform: lowercase; }
 .game-card .done { color: var(--ok); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.game-card:hover, .game-card:focus-visible {
+.btn.game-card:hover, .btn.game-card:focus-visible {
   background: linear-gradient(90deg, var(--raise), transparent 92%); box-shadow: inset 3px 0 0 var(--mv, var(--accent)), 0 8px 18px -10px rgb(0 0 0 / 0.7);
   border-color: transparent;
 }
