@@ -8,6 +8,7 @@ import { playEntracteToVictory } from './play-entracte';
 import { createRng, dailySeed, dayKey } from '../src/core/seed';
 import { COLUMNS, generate as generateSprint } from '../src/games/sprint/logic';
 import { sidequestGame } from '../src/games/sidequest';
+import { MAX_TRIES as SIDEQUEST_TRIES } from '../src/games/sidequest/logic';
 import { ACCEPTED as SIDEQUEST_WORDS } from '../src/games/sidequest/words';
 import { ACCEPTED as RELAIS_WORDS } from '../src/games/relais/accepted';
 import { differsByOneLetter } from '../src/games/relais/logic';
@@ -112,7 +113,7 @@ for (const theme of THEMES) {
         test.setTimeout(90_000);
         await login(page);
         await open(page, 'Sidequest');
-        for (const w of sidequestGuesses(6)) await guess(page, w);
+        for (const w of sidequestGuesses(SIDEQUEST_TRIES)) await guess(page, w);
         await expect(page.locator('.sq-msg')).toContainText('Perdu');
         await audit(page, 'Sidequest, partie perdue');
         await expect(page.getByRole('heading', { name: /Raté/ })).toBeVisible({ timeout: 10_000 });
@@ -347,7 +348,7 @@ test.describe('titre du document', () => {
     test.setTimeout(90_000);
     await login(page);
     await open(page, 'Sidequest');
-    for (const w of sidequestGuesses(6)) await guess(page, w);
+    for (const w of sidequestGuesses(SIDEQUEST_TRIES)) await guess(page, w);
     await expect(page.getByRole('heading', { name: /Raté/ })).toBeVisible({ timeout: 10_000 });
     await expect(page).toHaveTitle('Raté Sidequest · Interlude');
     await page.goto('/#/defi/invalide!');

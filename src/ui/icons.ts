@@ -3,14 +3,14 @@
 const W = '<g fill="currentColor" fill-opacity=".2" stroke="none">';
 
 const ICONS: Readonly<Record<string, string>> = {
-  // I. Pausa : une grille tracée à la main, deux pièces posées
-  pausa: `${W}<path d="M3.4 3.2l17.3.3-.4 17.2-17.1-.2z"/></g><path d="M3.3 3.4c5.8-.5 11.6-.3 17.4 0 .4 5.8.2 11.5-.1 17.3-5.7.4-11.5.3-17.2.1-.3-5.8-.4-11.6-.1-17.4z"/><path d="M12.2 3.2c-.2 5.9.1 11.8-.1 17.7M3.2 11.8c5.9.3 11.8.1 17.7.3"/><circle cx="7.6" cy="7.5" r="1.9" fill="currentColor"/><path d="M15.2 15.1l2.8 2.9m0-2.9l-2.8 2.9"/>`,
+  // I. Pausa : le pupitre, sa partition et son trépied
+  pausa: `${W}<path d="M4.6 3.8l14.9.3-.3 9.2-14.7-.2z"/></g><path d="M4.5 4c4.9-.4 9.9-.3 14.9 0 .2 3 .2 6-.1 9.1-4.9.3-9.8.3-14.7 0-.3-3-.3-6.1-.1-9.1z"/><path d="M7.4 7.2c3 .2 6.1.2 9.2 0M7.3 9.8c3.1-.2 6.2-.1 9.3 0"/><path d="M12 13.3c-.1 1.8.1 3.6 0 5.2M12 18.4c-1.3 1-2.6 2-3.9 3M12 18.4c1.2 1.1 2.6 2.1 3.8 3"/><circle cx="9.6" cy="7.2" r=".9" fill="currentColor"/>`,
   // II. Respire : un souffle, un seul trait
   respire: `<path d="M3.5 17.6c2.4-4.6 5.1-.3 7.2-4.3 2-3.9-1.9-5.2 .3-8.2 1.7-2.2 5.4-1.4 5.6 1.6.2 3.1-3.8 3.4-2.3 6.4 1.2 2.4 4.9 2 6.1-.4"/><circle cx="3.8" cy="17.8" r="1.7" fill="currentColor"/><path d="M19.3 12.4l1.4-.1-.7-1.3"/>`,
-  // III. Entracte : le soleil et la lune, deux symboles
-  entracte: `${W}<circle cx="8.2" cy="8" r="4"/></g><path d="M8.1 3.9c2.3-.1 4.2 1.7 4.2 4.1 0 2.3-1.8 4.1-4.1 4.2-2.3 0-4.2-1.8-4.2-4.1 0-2.3 1.9-4.2 4.1-4.2z"/><path d="M8 1.2v1.3M2.1 8H.9M13.9 4.1l-.9.9M2.6 3.7l.9.9"/><path d="M20.8 15.9c-4.3 2.2-9.1-.9-8.8-5.3 1.9 2.7 5.2 3.2 8.8 5.3zm0 0c-.9 2.9-3.9 5-7 4.5-3.3-.5-5.1-3.7-4.6-6.4"/>`,
-  // IV. Sidequest : la loupe du chercheur
-  sidequest: `${W}<circle cx="10.2" cy="10.4" r="6.3"/></g><path d="M10.3 4.1c3.4-.1 6.2 2.7 6.2 6.1 0 3.5-2.7 6.3-6.1 6.4-3.5 0-6.4-2.7-6.4-6.2 0-3.4 2.8-6.3 6.3-6.3z"/><path d="M14.9 15.1c2 1.8 4 3.8 5.9 5.9"/><path d="M7.6 8.4c.8-1.4 2-1.9 3.2-1.8"/>`,
+  // III. Entracte : deux notes, noire et croche
+  entracte: `<ellipse cx="6.6" cy="17.2" rx="2.7" ry="2.1" fill="currentColor" transform="rotate(-18 6.6 17.2)"/><path d="M9.2 16.5c.1-3.8-.1-7.6.1-11.2"/><ellipse cx="16.2" cy="19" rx="2.7" ry="2.1" fill="currentColor" transform="rotate(-18 16.2 19)"/><path d="M18.8 18.3c0-4.2.1-7.4-.1-10.6 1.1.3 2.3 1.2 3 2.3M9.3 5.4c3.2-.8 6.4-1.5 9.4-2.3"/>`,
+  // IV. Sidequest : le thermomètre de la température alphabétique
+  sidequest: `${W}<path d="M10.1 14.8c-1.2.9-1.8 2-1.7 3.4.2 2 1.9 3.4 3.7 3.3 2-.1 3.5-1.6 3.4-3.6 0-1.3-.7-2.3-1.7-3.1z"/></g><path d="M10 14.6c.1-3.2-.1-6.4.1-9.4 0-1.2 1-2.1 2-2.1s2 .9 2 2.1c.2 3 0 6.2.1 9.4 1.2.8 1.9 1.9 1.9 3.3 0 2.2-1.8 3.9-4 3.9s-4-1.7-4-3.9c0-1.4.7-2.5 1.9-3.3z"/><path d="M12 9.2v8.6M16.6 6.4h2M16.6 9.5h1.4M16.6 12.6h2"/><circle cx="12" cy="18.2" r="1.3" fill="currentColor"/>`,
   // V. Sprint : trois colonnes inégales, un kanban qui penche
   sprint: `${W}<path d="M3.4 4.3h4.6v15.3H3.4zM9.7 4.3h4.6v9.4H9.7zM16 4.3h4.6v12.2H16z"/></g><path d="M3.3 4.4c1.6-.2 3.2-.1 4.9 0 .1 5 .1 10.2 0 15.2-1.6.1-3.2.2-4.8 0-.2-5.1-.2-10.1-.1-15.2zM9.6 4.3c1.6-.2 3.3-.2 4.9 0 .1 3.1.1 6.2 0 9.4-1.6.2-3.3.2-4.9 0-.1-3.1-.1-6.2 0-9.4zM15.9 4.4c1.6-.1 3.3-.2 4.9 0 .1 4 .1 8-.1 12.1-1.6.2-3.2.1-4.8 0-.1-4-.1-8 0-12.1z"/>`,
   // VI. Relais : deux maillons qui s'enlacent

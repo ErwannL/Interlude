@@ -20,7 +20,7 @@ export async function playEntracteToVictory(page: Page, opts: { day?: string; op
   await expect(cells).toHaveCount(puzzle.size * puzzle.size);
   for (let i = 0; i < solution.length; i++) {
     if (puzzle.cells[i] !== -1) continue;
-    // Vide -> ☀ (1 clic) -> ☾ (2 clics).
+    // Vide -> ♩ (1 clic) -> ♪ (2 clics).
     const clicks = solution[i] === 0 ? 1 : 2;
     // Vrais clics (y compris à 360 px) : le panneau des agents est dans le flux, sous la grille, et ne la recouvre pas.
     for (let c = 0; c < clicks; c++) await cells.nth(i).click();

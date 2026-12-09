@@ -2,7 +2,9 @@
 import { describe, expect, it } from 'vitest';
 import { createProgressSession } from '../../core/session';
 import { sidequestGame } from './index';
-import { score } from './logic';
+import { MAX_TRIES } from './logic';
+
+const FAILS = ['ECOLE', 'VILLE', 'ROUTE', 'PLAGE', 'LIVRE', 'NUAGE', 'MERCI', 'ZEBRE'];
 
 function setup(target: string, resume?: unknown) {
   const root = document.createElement('div');
@@ -27,12 +29,6 @@ function setup(target: string, resume?: unknown) {
   };
   return { root, calls, input, msg, guess };
 }
-
-describe('score (doublons)', () => {
-  it('ALLEE contre SALLE', () => {
-    expect(score('ALLEE', 'SALLE')).toEqual(['ailleurs', 'ailleurs', 'place', 'absente', 'place']);
-  });
-});
 
 describe('session : failed collant', () => {
   it('un snapshot ultérieur ne réécrit pas failed', () => {
@@ -62,6 +58,11 @@ describe('sidequest mount', () => {
     expect(t.calls.move).toBe(1);
     expect(t.calls.states).toEqual([{ guesses: ['ECOLE'] }]);
     expect(t.root.querySelectorAll('.sq-history > li:not(.sq-empty)')).toHaveLength(1);
+    // pas de lettres colorées : une température et une direction
+    expect(t.root.querySelector('.sq-temp .sq-name')?.textContent).toMatch(/brûlant|chaud|tiède|froid|glacial/);
+    expect(t.root.querySelector('.sq-dir')?.textContent).toMatch(/après|avant/);
+    expect(t.root.querySelector('.sq-bounds')?.textContent).toContain('ECOLE');
+    expect(t.root.querySelector('.sq-history .sq-sr')?.textContent).toContain('Température');
     expect(t.calls.solved).toBe(0);
     expect(t.calls.failed).toBe(0);
   });
@@ -76,10 +77,10 @@ describe('sidequest mount', () => {
     expect(t.calls.move).toBe(1);
   });
 
-  it('6 échecs : onFailed, mot révélé, pas onSolved', () => {
+  it('essais épuisés : onFailed, mot révélé, pas onSolved', () => {
     const t = setup('TABLE');
-    for (const w of ['ECOLE', 'VILLE', 'ROUTE', 'PLAGE', 'LIVRE', 'NUAGE']) t.guess(w);
-    expect(t.calls.move).toBe(6);
+    for (const w of FAILS) t.guess(w);
+    expect(t.calls.move).toBe(MAX_TRIES);
     expect(t.calls.failed).toBe(1);
     expect(t.calls.solved).toBe(0);
     expect(t.msg.textContent).toContain('TABLE');
@@ -102,8 +103,8 @@ describe('sidequest mount', () => {
     expect(t.input.disabled).toBe(true);
   });
 
-  it('reprise de 6 échecs : onFailed notifié', () => {
-    const t = setup('TABLE', { guesses: ['ECOLE', 'VILLE', 'ROUTE', 'PLAGE', 'LIVRE', 'NUAGE'] });
+  it('reprise d’essais épuisés : onFailed notifié', () => {
+    const t = setup('TABLE', { guesses: FAILS });
     expect(t.calls.failed).toBe(1);
     expect(t.calls.solved).toBe(0);
     expect(t.msg.textContent).toContain('TABLE');

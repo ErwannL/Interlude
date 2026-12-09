@@ -209,3 +209,12 @@ main:focus-visible { outline: none; }
 /* Cases de jeu : mêmes velours et filets que les boutons, sans leurs marges. */
 .respire-cell, .entracte-cell { font: inherit; font-weight: 600; color: var(--fg); background: linear-gradient(160deg, var(--raise), var(--card)); border: 1px solid var(--border); border-radius: 0.3rem; box-shadow: inset 0 1px 0 var(--glint), 0 2px 4px rgb(0 0 0 / 0.3); }
 .entracte-cell[data-fixed='true'] { background: var(--bg); }
+
+/* Jeux remaniés (Pausa : sièges, Entracte : portée, Respire : pauses et virages, Sidequest : température) */
+.stage .sq-cell, .stage .sq-temp { border-radius: 0.3rem; border-color: var(--border); box-shadow: inset 0 1px 0 var(--glint); background-color: var(--raise); }
+.stage .sq-temp.b0, .stage .sq-temp.found, .stage .sq-cell.place { background-color: var(--accent); }
+.stage .sq-input { border-radius: var(--radius); }
+.pausa-cell.clue { box-shadow: inset 0 0 0 2px rgb(0 0 0 / 0.3), inset 0 1px 6px rgb(0 0 0 / 0.35); }
+.pausa-cell.clue .seat::before { color: var(--accent); opacity: 1; }
+.entracte-clue { font-family: var(--display); font-style: italic; color: var(--muted); }
+.respire-kind { color: inherit; }

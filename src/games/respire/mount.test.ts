@@ -132,3 +132,26 @@ describe('mount Respire', () => {
     expect(container.childElementCount).toBe(0);
   });
 });
+
+describe('mount Respire : pauses et virages', () => {
+  // 3x3 : repères 1 (haut gauche) et 2 (bas droite) ; la case du haut au milieu est une pause.
+  const withPause: RespirePuzzle = { size: 3, numbers: [1, 0, 0, 0, 0, 0, 0, 0, 2], kinds: [0, 1, 0, 0, 0, 0, 0, 0, 0] };
+
+  it('affiche la contrainte, la décrit et refuse de tourner sur une pause', () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const cb = { onMove: vi.fn(), onSolved: vi.fn(), onState: vi.fn() };
+    respireGame.mount(container, withPause, cb);
+    const cell = (i: number) => container.querySelectorAll<HTMLButtonElement>('.respire-cell')[i] as HTMLButtonElement;
+    expect(cell(1).querySelector('.respire-kind-pause')?.textContent).toBe('⏸');
+    expect(cell(1).getAttribute('aria-label')).toContain('pause');
+    cell(0).click();
+    cell(1).click();
+    cell(4).click(); // tourne sur la pause : refusé
+    expect(container.querySelector('[role="status"]')?.textContent).toContain('pause');
+    expect(cb.onState).toHaveBeenLastCalledWith(expect.objectContaining({ path: [0, 1] }));
+    cell(2).click(); // tout droit
+    expect(cb.onState).toHaveBeenLastCalledWith(expect.objectContaining({ path: [0, 1, 2] }));
+    container.remove();
+  });
+});

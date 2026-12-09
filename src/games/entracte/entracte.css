@@ -1,9 +1,14 @@
+.entracte-board { --clue-w: 2.4rem; width: min(100%, 28.5rem); margin: 1rem auto; }
+.entracte-colclues { display: flex; gap: clamp(0.2rem, 1.2vw, 0.4rem); padding-left: calc(var(--clue-w) + clamp(0.2rem, 1.2vw, 0.4rem)); }
+.entracte-colclues > span { flex: 1 1 0; min-width: 0; }
+.entracte-clue { display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.9rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.entracte-row > .entracte-clue { flex: 0 0 var(--clue-w); }
+.entracte-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; margin: 0; }
 .entracte-grid {
   display: flex;
   flex-direction: column;
   gap: clamp(0.2rem, 1.2vw, 0.4rem);
-  width: min(100%, 26rem);
-  margin: 1rem auto;
+  width: 100%;
 }
 .entracte-cell {
   aspect-ratio: 1;
