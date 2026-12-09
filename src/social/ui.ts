@@ -1,6 +1,7 @@
 /** Écrans sociaux : équipe, bloc de résultat, défis. La logique métier reste dans les autres fichiers. */
 
 import type { AnyGame } from '../core/game';
+import { DAY_CHANGED_MESSAGE, isNoStartError, isStaleDay } from '../core/day-change';
 import { copyText } from '../core/result';
 import { createRng, dailySeed } from '../core/seed';
 import { loadProgress } from '../core/storage';
@@ -110,14 +111,24 @@ export function resultSocialBlock(
   status.setAttribute('aria-live', 'polite');
   box.append(board, streakEl);
 
+  /** Puzzle du jour changé (minuit UTC passé onglet ouvert) : message clair et rechargement sur le nouveau jour. */
+  const showDayChanged = (): void => {
+    const reload = button('Charger le nouveau puzzle', true);
+    reload.addEventListener('click', () => location.reload());
+    board.replaceChildren(el('p', { role: 'alert' }, DAY_CHANGED_MESSAGE), reload);
+  };
+
   void (async () => {
+    // Le jour UTC a changé depuis le chargement : le résultat ne peut plus être soumis pour le puzzle du jour.
+    if (isStaleDay(ctx.today)) return showDayChanged();
     try {
       await backend.submitResult({ gameId: game.id, date: ctx.today, ...result, player: me });
       const [entries, streaks] = await Promise.all([backend.getLeaderboard(game.id, ctx.today), backend.getStreaks()]);
       board.replaceChildren(leaderboardList(entries, me));
       streakEl.textContent = `Série : ${streaks.current} jour(s) · meilleure : ${streaks.best}`;
-    } catch {
-      board.replaceChildren(el('p', { className: 'muted' }, 'Classement indisponible.'));
+    } catch (e) {
+      if (isNoStartError(e) || isStaleDay(ctx.today)) showDayChanged();
+      else board.replaceChildren(el('p', { className: 'muted' }, 'Classement indisponible.'));
     }
   })();
 
