@@ -157,3 +157,32 @@ test('défis paginés : 20 affichés, « Voir plus » charge la suite (serveur r
   await expect(items).toHaveCount(25);
   await expect(more).toBeHidden();
 });
+
+test('mode connecté : refus serveur 422 no_start affiche l’alerte et le bouton de rechargement', async ({
+  page,
+  request,
+}) => {
+  const { token } = await registerUser(request, 'Bob Durand');
+  await control(request, '/agents', { tasks: [], done: [] });
+  let posts = 0;
+  await page.route('**/api/results', async (route) => {
+    posts += 1;
+    await route.fulfill({
+      status: 422,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: 'no_start' }),
+    });
+  });
+
+  await page.goto(`/#orqea_token=${token}`);
+  await expect(page.getByText('Connecté via Orqea : Bob Durand')).toBeVisible();
+  await page.getByRole('button', { name: /Demo/ }).click();
+  await expect(page.getByRole('timer')).toBeVisible();
+  await playDemoToVictory(page);
+  await expect(page.getByRole('heading', { name: /Bravo/ })).toBeVisible();
+
+  await expect(page.getByRole('alert').filter({ hasText: 'Le puzzle du jour a changé' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Charger le nouveau puzzle' })).toBeVisible();
+  expect(posts).toBe(1);
+  await expect(page.getByText('Classement indisponible.')).toHaveCount(0);
+});
