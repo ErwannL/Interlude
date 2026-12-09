@@ -30,16 +30,18 @@ a:hover { text-decoration-thickness: 2px; }
 .kicker b { color: var(--accent); font-weight: 700; }
 
 /* Lever de rideau : un voile de velours se lève (il ne capte aucun clic) et les éléments montent doucement, l'un après l'autre.
-   L'opacité des contenus n'est jamais animée (contraste constant) ; le tout est désactivé sous prefers-reduced-motion. */
+   L'opacité des contenus n'est jamais animée (contraste constant) ; le tout n'existe que hors prefers-reduced-motion (sinon le voile resterait opaque à l'écran). */
 @keyframes voile { from { opacity: 1; } to { opacity: 0; } }
 @keyframes lever { from { transform: translateY(0.6rem); } to { transform: none; } }
-main.lever::before { content: ''; position: fixed; inset: 0; z-index: 40; pointer-events: none; background: radial-gradient(ellipse 90% 70% at 50% 0%, var(--raise), var(--bg) 80%); animation: voile 0.55s ease-out both; }
-main.lever > * { animation: lever 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
-main.lever > :nth-child(2) { animation-delay: 40ms; }
-main.lever > :nth-child(3) { animation-delay: 80ms; }
-main.lever > :nth-child(4) { animation-delay: 120ms; }
-main.lever > :nth-child(5) { animation-delay: 160ms; }
-main.lever > :nth-child(n + 6) { animation-delay: 200ms; }
+@media (prefers-reduced-motion: no-preference) {
+  main.lever::before { content: ''; position: fixed; inset: 0; z-index: 40; pointer-events: none; background: radial-gradient(ellipse 90% 70% at 50% 0%, var(--raise), var(--bg) 80%); animation: voile 0.55s ease-out both; }
+  main.lever > * { animation: lever 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+  main.lever > :nth-child(2) { animation-delay: 40ms; }
+  main.lever > :nth-child(3) { animation-delay: 80ms; }
+  main.lever > :nth-child(4) { animation-delay: 120ms; }
+  main.lever > :nth-child(5) { animation-delay: 160ms; }
+  main.lever > :nth-child(n + 6) { animation-delay: 200ms; }
+}
 
 /* Masthead de l'accueil */
 .hero { display: flex; align-items: center; gap: var(--space-4); padding-bottom: var(--space-4); border-bottom: 4px double var(--rule); margin-bottom: var(--space-4); }
@@ -130,11 +132,6 @@ main:focus-visible { outline: none; }
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
 
-.focus-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; margin: 1rem 0; max-width: 28rem; }
-.focus-card { aspect-ratio: 1; font-size: clamp(1.4rem, 7vw, 2.2rem); border: 1px solid var(--border); border-radius: 0.4rem; background: linear-gradient(160deg, var(--raise), var(--card)); color: var(--fg); cursor: pointer; padding: 0; box-shadow: inset 0 1px 0 var(--glint), var(--shadow); }
-.focus-card.is-open { background: var(--bg); border-color: var(--accent); }
-.focus-card.is-matched { opacity: 0.7; cursor: default; }
-.focus-live { min-height: 1.5em; }
 
 /* Intégration Orqea */
 .site-header { max-width: 40rem; margin: 0 auto; padding: var(--space-2) var(--space-4) 0; }
@@ -206,15 +203,50 @@ main:focus-visible { outline: none; }
   .stage { padding: var(--space-3); }
 }
 
-/* Cases de jeu : mêmes velours et filets que les boutons, sans leurs marges. */
-.respire-cell, .entracte-cell { font: inherit; font-weight: 600; color: var(--fg); background: linear-gradient(160deg, var(--raise), var(--card)); border: 1px solid var(--border); border-radius: 0.3rem; box-shadow: inset 0 1px 0 var(--glint), 0 2px 4px rgb(0 0 0 / 0.3); }
-.entracte-cell[data-fixed='true'] { background: var(--bg); }
-
 /* Jeux remaniés (Pausa : sièges, Entracte : portée, Respire : pauses et virages, Sidequest : température) */
-.stage .sq-cell, .stage .sq-temp { border-radius: 0.3rem; border-color: var(--border); box-shadow: inset 0 1px 0 var(--glint); background-color: var(--raise); }
-.stage .sq-temp.b0, .stage .sq-temp.found, .stage .sq-cell.place { background-color: var(--accent); }
-.stage .sq-input { border-radius: var(--radius); }
-.pausa-cell.clue { box-shadow: inset 0 0 0 2px rgb(0 0 0 / 0.3), inset 0 1px 6px rgb(0 0 0 / 0.35); }
-.pausa-cell.clue .seat::before { color: var(--accent); opacity: 1; }
 .entracte-clue { font-family: var(--display); font-style: italic; color: var(--muted); }
-.respire-kind { color: inherit; }
+
+/* ---- Finition : profondeur des plateaux, cases biseautées, pièces posées, rappel de fin ---- */
+/* Plateau incrusté : une cuvette de velours sombre autour de la grille, éclairée par le bas. */
+.entracte-board, .pausa-grid, .respire-grid, .focus-grid, .esquisse-grid, .pass-board, .cadence-track, .sprint-columns {
+  background: var(--well); border-radius: 0.65rem; box-shadow: inset 0 3px 10px rgb(0 0 0 / 0.5), inset 0 0 0 1px rgb(0 0 0 / 0.35), 0 1px 0 var(--glint);
+}
+/* Case biseautée : reflet en haut, ombre en bas, léger enfoncement à l'appui. */
+.respire-cell, .entracte-cell, .esquisse-cell, .focus-card {
+  font: inherit; font-weight: 600; color: var(--fg); background: linear-gradient(160deg, var(--raise), var(--card)); border: 1px solid var(--border); border-radius: 0.3rem;
+  box-shadow: inset 0 1px 0 var(--glint), inset 0 -2px 0 var(--bevel-lo), 0 1px 2px rgb(0 0 0 / 0.45);
+  transition: transform 0.08s ease, box-shadow 0.08s ease;
+}
+.respire-cell:not(:disabled):active, .entracte-cell:not([data-fixed='true']):active, .esquisse-cell:active, .focus-card:not(.is-matched):active, .pausa-cell:not(.clue):active {
+  transform: translateY(1px) scale(0.965); box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.5);
+}
+.entracte-cell[data-fixed='true'] { background: var(--bg); color: var(--accent); box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.5), 0 1px 0 var(--glint); }
+.entracte-cell:hover:not([data-fixed='true']), .respire-cell:hover, .esquisse-cell:hover { border-color: var(--accent); }
+/* Pièces dessinées */
+.pc { display: inline-flex; line-height: 1; }
+.pc svg { width: 1em; height: 1em; overflow: visible; }
+.pc-inline { vertical-align: -0.2em; font-size: 1.2em; margin: 0 0.1em; color: var(--accent); }
+.entracte-cell .pc { font-size: clamp(1.3rem, 6.5vw, 2rem); filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.5)); }
+.entracte-clue .pc-inline { font-size: 1em; margin: 0 0 0 0.05em; vertical-align: -0.15em; color: var(--muted); }
+/* Une pièce se pose : petit rebond, retiré si l'utilisateur préfère moins de mouvement. */
+@keyframes settle { 0% { transform: scale(1.22); } 55% { transform: scale(0.93); } 100% { transform: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  .settle { animation: settle 0.26s cubic-bezier(0.3, 1.3, 0.5, 1); }
+}
+/* Rappel : à la victoire, un reflet de laiton traverse le plateau, qui reste ensuite cerclé de laiton. */
+.stage { position: relative; isolation: isolate; }
+.stage.is-solved { border-top-color: var(--brass); box-shadow: inset 0 1px 0 var(--glint), 0 0 0 1px var(--rule), var(--shadow); }
+@keyframes shimmer { from { background-position: 135% 0; } to { background-position: -35% 0; } }
+@keyframes curtain {
+  0% { box-shadow: inset 0 1px 0 var(--glint), 0 0 0 1px var(--rule), var(--shadow); }
+  40% { box-shadow: inset 0 1px 0 var(--glint), 0 0 0 1px var(--brass), 0 0 2.4rem -0.2rem color-mix(in srgb, var(--brass) 60%, transparent), var(--shadow); }
+  100% { box-shadow: inset 0 1px 0 var(--glint), 0 0 0 1px var(--rule), var(--shadow); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .stage.is-solved { animation: curtain 1.4s ease-out both; }
+  .stage.is-solved::after {
+    content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none; border-radius: inherit;
+    background: linear-gradient(105deg, transparent 32%, color-mix(in srgb, var(--brass) 45%, transparent) 50%, transparent 68%);
+    background-size: 260% 100%; background-position: 135% 0; animation: shimmer 1.3s ease-out both;
+  }
+}

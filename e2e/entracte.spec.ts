@@ -17,13 +17,13 @@ test('Entracte : grille et interaction clavier', async ({ page }) => {
   const free = cells.nth(idx);
   await free.focus();
   await expect(free).toBeFocused();
-  await expect(free).toHaveText('');
+  await expect(free).toHaveAttribute('data-note', '');
   await page.keyboard.press('Space');
-  await expect(free).toHaveText('♩');
+  await expect(free).toHaveAttribute('data-note', 'quarter');
   await page.keyboard.press('Enter');
-  await expect(free).toHaveText('♪');
+  await expect(free).toHaveAttribute('data-note', 'eighth');
   await page.keyboard.press('Space');
-  await expect(free).toHaveText('');
+  await expect(free).toHaveAttribute('data-note', '');
 
   // Flèche droite déplace le focus.
   await page.keyboard.press('ArrowRight');

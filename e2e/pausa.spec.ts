@@ -26,6 +26,6 @@ test('Pausa : grille visible, pupitre posé au clavier, sièges verrouillés', a
   await expect(target).toHaveAttribute('aria-label', /marque/);
   await page.keyboard.press('Space'); // pupitre
   await expect(target).toHaveAttribute('aria-label', /pupitre/);
-  await expect(target.locator('.glyph')).toHaveText('🎼');
+  await expect(target.locator('.glyph .pc-stand svg')).toHaveCount(1);
   await expect(page.getByRole('status')).toContainText('1 / 7');
 });

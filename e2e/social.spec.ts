@@ -39,6 +39,8 @@ test('le nom vient d’Orqea : champ en lecture seule, aucun pseudonyme local', 
 });
 
 test('lien de défi : destinataire ayant déjà joué, verdict immédiat', async ({ page, browser, baseURL }) => {
+  // Deux victoires Entracte de suite : chacune attend le plancher serveur (10,5 s) puis le rappel de fin.
+  test.setTimeout(60_000);
   const author = await login(page, { name: 'Ana Social' });
   await playSolvedEntracte(page);
   await page.getByRole('button', { name: 'Défier un membre' }).click();

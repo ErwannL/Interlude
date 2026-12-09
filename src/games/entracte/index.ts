@@ -1,12 +1,14 @@
 import type { GameDefinition } from '../../core/game';
 import { t, tn } from '../../i18n';
+import { piece, settle, withPieces } from '../../ui/pieces';
 import './entracte.css';
 import { type Cell, type EntractePuzzle, findErrors, generate, isSolved, replayClicks, solve } from './logic';
 
 export type { Cell, EntractePuzzle } from './logic';
 export { findErrors, generate, isSolved, solve, solveOne } from './logic';
 
-const SYMBOLS: Record<Cell, string> = { [-1]: '', 0: '♩', 1: '♪' };
+/** Pièce dessinée par valeur de case : ♩ = noire, ♪ = croche. */
+const NOTE: Record<Cell, string> = { [-1]: '', 0: 'quarter', 1: 'eighth' };
 
 export interface EntracteState {
   cells: Cell[];
@@ -29,7 +31,7 @@ function clueEl(count: number): HTMLSpanElement {
   const el = document.createElement('span');
   el.className = 'entracte-clue';
   el.setAttribute('aria-hidden', 'true');
-  el.textContent = `${count}♩`;
+  el.append(String(count), piece('quarter', 'pc-inline'));
   return el;
 }
 
@@ -47,7 +49,7 @@ export const entracteGame: GameDefinition<EntractePuzzle, EntracteState> = {
 
     const rule = document.createElement('p');
     rule.className = 'entracte-rule';
-    rule.textContent = t('entracte.rule');
+    withPieces(rule, t('entracte.rule'));
     const grid = document.createElement('div');
     grid.className = 'entracte-grid';
     grid.setAttribute('role', 'grid');
@@ -72,12 +74,17 @@ export const entracteGame: GameDefinition<EntractePuzzle, EntracteState> = {
     const buttons: HTMLButtonElement[] = [];
     let active = 0;
 
+    let ready = false;
     const refresh = (): void => {
       const errors = findErrors(puzzle, state);
       buttons.forEach((b, i) => {
         const v = state[i] as Cell;
         const fixed = puzzle.cells[i] !== -1;
-        b.textContent = SYMBOLS[v];
+        if (b.dataset.note !== NOTE[v]) {
+          b.dataset.note = NOTE[v];
+          b.replaceChildren(...(v === -1 ? [] : [piece(NOTE[v])]));
+          if (v !== -1 && ready) settle(b);
+        }
         b.dataset.fixed = String(fixed);
         b.dataset.error = String(errors.has(i));
         b.setAttribute('aria-disabled', String(fixed || solved));
@@ -161,6 +168,7 @@ export const entracteGame: GameDefinition<EntractePuzzle, EntracteState> = {
     container.append(rule, board, summary, status);
     solved = isSolved(puzzle, state);
     refresh();
+    ready = true;
     // Un état repris déjà résolu : on le signale ; le socle ignore le doublon (recordSolvedDay est idempotent par jour).
     if (solved) callbacks.onSolved();
     return { destroy: () => container.replaceChildren() };

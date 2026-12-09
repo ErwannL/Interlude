@@ -1,6 +1,9 @@
 .esquisse-grid {
   --n: 10;
   --gap: clamp(0.1rem, 0.6vw, 0.2rem);
+  --clue-w: 3.2rem;
+  padding: 0.5rem 0.55rem 0.55rem;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: var(--gap);
@@ -8,7 +11,7 @@
   margin: 1rem auto;
 }
 .esquisse-row { display: flex; gap: var(--gap); align-items: stretch; }
-.esquisse-corner { flex: 0 0 2.4rem; }
+.esquisse-corner { flex: 0 0 var(--clue-w); }
 .esquisse-clue {
   color: var(--fg);
   font-size: clamp(0.7rem, 2.6vw, 0.95rem);
@@ -26,12 +29,14 @@
   text-align: center;
 }
 .esquisse-clue-row {
-  flex: 0 0 2.4rem;
+  flex: 0 0 var(--clue-w);
+  width: var(--clue-w);
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  padding-right: 0.25rem;
+  padding-right: 0.3rem;
   white-space: nowrap;
+  word-spacing: 0.1em;
 }
 /* Ligne ou colonne dont les cases noires respectent déjà l'indice : atténuée et barrée (motif, pas seulement la couleur). */
 .esquisse-clue[data-done='true'] { color: var(--muted); text-decoration: line-through; }
@@ -46,11 +51,17 @@
   line-height: 1;
   color: var(--muted);
   background: var(--card);
-  border: 1px solid var(--border);
   border-radius: 0.2rem;
   cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
-.esquisse-cell[data-mark='1'] { background: var(--fg); border-color: var(--fg); }
+.esquisse-cell[data-mark='1'] { background: linear-gradient(160deg, #fff6e4, var(--fg)); border-color: var(--fg); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), inset 0 -2px 0 rgb(0 0 0 / 0.18), 0 1px 2px rgb(0 0 0 / 0.45); }
+.esquisse-cell[data-mark='2'] .pc { font-size: clamp(0.9rem, 3.8vw, 1.3rem); color: var(--muted); }
+/* Image révélée : l'encre vire au laiton. */
+.stage.is-solved .esquisse-cell[data-mark='1'] { background: linear-gradient(160deg, color-mix(in srgb, var(--brass) 65%, white), var(--brass)); border-color: var(--brass); }
+.esquisse-cell:hover:not([data-mark='1']) { border-color: var(--accent); }
 .esquisse-cell[data-mark='2'] { font-weight: 700; }
 .esquisse-cell:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; z-index: 1; }
 .esquisse-rule { text-align: center; margin: 0; }

@@ -77,3 +77,32 @@ describe.each([
     expect(contrast(a as string, b as string)).toBeGreaterThanOrEqual(min);
   });
 });
+
+describe('finition : profondeur et mouvement', () => {
+  const style = readFileSync(new URL('./style.css', import.meta.url), 'utf8');
+  const reduced = (rule: string): boolean => {
+    // La règle doit se trouver dans un bloc `no-preference` (rien ne bouge si l'utilisateur préfère moins de mouvement).
+    const at = style.indexOf(rule);
+    const open = style.lastIndexOf('@media', at);
+    return at > 0 && open > 0 && style.slice(open, at).includes('prefers-reduced-motion: no-preference') && !style.slice(open, at).includes('\n}\n');
+  };
+
+  it('plateau incrusté et biseau : jetons définis dans les deux thèmes', () => {
+    expect(/:root\s*\{[^}]*--well:/.test(css)).toBe(true);
+    expect(lightBlock).toContain('--well:');
+    expect(css.match(/--bevel-lo:/g)).toHaveLength(2);
+  });
+
+  it('reflet de victoire, pièce posée et lever de rideau sont désactivés sous prefers-reduced-motion', () => {
+    expect(reduced('.stage.is-solved::after')).toBe(true);
+    expect(reduced('.settle { animation')).toBe(true);
+    expect(reduced('main.lever::before')).toBe(true);
+  });
+
+  it('le texte des cases reste lisible sur les surfaces biseautées (fg sur raise et card, AA)', () => {
+    for (const theme of [dark, light]) {
+      expect(contrast(theme['fg'] as string, theme['raise'] as string)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(theme['accent'] as string, theme['bg'] as string)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});

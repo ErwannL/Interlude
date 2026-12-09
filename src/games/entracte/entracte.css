@@ -1,4 +1,4 @@
-.entracte-board { --clue-w: 2.4rem; width: min(100%, 28.5rem); margin: 1rem auto; }
+.entracte-board { --clue-w: 2.4rem; width: min(100%, 28.5rem); margin: 1rem auto; padding: 0.55rem 0.6rem 0.65rem; }
 .entracte-colclues { display: flex; gap: clamp(0.2rem, 1.2vw, 0.4rem); padding-left: calc(var(--clue-w) + clamp(0.2rem, 1.2vw, 0.4rem)); }
 .entracte-colclues > span { flex: 1 1 0; min-width: 0; }
 .entracte-clue { display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.9rem; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -18,10 +18,12 @@
   line-height: 1;
   cursor: pointer;
 }
-.entracte-cell[data-fixed='true'] { font-weight: 700; cursor: default; opacity: 0.85; }
+.entracte-cell[data-fixed='true'] { font-weight: 700; cursor: default; }
 .entracte-cell[data-error='true'] { outline: 3px solid var(--danger); background: var(--danger-bg); color: var(--fg); }
+.entracte-cell[data-fixed='true'][data-error='true'] { color: var(--fg); }
 .entracte-cell:focus-visible { outline: 3px solid var(--brass); outline-offset: 2px; }
 .entracte-rule { text-align: center; margin: 0; }
+.entracte-cell { display: flex; align-items: center; justify-content: center; }
 .entracte-row { display: flex; gap: clamp(0.2rem, 1.2vw, 0.4rem); }
 .entracte-gridcell { flex: 1 1 0; min-width: 0; display: flex; }
 .entracte-cell { width: 100%; }

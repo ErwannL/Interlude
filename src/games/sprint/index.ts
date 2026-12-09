@@ -43,6 +43,7 @@ function mount(
   const penaltySeconds = relaxed ? 0 : PENALTY_SECONDS;
   const state = restore(puzzle, options?.resume);
   let selectedId: number | null = null;
+  let lastPlaced = -1;
 
   const root = document.createElement('div');
   root.className = 'sprint';
@@ -132,6 +133,7 @@ function mount(
           .map((c) => {
             const li = document.createElement('li');
             li.textContent = cardText(c);
+            if (c.id === lastPlaced) li.className = 'just-placed';
             return li;
           }),
       );
@@ -164,11 +166,13 @@ function mount(
       return;
     }
     state.placed.push(card.id);
+    lastPlaced = card.id;
     selectedId = null;
     message.classList.remove('is-error');
     const left = remaining().length;
     message.textContent = left === 0 ? t('sprint.done', { errors: tn('sprint.errors', state.errors) }) : tn('sprint.left', left);
     render();
+    lastPlaced = -1;
     emitState();
     if (left === 0) callbacks.onSolved();
   }
