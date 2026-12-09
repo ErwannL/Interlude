@@ -8,7 +8,7 @@ import { solveOne as solvePausaOne, type PausaPuzzle } from '../../src/games/pau
 import { ACCEPTED } from '../../src/games/relais/accepted.js';
 import { validateStep, type RelaisPuzzle } from '../../src/games/relais/logic.js';
 import { solveOne as solvePasserellesOne, type PasserellesPuzzle } from '../../src/games/passerelles/logic.js';
-import { isSolved as respireSolved, neighbors, type RespirePuzzle } from '../../src/games/respire/logic.js';
+import { solveOne as solveRespireOne, type RespirePuzzle } from '../../src/games/respire/logic.js';
 import type { SidequestPuzzle } from '../../src/games/sidequest/logic.js';
 import { COLUMNS, type SprintPuzzle } from '../../src/games/sprint/logic.js';
 
@@ -20,40 +20,8 @@ function solvePausa(p: PausaPuzzle): { clicks: number[] } {
 }
 
 function solveRespire(p: RespirePuzzle): { actions: number[] } {
-  const n = p.size;
-  const total = n * n;
-  const visited = new Array<boolean>(total).fill(false);
-  const path: number[] = [];
-  const connected = (head: number, remaining: number): boolean => {
-    const seen = new Set<number>([head]);
-    const stack = [head];
-    while (stack.length > 0) {
-      for (const w of neighbors(stack.pop() as number, n)) {
-        if (!visited[w] && !seen.has(w)) {
-          seen.add(w);
-          stack.push(w);
-        }
-      }
-    }
-    return seen.size - 1 === remaining;
-  };
-  const rec = (head: number, next: number): boolean => {
-    if (path.length === total) return respireSolved(p, path);
-    for (const w of neighbors(head, n)) {
-      const v = p.numbers[w] as number;
-      if (visited[w] || (v !== 0 && v !== next)) continue;
-      visited[w] = true;
-      path.push(w);
-      if (connected(w, total - path.length) && rec(w, v !== 0 ? next + 1 : next)) return true;
-      path.pop();
-      visited[w] = false;
-    }
-    return false;
-  };
-  const start = p.numbers.indexOf(1);
-  visited[start] = true;
-  path.push(start);
-  if (!rec(start, 2)) throw new Error('respire : aucune solution');
+  const path = solveRespireOne(p);
+  if (!path) throw new Error('respire : aucune solution');
   return { actions: path };
 }
 

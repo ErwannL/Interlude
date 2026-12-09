@@ -44,7 +44,7 @@ export interface GameMeta {
 /** Description d'une ligne par jeu (présentation de l'accueil, derrière la session). Le jeu de démonstration n'y figure pas. */
 export const GAME_BLURBS: Readonly<Record<string, string>> = {
   pausa: 'Installez les pupitres de l’orchestre : un par ligne, colonne et section, jamais voisins, selon les chiffres des sièges.',
-  respire: 'Reliez des points numérotés en un seul tracé qui couvre toute la grille.',
+  respire: 'Tracez le souffle : un seul chemin par les repères dans l’ordre, qui couvre la grille, tout droit sur les pauses, en virage sur les virages.',
   entracte: 'Remplissez la portée de deux notes, ♩ et ♪, sans jamais en aligner trois identiques, selon le nombre de ♩ de chaque ligne et colonne.',
   sidequest: 'Trouvez le mot caché en un nombre d’essais limité, guidé par des indices de proximité.',
   sprint: 'Rangez les cartes de tâches dans la bonne colonne du kanban, le plus vite possible.',

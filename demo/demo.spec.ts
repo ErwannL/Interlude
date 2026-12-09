@@ -17,7 +17,7 @@ import { edgesOf, generate as genPasserelles, solveOne as solvePasserelles } fro
 import { generate as genPausa, solveOne as solvePausaOne, type PausaPuzzle } from '../src/games/pausa/logic';
 import { differsByOneLetter, generate as genRelais } from '../src/games/relais/logic';
 import { ACCEPTED } from '../src/games/relais/accepted';
-import { generate as genRespire, isSolved as respireSolved, neighbors, type RespirePuzzle } from '../src/games/respire/logic';
+import { generate as genRespire, solveOne as solveRespireOne, type RespirePuzzle } from '../src/games/respire/logic';
 import { generate as genSidequest } from '../src/games/sidequest/logic';
 import { COLUMNS, generate as genSprint } from '../src/games/sprint/logic';
 
@@ -77,25 +77,8 @@ function solvePausa(p: PausaPuzzle): number[] {
 }
 
 function solveRespire(p: RespirePuzzle): number[] {
-  const { size: n, numbers } = p;
-  const total = n * n;
-  const last = Math.max(...numbers);
-  const path: number[] = [numbers.indexOf(1)];
-  const seen = new Set<number>(path);
-  const rec = (next: number): boolean => {
-    if (path.length === total) return respireSolved(p, path);
-    for (const j of neighbors(path[path.length - 1] as number, n)) {
-      const v = numbers[j] as number;
-      if (seen.has(j) || (v !== 0 && v !== next) || (v === last && path.length !== total - 1)) continue;
-      path.push(j);
-      seen.add(j);
-      if (rec(v === next ? next + 1 : next)) return true;
-      path.pop();
-      seen.delete(j);
-    }
-    return false;
-  };
-  if (!rec(2)) throw new Error('Respire : aucune solution');
+  const path = solveRespireOne(p);
+  if (!path) throw new Error('Respire : aucune solution');
   return path;
 }
 
