@@ -109,8 +109,9 @@ describe('entracte', () => {
     expect(btns).toHaveLength(36);
     // bordures : un chiffre par ligne et par colonne
     expect([...root.querySelectorAll('.entracte-clue')].map((e) => e.textContent)).toEqual(
-      [...p.colCounts, ...p.rowCounts].map((c) => `${c}♩`),
+      [...p.colCounts, ...p.rowCounts].map((c) => `${c}`),
     );
+    expect(root.querySelectorAll('.entracte-clue .pc-quarter svg')).toHaveLength(12);
     expect(root.querySelectorAll('.entracte-clue')).toHaveLength(12);
     const free = p.cells.map((v, i) => (v === -1 ? i : -1)).filter((i) => i >= 0);
     const last = free[free.length - 1] as number;

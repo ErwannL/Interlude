@@ -1,26 +1,29 @@
-.relais { display: grid; gap: 1rem; margin-top: 1rem; }
+.relais { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; margin-top: 1rem; }
+.relais > .btn { justify-self: start; }
 .relais p { margin: 0; }
 .relais-chain { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .relais-word {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 1.4rem; font-weight: 700;
-  letter-spacing: 0.15em; padding: 0.4rem 0.75rem; border: 2px solid var(--border); border-radius: 0.6rem;
-  background: var(--card);
+  font-family: var(--display); font-size: 1.45rem; font-weight: 640; font-variant-numeric: lining-nums;
+  letter-spacing: 0.18em; padding: 0.35rem 0.55rem 0.35rem 0.75rem; border: 1px solid var(--border); border-radius: 0.4rem;
+  background: linear-gradient(160deg, var(--raise), var(--card)); box-shadow: inset 0 1px 0 var(--glint), inset 0 -2px 0 var(--bevel-lo), 0 1px 2px rgb(0 0 0 / 0.45);
 }
-.relais-word.is-start { border-color: var(--accent); }
+.relais-word.is-start { border-color: var(--accent); color: var(--accent); }
 .relais-word.is-end { border-color: var(--ok); color: var(--ok); }
-.relais-word.is-goal { border-style: dashed; color: var(--muted); }
+.relais-word.is-goal { border-style: dashed; color: var(--muted); background: transparent; box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.4); }
 .relais-form { display: grid; gap: 0.5rem; }
 .relais-form label { font-weight: 600; }
 .relais-row { display: flex; gap: 0.5rem; }
 .relais-row input {
   flex: 1; min-width: 0; font: inherit; font-size: 1.4rem; text-transform: uppercase; letter-spacing: 0.2em;
-  color: var(--fg); background: var(--bg); border: 2px solid var(--border); border-radius: 0.75rem;
-  padding: 0.5rem 0.75rem; min-height: 2.75rem;
+  color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 0.5rem 0.75rem; min-height: 2.75rem; width: 100%;
 }
 .relais-row input:disabled { opacity: 0.7; }
 .relais-message { min-height: 1.5em; }
 .relais-message.is-error { color: var(--danger); font-weight: 600; }
 @media (max-width: 26rem) {
-  .relais-word { font-size: 1.15rem; padding: 0.3rem 0.5rem; }
+  .relais-word { font-size: 1.15rem; padding: 0.3rem 0.4rem 0.3rem 0.55rem; }
   .relais-row { flex-direction: column; }
 }
+.relais-word.is-end { box-shadow: inset 0 1px 0 var(--glint), 0 0 0 1px var(--ok), 0 0 1rem -0.3rem var(--ok); }
+@media (prefers-reduced-motion: no-preference) { .relais-word:last-child:not(.is-goal) { animation: settle 0.26s cubic-bezier(0.3, 1.3, 0.5, 1); } }

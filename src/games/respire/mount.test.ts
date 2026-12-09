@@ -143,7 +143,7 @@ describe('mount Respire : pauses et virages', () => {
     const cb = { onMove: vi.fn(), onSolved: vi.fn(), onState: vi.fn() };
     respireGame.mount(container, withPause, cb);
     const cell = (i: number) => container.querySelectorAll<HTMLButtonElement>('.respire-cell')[i] as HTMLButtonElement;
-    expect(cell(1).querySelector('.respire-kind-pause')?.textContent).toBe('⏸');
+    expect(cell(1).querySelector('.respire-kind-pause .pc-pause svg')).not.toBeNull();
     expect(cell(1).getAttribute('aria-label')).toContain('pause');
     cell(0).click();
     cell(1).click();

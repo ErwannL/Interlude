@@ -1,6 +1,8 @@
 import type { GameDefinition, GameInstance } from '../../core/game';
 import { type MessageKey, t } from '../../i18n';
-import { MAX_TRIES, WORD_LENGTH, bounds, feedback, generate, type Band, type SidequestPuzzle } from './logic';
+import { meter, piece, settle } from '../../ui/pieces';
+import './sidequest.css';
+import { MAX_TRIES, WORD_LENGTH, bounds, feedback, generate, type SidequestPuzzle } from './logic';
 import { SOLUTIONS, isAccepted, normalize } from './words';
 
 export { feedback } from './logic';
@@ -12,47 +14,7 @@ interface SidequestState {
   guesses: string[];
 }
 
-/** Thermomètre : cinq barres pleines pour brûlant, une seule pour glacial (la forme porte l'information en plus de la couleur). */
-const bar = (band: Band): string => '▰'.repeat(5 - band) + '▱'.repeat(band);
-
 const ROWS = ['AZERTYUIOP', 'QSDFGHJKLM', 'WXCVBN'];
-
-const CSS = `
-.sq { display: grid; gap: 0.75rem; }
-.sq-bounds { margin: 0; font-weight: 600; }
-.sq-bounds span { font-variant-numeric: tabular-nums; letter-spacing: 0.08em; }
-.sq-history { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
-.sq-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.75rem; }
-.sq-word { display: grid; grid-template-columns: repeat(5, 2.4rem); gap: 0.25rem; }
-.sq-cell { display: flex; align-items: center; justify-content: center; min-height: 2.6rem; border: 2px solid var(--border); border-radius: 0.5rem; font-weight: 700; font-size: 1.25rem; line-height: 1; background: var(--card); }
-.sq-cell.empty { opacity: 0.45; }
-.sq-temp { display: flex; align-items: center; gap: 0.5rem; flex: 1 1 9rem; min-width: 0; padding: 0.35rem 0.6rem; border: 2px solid var(--border); border-radius: 0.5rem; font-weight: 600; }
-.sq-bar { letter-spacing: 0.05em; font-size: 1.05rem; }
-.sq-dir { margin-left: auto; font-weight: 400; font-size: 0.9rem; white-space: nowrap; }
-.sq-temp.b0 { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
-.sq-temp.b1 { border-color: var(--accent); border-width: 3px; }
-.sq-temp.b2 { border-color: var(--accent); border-style: dashed; }
-.sq-temp.b3 { border-style: dotted; opacity: 0.9; }
-.sq-temp.b4 { border-style: dotted; opacity: 0.75; }
-.sq-temp.found { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
-.sq-form { display: flex; gap: 0.5rem; }
-.sq-input { flex: 1; min-width: 0; font: inherit; font-size: 1.25rem; letter-spacing: 0.3em; text-transform: uppercase; padding: 0.5rem 0.75rem; border: 2px solid var(--border); border-radius: 0.6rem; background: var(--bg); color: var(--fg); }
-.sq-msg { min-height: 1.5rem; margin: 0; font-weight: 600; }
-.sq-kb { display: grid; gap: 0.35rem; }
-.sq-kb-row { display: flex; gap: 0.25rem; justify-content: center; }
-.sq-key { flex: 1 1 0; min-width: 0; padding: 0.4rem 0; min-height: 2.75rem; font-size: 1rem; font-weight: 600; }
-.sq-key.wide { flex: 1.6 1 0; font-size: 0.8rem; }
-.sq-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-@media (max-width: 26rem) { .sq-word { grid-template-columns: repeat(5, 2.1rem); } .sq-cell { min-height: 2.3rem; font-size: 1.1rem; } .sq-key { padding: 0.25rem 0; } }
-`;
-
-function ensureStyle(): void {
-  if (document.getElementById('sq-style')) return;
-  const s = document.createElement('style');
-  s.id = 'sq-style';
-  s.textContent = CSS;
-  document.head.appendChild(s);
-}
 
 function isState(x: unknown): x is SidequestState {
   return (
@@ -71,7 +33,6 @@ export const sidequestGame: GameDefinition<SidequestPuzzle, SidequestState> = {
   // Le mot caché est l'unique solution : valide s'il appartient aux solutions.
   solve: (puzzle) => (SOLUTIONS.includes(puzzle.target) ? 1 : 0),
   mount(container, puzzle, callbacks, options): GameInstance {
-    ensureStyle();
     const target = puzzle.target;
     const guesses: string[] = [];
     if (isState(options?.resume)) {
@@ -151,7 +112,8 @@ export const sidequestGame: GameDefinition<SidequestPuzzle, SidequestState> = {
         row.appendChild(b);
       }
       if (idx === 2) {
-        const back = keyBtn('⌫', t('sidequest.erase'), 'wide');
+        const back = keyBtn('', t('sidequest.erase'), 'wide');
+        back.append(piece('backspace'));
         back.addEventListener('click', () => {
           input.value = input.value.slice(0, -1);
           input.focus();
@@ -181,7 +143,7 @@ export const sidequestGame: GameDefinition<SidequestPuzzle, SidequestState> = {
       boundsEl.append('.');
     };
 
-    const addRow = (guess: string): void => {
+    const addRow = (guess: string, live = false): void => {
       const fb = feedback(guess, target);
       shown += 1;
       const li = document.createElement('li');
@@ -201,7 +163,7 @@ export const sidequestGame: GameDefinition<SidequestPuzzle, SidequestState> = {
       temp.setAttribute('aria-hidden', 'true');
       const barEl = document.createElement('span');
       barEl.className = 'sq-bar';
-      barEl.textContent = bar(fb.band);
+      barEl.append(meter(5 - fb.band));
       const name = document.createElement('span');
       name.className = 'sq-name';
       const bandName = t(`sidequest.band.${fb.band}` as MessageKey);
@@ -221,6 +183,7 @@ export const sidequestGame: GameDefinition<SidequestPuzzle, SidequestState> = {
       grid.append(word, temp);
       li.append(label, grid);
       history.appendChild(li);
+      if (live) settle(grid);
     };
 
     const fillEmptyRows = (): void => {
@@ -254,7 +217,7 @@ export const sidequestGame: GameDefinition<SidequestPuzzle, SidequestState> = {
 
     const afterGuess = (guess: string, live: boolean): void => {
       history.querySelectorAll('.sq-empty').forEach((n) => n.remove());
-      addRow(guess);
+      addRow(guess, live);
       fillEmptyRows();
       renderBounds();
       if (guess === target) {

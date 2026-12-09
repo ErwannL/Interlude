@@ -55,6 +55,9 @@ const store = defaultStore();
 applyTheme(store);
 applyLang(document);
 const today = dayKey();
+/** Durée (ms) du « rappel » : la grille résolue reste visible, reflet de laiton, avant l'écran de résultat. */
+const CURTAIN_MS = 1500;
+const prefersReducedMotion = (): boolean => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 let cleanup: (() => void) | null = null;
 let homeShown = false;
 /** Jeu actuellement ouvert : son départ est (re)déclaré au serveur dès qu'une session serveur apparaît. */
@@ -387,7 +390,9 @@ function startGame(game: AnyGame): void {
         persist(true);
         playSound('success', store);
         recordSolvedDay(today, store);
-        resultTimer = window.setTimeout(() => showResult(game, { failed: false, timeMs }), 600);
+        // Rappel : la grille résolue reste à l'écran le temps du reflet de laiton (plus court si l'on préfère moins de mouvement).
+        stage.classList.add('is-solved');
+        resultTimer = window.setTimeout(() => showResult(game, { failed: false, timeMs }), prefersReducedMotion() ? 600 : CURTAIN_MS);
       },
       onFailed: () => {
         const timeMs = timer.stop();

@@ -1,5 +1,6 @@
 import type { GameDefinition } from '../../core/game';
 import { type MessageKey, t, tn } from '../../i18n';
+import { piece, settle, withPieces } from '../../ui/pieces';
 import './pausa.css';
 import { SECTIONS, findConflicts, generate, isSolved, replayClicks, solve, type PausaPuzzle } from './logic';
 
@@ -12,7 +13,7 @@ export interface PausaState {
 }
 
 const HUES = [210, 35, 130, 330, 55, 270, 175, 0, 100];
-const GLYPH = ['', '✕', '🎼'];
+const GLYPH = ['', 'cross', 'stand'];
 /** Trames CSS par zone, pour ne pas dépendre de la couleur seule. */
 const PATTERNS = [
   'none',
@@ -55,7 +56,7 @@ export const pausaGame: GameDefinition<PausaPuzzle, PausaState> = {
 
     const help = document.createElement('p');
     help.className = 'pausa-help';
-    help.textContent = t('pausa.help', { size });
+    withPieces(help, t('pausa.help', { size }));
     const grid = document.createElement('div');
     grid.className = 'pausa-grid';
     grid.setAttribute('role', 'group');
@@ -81,7 +82,11 @@ export const pausaGame: GameDefinition<PausaPuzzle, PausaState> = {
         const m = marks[i] as Mark;
         const r = Math.floor(i / size) + 1;
         const c = (i % size) + 1;
-        (cell.querySelector('.glyph') as HTMLElement).textContent = GLYPH[m] as string;
+        const glyph = cell.querySelector('.glyph') as HTMLElement;
+        if (glyph.dataset.mark !== String(m)) {
+          glyph.dataset.mark = String(m);
+          glyph.replaceChildren(...(m === 0 ? [] : [piece(GLYPH[m] as string)]));
+        }
         cell.classList.toggle('has-piece', m === 2);
         cell.classList.toggle('cross', m === 1);
         const bad = conflicts.has(i);
@@ -140,7 +145,7 @@ export const pausaGame: GameDefinition<PausaPuzzle, PausaState> = {
         const seat = document.createElement('span');
         seat.className = 'seat';
         seat.setAttribute('aria-hidden', 'true');
-        seat.textContent = String(clue);
+        seat.append(piece('eighth', 'pc-seat'), String(clue));
         b.append(seat);
       }
       b.tabIndex = i === active ? 0 : -1;
@@ -153,6 +158,7 @@ export const pausaGame: GameDefinition<PausaPuzzle, PausaState> = {
         clicks.push(i);
         callbacks.onMove();
         refresh();
+        if (marks[i] !== 0) settle(b.querySelector('.glyph'));
         callbacks.onState?.({ marks: [...marks], clicks: [...clicks] } satisfies PausaState);
         if (isSolved(puzzle, pieces())) {
           solved = true;

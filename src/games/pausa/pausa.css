@@ -4,9 +4,9 @@
   grid-template-columns: repeat(var(--n), 1fr);
   width: min(100%, 28rem);
   margin: 1rem auto;
-  border: 4px solid var(--fg);
-  border-radius: 0.5rem;
-  overflow: hidden;
+  padding: 0.4rem;
+  border: 1px solid var(--rule);
+  box-sizing: border-box;
 }
 .pausa-cell {
   --zone-bg: hsl(var(--h) var(--zone-s) var(--zone-l));
@@ -21,12 +21,14 @@
   background-color: var(--zone-bg);
   /* Motif en plus de la couleur : une trame différente par zone. */
   background-image: var(--pattern, none);
-  border: 1px solid var(--fg);
+  border: 1px solid rgb(0 0 0 / 0.38);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), inset 0 -2px 0 rgb(0 0 0 / 0.22);
   cursor: pointer;
+  transition: transform 0.08s ease;
 }
 /* Bordure épaisse aux frontières de zones. */
-.pausa-cell.b-top { border-top-width: 4px; }
-.pausa-cell.b-left { border-left-width: 4px; }
+.pausa-cell.b-top { border-top: 4px solid var(--bg); }
+.pausa-cell.b-left { border-left: 4px solid var(--bg); }
 .pausa-cell .zone-id {
   position: absolute;
   top: 2px;
@@ -37,6 +39,9 @@
 }
 .pausa-cell.has-piece { font-weight: 700; }
 .pausa-cell.cross { color: var(--cross); }
+.pausa-cell .glyph { position: absolute; inset: 0; display: grid; place-items: center; font-size: clamp(1.3rem, 6vw, 2rem); pointer-events: none; }
+.pausa-cell .glyph .pc { filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.6)); }
+.pausa-cell.cross .glyph { font-size: clamp(1rem, 4.4vw, 1.5rem); opacity: 0.85; }
 .pausa-cell.conflict {
   outline: 3px solid var(--danger);
   outline-offset: -3px;
@@ -50,7 +55,7 @@
 .pausa-help { color: var(--muted); font-size: 0.95rem; }
 .pausa-status { min-height: 1.5rem; font-weight: 600; }
 /* Sièges (cases-repères) : le chiffre compte les pupitres voisins ; on n'y pose rien. */
-.pausa-cell.clue { cursor: default; box-shadow: inset 0 0 0 2px rgb(0 0 0 / 0.18); }
+.pausa-cell.clue { cursor: default; box-shadow: inset 0 0 0 2px rgb(0 0 0 / 0.3), inset 0 1px 6px rgb(0 0 0 / 0.4); }
 .pausa-cell .seat {
   position: absolute;
   inset: 0;
@@ -60,4 +65,6 @@
   font-weight: 800;
   font-size: clamp(1.1rem, 5vw, 1.7rem);
 }
-.pausa-cell.clue .seat::before { content: '♪'; font-size: 0.45em; margin-right: 0.15em; opacity: 0.7; }
+.pausa-cell .seat { gap: 0.1em; color: var(--zone-fg); text-shadow: 0 1px 2px rgb(0 0 0 / 0.5); }
+.pausa-cell .seat .pc-seat { font-size: 0.5em; color: var(--zone-fg); opacity: 0.8; }
+.pausa-help .pc-inline { color: var(--accent); }

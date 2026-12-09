@@ -39,6 +39,8 @@
   --shadow: 0 1px 0 rgb(0 0 0 / 0.5), 0 10px 24px -8px rgb(0 0 0 / 0.65), 0 2px 6px rgb(0 0 0 / 0.4);
   --pool-a: rgb(224 180 106 / 0.1);
   --pool-b: rgb(110 58 98 / 0.22);
+  --well: rgb(5 3 10 / 0.42);
+  --bevel-lo: rgb(0 0 0 / 0.38);
   --grain: 0.07;
   --vig: 0.5;
   /* Mouvements : un accent assourdi par jeu. */
@@ -90,6 +92,8 @@
   --shadow: 0 1px 0 rgb(255 255 255 / 0.6) inset, 0 8px 18px -8px rgb(60 40 20 / 0.35), 0 1px 3px rgb(60 40 20 / 0.2);
   --pool-a: rgb(224 180 106 / 0.28);
   --pool-b: rgb(160 90 130 / 0.1);
+  --well: rgb(80 55 30 / 0.14);
+  --bevel-lo: rgb(70 45 20 / 0.28);
   --grain: 0.09;
   --vig: 0.1;
   --mv-fg: #fffaf0;

@@ -1,5 +1,6 @@
 import type { GameDefinition } from '../../core/game';
 import { t } from '../../i18n';
+import { piece, settle } from '../../ui/pieces';
 import './esquisse.css';
 import { type EsquissePuzzle, type Mark, generate, isSolved, nextMark, replayClicks, satisfiedLines, solve } from './logic';
 
@@ -62,7 +63,10 @@ export const esquisseGame: GameDefinition<EsquissePuzzle, EsquisseState> = {
       buttons.forEach((b, i) => {
         const v = marks[i] as Mark;
         b.dataset.mark = String(v);
-        b.textContent = v === 2 ? '×' : '';
+        if (b.dataset.cross !== String(v === 2)) {
+          b.dataset.cross = String(v === 2);
+          b.replaceChildren(...(v === 2 ? [piece('cross')] : []));
+        }
         b.setAttribute('aria-disabled', String(solved));
         b.setAttribute('aria-label', t('esquisse.cell', { r: Math.floor(i / n) + 1, c: (i % n) + 1, mark: t(`esquisse.mark.${v}` as const) }));
         b.tabIndex = i === active ? 0 : -1;
@@ -73,6 +77,7 @@ export const esquisseGame: GameDefinition<EsquissePuzzle, EsquisseState> = {
     const cycle = (i: number): void => {
       if (solved) return;
       marks[i] = nextMark(marks[i] as Mark);
+      settle(buttons[i]);
       clicks.push(i);
       callbacks.onMove();
       solved = isSolved(puzzle, marks);

@@ -1,5 +1,6 @@
 import type { GameDefinition } from '../../core/game';
 import { t } from '../../i18n';
+import { piece, settle, withPieces } from '../../ui/pieces';
 import './respire.css';
 import {
   type RespirePuzzle,
@@ -59,7 +60,7 @@ export const respireGame: GameDefinition<RespirePuzzle, RespireState> = {
 
     const rule = document.createElement('p');
     rule.className = 'respire-rule';
-    rule.textContent = t('respire.rule', { k });
+    withPieces(rule, t('respire.rule', { k }));
     const grid = document.createElement('div');
     grid.className = 'respire-grid';
     grid.style.setProperty('--n', String(n));
@@ -147,6 +148,7 @@ export const respireGame: GameDefinition<RespirePuzzle, RespireState> = {
       if (r.changed) {
         path.splice(0, path.length, ...r.path);
         log.push(i);
+        settle(buttons[i]);
       }
       commit(r.changed, true);
       if (!r.changed) refresh();
@@ -206,7 +208,7 @@ export const respireGame: GameDefinition<RespirePuzzle, RespireState> = {
         const mark = document.createElement('span');
         mark.className = `respire-kind respire-kind-${kind === PAUSE ? 'pause' : 'turn'}`;
         mark.setAttribute('aria-hidden', 'true');
-        mark.textContent = kind === PAUSE ? '⏸' : '↱';
+        mark.append(piece(kind === PAUSE ? 'pause' : 'turn'));
         b.appendChild(mark);
       }
       linkEls.push(links);

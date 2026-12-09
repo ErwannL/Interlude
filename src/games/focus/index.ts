@@ -1,5 +1,7 @@
 import type { GameDefinition } from '../../core/game';
 import { t } from '../../i18n';
+import './focus.css';
+import { focusPieceId, piece, settle } from '../../ui/pieces';
 import { GRID, flip, generate, initialState, isValidLayout, replayFlips, resolveMismatch } from './logic';
 import type { FocusPuzzle, FocusState } from './logic';
 
@@ -54,12 +56,18 @@ export const focusGame: GameDefinition<FocusPuzzle, FocusState> = {
       return b;
     });
 
+    let painted = false;
     const paint = (): void => {
       buttons.forEach((b, i) => {
         const matched = state.matched.includes(i);
         const shown = matched || state.open.includes(i);
         const symbol = puzzle.cards[i] as string;
-        b.textContent = shown ? symbol : '';
+        if (b.dataset.shown !== String(shown)) {
+          b.dataset.shown = String(shown);
+          const id = focusPieceId(symbol);
+          b.replaceChildren(...(shown ? [id === null ? document.createTextNode(symbol) : piece(id)] : []));
+          if (shown && painted) settle(b);
+        }
         b.classList.toggle('is-open', shown);
         b.classList.toggle('is-matched', matched);
         b.setAttribute(
@@ -121,6 +129,7 @@ export const focusGame: GameDefinition<FocusPuzzle, FocusState> = {
     }
 
     paint();
+    painted = true;
     container.append(grid, live);
     return {
       destroy() {

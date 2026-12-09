@@ -1,5 +1,6 @@
 import type { GameDefinition } from '../../core/game';
 import { t, tn } from '../../i18n';
+import { settle } from '../../ui/pieces';
 import './passerelles.css';
 import {
   type PasserellesPuzzle,
@@ -182,6 +183,8 @@ export const passerellesGame: GameDefinition<PasserellesPuzzle, PasserellesState
         return;
       }
       bridges.splice(0, bridges.length, ...r.bridges);
+      settle(buttons[x]);
+      settle(buttons[y]);
       log.push(e);
       callbacks.onMove();
       solved = isSolved(puzzle, bridges);
