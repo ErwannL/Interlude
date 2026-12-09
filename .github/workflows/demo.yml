@@ -1,13 +1,8 @@
 name: Démo
 
-# Produit la vidéo et les captures de la démo (carte 253).
-# Lancement manuel (workflow_dispatch, une fois ce fichier sur la branche par défaut),
-# ou en poussant une branche lot/*-demo-run (dispatch impossible tant que le workflow
-# n'est pas sur la branche par défaut).
+# Produit la vidéo et les captures de la démo (carte 253). Lancement manuel uniquement.
 on:
   workflow_dispatch:
-  push:
-    branches: ['lot/*-demo-run']
 
 jobs:
   demo:
