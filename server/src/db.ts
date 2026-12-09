@@ -5,6 +5,7 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import type { PlayMode } from '../../src/core/play-mode.js';
 import { compareResults } from './ranking.js';
+import { computeStandings, computeTeamBadges, type ResultRow } from './season.js';
 
 export interface Player {
   id: string;
@@ -134,6 +135,8 @@ const MAX_FEED_PER_USER = 20;
 const MAX_CHALLENGES_PER_USER = 50;
 const MAX_LIST = 50;
 const MAX_BOARD = 200;
+/** Plafond de lignes lues pour calculer saisons et badges d'une équipe (garde-fou mémoire). */
+const MAX_SEASON_ROWS = 200_000;
 
 const str = (v: unknown): string => String(v);
 const num = (v: unknown): number => Number(v);
@@ -281,6 +284,41 @@ export class Store {
       'SELECT DISTINCT date FROM results WHERE team_id = ? AND user_id = ? AND solved = 1 ORDER BY date',
       teamId, userId,
     ).map((r) => str(r['date']));
+  }
+
+  /** Résultats de l'équipe, optionnellement ceux d'un mois (YYYY-MM, sur la date du puzzle). Base des saisons et des badges. */
+  teamResults(teamId: string, month?: string): ResultRow[] {
+    const sql = 'SELECT user_id, display_name, game_id, date, time_ms, moves, solved, relaxed FROM results WHERE team_id = ?';
+    const rows = month
+      ? this.all(`${sql} AND date >= ? AND date <= ? LIMIT ?`, teamId, `${month}-01`, `${month}-31`, MAX_SEASON_ROWS)
+      : this.all(`${sql} LIMIT ?`, teamId, MAX_SEASON_ROWS);
+    return rows.map((r) => ({
+      userId: str(r['user_id']),
+      displayName: str(r['display_name']),
+      gameId: str(r['game_id']),
+      date: str(r['date']),
+      timeMs: num(r['time_ms']),
+      moves: num(r['moves']),
+      solved: num(r['solved']) === 1,
+      relaxed: num(r['relaxed']) === 1,
+    }));
+  }
+
+  /** Badges et points de saison du joueur, recalculés depuis ses résultats (rien n'est stocké en plus). Aucune donnée d'un autre joueur. */
+  private seasonExport(userId: string): { badges: Row[]; seasons: Row[] } {
+    const badges: Row[] = [];
+    const seasons: Row[] = [];
+    const teams = this.all('SELECT DISTINCT team_id FROM results WHERE user_id = ? ORDER BY team_id', userId).map((r) => str(r['team_id']));
+    for (const teamId of teams) {
+      const rows = this.teamResults(teamId);
+      for (const b of computeTeamBadges(rows).get(userId) ?? []) badges.push({ teamId, id: b.id, earnedOn: b.earnedOn });
+      const months = [...new Set(rows.filter((r) => r.userId === userId && /^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(r.date)).map((r) => r.date.slice(0, 7)))].sort();
+      for (const month of months) {
+        const mine = computeStandings(rows, month).find((s) => s.player.id === userId);
+        if (mine) seasons.push({ teamId, month, rank: mine.rank, points: mine.points, wins: mine.wins, solved: mine.solved });
+      }
+    }
+    return { badges, seasons };
   }
 
   // --- Fil d'équipe ---------------------------------------------------------
@@ -448,8 +486,11 @@ export class Store {
     feed: Row[];
     challengesSent: Row[];
     challengesAnswered: Row[];
+    badges: Row[];
+    seasons: Row[];
   } {
     return {
+      ...this.seasonExport(userId),
       // Sessions : champs non secrets uniquement. `id_hash` (empreinte du cookie) et `sealed_token` (jeton Orqea scellé) ne sortent jamais.
       sessions: this.all(
         'SELECT team_id AS teamId, team_name AS teamName, display_name AS displayName, created_at AS createdAt, expires_at AS expiresAt, last_validated_at AS lastValidatedAt FROM sessions WHERE user_id = ? ORDER BY created_at, team_id',

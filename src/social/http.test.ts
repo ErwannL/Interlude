@@ -49,3 +49,43 @@ describe('HttpTeamBackend : défis vérifiés par le serveur', () => {
     expect(bodies[0]).toEqual({ timeMs: 10, moves: 1, solved: false });
   });
 });
+
+describe('HttpTeamBackend : saison et badges', () => {
+  it('lit /api/season et /api/badges (scope) en ne gardant que les champs du contrat', async () => {
+    const paths: string[] = [];
+    const payloads: Record<string, unknown> = {
+      '/api/season': { season: { id: '2026-12' }, scoring: { first: 10 }, standings: [], me: null },
+      '/api/badges?scope=me': { definitions: [], me: { badges: [] }, team: [], extra: 1 },
+      '/api/badges?scope=team': { definitions: [], me: { badges: [] }, team: [{ badges: [] }] },
+    };
+    const api = {
+      request: vi.fn((_m: string, path: string) => {
+        paths.push(path);
+        return Promise.resolve(payloads[path]);
+      }),
+    } as unknown as ApiClient;
+    const backend = new HttpTeamBackend(api);
+    expect(Object.keys(await backend.getSeason()).sort()).toEqual(['scoring', 'season', 'standings']);
+    expect(Object.keys(await backend.getBadges()).sort()).toEqual(['me', 'team']);
+    expect((await backend.getBadges('team')).team).toHaveLength(1);
+    expect(paths).toEqual(['/api/season', '/api/badges?scope=me', '/api/badges?scope=team']);
+  });
+});
+
+describe('schémas de saison et de badges', () => {
+  it('acceptent la réponse du serveur et refusent un badge inconnu', async () => {
+    const { seasonSchema, badgesSchema } = await import('../orqea/client');
+    const player = { id: 'u', displayName: 'U' };
+    expect(
+      seasonSchema.safeParse({
+        season: { id: '2026-12', start: '2026-12-01', end: '2026-12-31', daysLeft: 22, current: true },
+        scoring: { first: 10, second: 7, third: 5, other: 2 },
+        standings: [{ rank: 1, player, points: 10, wins: 1, solved: 1 }],
+        me: { rank: 1, player, points: 10, wins: 1, solved: 1 },
+      }).success,
+    ).toBe(true);
+    const member = { player, badges: [{ id: 'streak-7', earnedOn: '2026-12-07' }] };
+    expect(badgesSchema.safeParse({ definitions: ['streak-7'], me: member, team: [] }).success).toBe(true);
+    expect(badgesSchema.safeParse({ definitions: [], me: { player, badges: [{ id: 'nope', earnedOn: '2026-12-07' }] }, team: [] }).success).toBe(false);
+  });
+});

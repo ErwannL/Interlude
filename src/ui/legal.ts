@@ -47,7 +47,7 @@ export const legalPages: readonly LegalPage[] = [
       },
       {
         heading: 'Finalité et durée de conservation',
-        text: 'Ces données servent uniquement au classement d’équipe, aux séries de jours, au fil d’équipe, aux défis et à l’overlay de progression des agents. Elles sont conservées jusqu’à la suppression de votre compte Interlude. Un compte sans aucune activité (ni connexion, ni résultat, ni message) pendant 12 mois est supprimé automatiquement, avec toutes ses données, comme par une suppression demandée par vous. Cette durée de 12 mois est provisoire et peut être ajustée.',
+        text: 'Ces données servent uniquement au classement d’équipe, au classement de saison (cumul des points du mois, calculé à partir de vos résultats classés) et aux badges (séries de 7 et 30 jours, tous les jeux du jour, premier de l’équipe), visibles par les membres de votre équipe avec votre nom affiché, aux séries de jours, au fil d’équipe, aux défis et à l’overlay de progression des agents. Elles sont conservées jusqu’à la suppression de votre compte Interlude. Un compte sans aucune activité (ni connexion, ni résultat, ni message) pendant 12 mois est supprimé automatiquement, avec toutes ses données, comme par une suppression demandée par vous. Cette durée de 12 mois est provisoire et peut être ajustée.',
       },
       {
         heading: 'Aucun suivi',

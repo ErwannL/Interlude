@@ -82,6 +82,10 @@ main:focus-visible { outline: none; }
 .social-block { margin-top: var(--space-6); }
 .board { padding-left: 1.5rem; }
 .board .me { font-weight: 600; }
+.badges { padding-left: 1.25rem; }
+.badges .earned { font-weight: 600; }
+.badge-news:empty { display: none; }
+.badge-news { font-weight: 600; }
 .field label { display: inline-block; margin-right: 0.5rem; }
 .field input, .challenge-panel input, .data-section input { font: inherit; padding: 0.5rem; border: 2px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--fg); }
 .link-field { width: 100%; }

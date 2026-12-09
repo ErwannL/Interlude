@@ -30,7 +30,7 @@ export const CONSENT_CONTENT: ConsentContent = {
     },
     {
       heading: 'Finalité',
-      items: ['Classement d’équipe, séries de jours, fil d’équipe, défis et progression de vos agents. Aucun suivi, aucune publicité, aucun entraînement de modèle.'],
+      items: ['Classement d’équipe et de saison, badges, séries de jours, fil d’équipe, défis et progression de vos agents. Aucun suivi, aucune publicité, aucun entraînement de modèle.'],
     },
     {
       heading: 'Durée de conservation',

@@ -33,6 +33,39 @@ export interface Streaks {
   best: number;
 }
 
+export type BadgeId = 'streak-7' | 'streak-30' | 'all-games' | 'first-of-team';
+
+export interface EarnedBadge {
+  id: BadgeId;
+  /** Jour d'obtention (YYYY-MM-DD). */
+  earnedOn: string;
+}
+
+export interface BadgeMember {
+  player: Player;
+  badges: EarnedBadge[];
+}
+
+/** Mes badges et, avec `scope: 'team'`, ceux des coéquipiers. */
+export interface Badges {
+  me: BadgeMember;
+  team: BadgeMember[];
+}
+
+export interface Standing {
+  rank: number;
+  player: Player;
+  points: number;
+  wins: number;
+  solved: number;
+}
+
+export interface Season {
+  season: { id: string; start: string; end: string; daysLeft: number; current: boolean };
+  scoring: { first: number; second: number; third: number; other: number };
+  standings: Standing[];
+}
+
 export interface FeedItem {
   /** Horodatage ISO. */
   at: string;
@@ -93,6 +126,9 @@ export interface TeamBackend {
   submitResult(r: ResultSubmission): Promise<void>;
   getLeaderboard(gameId: string, date: string): Promise<Entry[]>;
   getStreaks(): Promise<Streaks>;
+  /** Classement cumulé de la saison (mois UTC courant) de l'équipe. */
+  getSeason(): Promise<Season>;
+  getBadges(scope?: 'me' | 'team'): Promise<Badges>;
   /** Publie un texte dans l'espace d'équipe. */
   shareResult(text: string): Promise<void>;
   sendChallenge(c: ChallengeInput): Promise<Challenge>;

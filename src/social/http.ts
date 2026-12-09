@@ -3,13 +3,16 @@
 import {
   type ApiClient,
   challengeSchema,
+  badgesSchema,
   challengePageSchema,
   feedSchema,
   leaderboardSchema,
   resultAckSchema,
+  seasonSchema,
   streaksSchema,
 } from '../orqea/client';
 import type {
+  Badges,
   Challenge,
   ChallengeInput,
   ChallengePage,
@@ -18,6 +21,7 @@ import type {
   Entry,
   FeedItem,
   ResultSubmission,
+  Season,
   Streaks,
   TeamBackend,
 } from './backend';
@@ -56,6 +60,17 @@ export class HttpTeamBackend implements TeamBackend {
 
   getStreaks(): Promise<Streaks> {
     return this.api.request('GET', '/api/streaks', streaksSchema);
+  }
+
+  async getSeason(): Promise<Season> {
+    const { season, scoring, standings } = await this.api.request('GET', '/api/season', seasonSchema);
+    return { season, scoring, standings };
+  }
+
+  getBadges(scope: 'me' | 'team' = 'me'): Promise<Badges> {
+    return this.api
+      .request('GET', `/api/badges?scope=${scope}`, badgesSchema)
+      .then(({ me, team }) => ({ me, team }));
   }
 
   async shareResult(text: string): Promise<void> {

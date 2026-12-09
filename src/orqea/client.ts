@@ -22,6 +22,20 @@ export const meSchema = z.object({
 export const entrySchema = z.object({ player, timeMs, moves, solved: z.boolean() });
 export const leaderboardSchema = z.array(entrySchema).max(500);
 export const streaksSchema = z.object({ current: z.number().int().min(0), best: z.number().int().min(0) });
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const badgeId = z.enum(['streak-7', 'streak-30', 'all-games', 'first-of-team']);
+const earnedBadge = z.object({ id: badgeId, earnedOn: day });
+const badgeMember = z.object({ player, badges: z.array(earnedBadge).max(8) });
+/** Saison (mois UTC) : bornes, jours restants, barème et classement cumulé de l'équipe. */
+export const seasonSchema = z.object({
+  season: z.object({ id: z.string().regex(/^\d{4}-\d{2}$/), start: day, end: day, daysLeft: z.number().int().min(0).max(31), current: z.boolean() }),
+  scoring: z.object({ first: z.number().int(), second: z.number().int(), third: z.number().int(), other: z.number().int() }),
+  standings: z
+    .array(z.object({ rank: z.number().int().min(1), player, points: z.number().int().min(0), wins: z.number().int().min(0), solved: z.number().int().min(0) }))
+    .max(200),
+  me: z.object({ rank: z.number().int().min(1), points: z.number().int().min(0) }).passthrough().nullable(),
+});
+export const badgesSchema = z.object({ definitions: z.array(badgeId).max(8), me: badgeMember, team: z.array(badgeMember).max(200) });
 export const feedSchema = z.array(z.object({ at: z.string().max(40), player, text: z.string().max(2000) })).max(200);
 export const challengeSchema = z.object({
   id,

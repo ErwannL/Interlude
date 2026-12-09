@@ -9,6 +9,7 @@ import { GAME_IDS, MAX_MOVES, MAX_NAME, MAX_TEXT, MAX_TIME_MS } from './games.js
 import type { OrqeaClient } from './orqea.js';
 import { RateLimiter } from './ratelimit.js';
 import { computeStreaks, judge } from './ranking.js';
+import { BADGE_IDS, POINTS, computeStandings, computeTeamBadges, isMonth, monthOf, seasonInfo } from './season.js';
 import { ROBOTS_TAG, ROBOTS_TXT, findLegalByPath, gateCsp, renderGate, renderLegal } from './gate.js';
 import { serveStatic } from './static.js';
 import { verifySolution } from './verify.js';
@@ -79,6 +80,10 @@ const resultBody = z.strictObject({
   // Mode détendu (WCAG 2.2.1) : résultat jamais classé, mais compté pour les séries. Absent = normal.
   mode: z.enum(PLAY_MODES).default('normal'),
 });
+/** Saison demandée (YYYY-MM, mois réel) ; défaut : le mois courant. Paramètres inconnus ignorés. */
+const seasonQuery = z.object({ month: z.string().refine(isMonth).optional() });
+/** `me` : mes badges seulement ; `team` : aussi ceux des coéquipiers. */
+const badgesQuery = z.object({ scope: z.enum(['me', 'team']).default('me') });
 const consentBody = z.strictObject({ version: z.number().int().min(1) });
 const leaderboardQuery = z.object({ game: gameId, date: day });
 const feedBody = z.strictObject({
@@ -411,6 +416,43 @@ export function createApp(deps: AppDeps): App {
       case '/api/streaks': {
         only('GET');
         return sendJson(res, 200, computeStreaks(store.solvedDays(session.teamId, session.userId), dayKey(now())));
+      }
+
+      case '/api/season': {
+        only('GET');
+        const q = parse(seasonQuery, Object.fromEntries(url.searchParams));
+        const current = monthOf(now());
+        const month = q.month ?? current;
+        // Pas de saison future.
+        if (month > current) throw new HttpError(400, 'invalid_input');
+        const standings = computeStandings(store.teamResults(session.teamId, month), month).slice(0, 200);
+        return sendJson(res, 200, {
+          season: seasonInfo(month, now()),
+          scoring: POINTS,
+          standings,
+          me: standings.find((s) => s.player.id === session.userId) ?? null,
+        });
+      }
+
+      case '/api/badges': {
+        only('GET');
+        const q = parse(badgesQuery, Object.fromEntries(url.searchParams));
+        const rows = store.teamResults(session.teamId);
+        const earned = computeTeamBadges(rows);
+        const names = new Map<string, string>();
+        for (const r of rows) names.set(r.userId, r.displayName);
+        const member = (id: string): { player: Player; badges: unknown[] } => ({
+          player: { id, displayName: names.get(id) ?? (id === session.userId ? session.displayName : 'Joueur') },
+          badges: earned.get(id) ?? [],
+        });
+        return sendJson(res, 200, {
+          definitions: BADGE_IDS,
+          me: member(session.userId),
+          team: q.scope === 'team' ? [...earned.keys()]
+                .filter((id) => id !== session.userId)
+                .map(member)
+                .sort((a, b) => a.player.displayName.localeCompare(b.player.displayName, 'en') || (a.player.id < b.player.id ? -1 : 1)) : [],
+        });
       }
 
       case '/api/feed':

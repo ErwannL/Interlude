@@ -10,11 +10,12 @@ import { setPageTitle } from '../ui/title';
 import { createTimer, formatDuration } from '../core/timer';
 import { api } from '../orqea/api';
 import { getConnection, setConnection } from '../orqea/connection';
-import type { Challenge, ChallengeInput, ChallengeResponse, Entry, Player, TeamBackend } from './backend';
+import type { Badges, Challenge, ChallengeInput, ChallengeResponse, Entry, Player, Season, TeamBackend } from './backend';
 import { challengeLink, codeFromHash, decodeChallenge } from './challenge';
 import { downloadJson, eraseData } from './data';
 import { HttpTeamBackend } from './http';
 import { judge, type Verdict } from './ranking';
+import { BADGE_INFO, BADGE_ORDER, memberBadgesText, newBadges, newBadgesAnnouncement, scoringText, seasonHeading } from './season';
 import { defaultFullStore } from './store';
 import { MAX_NAME } from './validate';
 
@@ -105,6 +106,9 @@ export function resultSocialBlock(
   const box = el('section', { className: 'social-block' }, el('h2', {}, 'Classement d’équipe du jour'));
   const board = el('div', { className: 'board-wrap' }, el('p', { className: 'muted' }, 'Chargement…'));
   const streakEl = el('p', { className: 'muted' });
+  // Région live présente dès le départ : l'annonce d'un badge obtenu y est insérée sans déplacer le focus.
+  const badgeEl = el('p', { className: 'badge-news' });
+  badgeEl.setAttribute('aria-live', 'polite');
   // aria-live plutôt que role=status : l'écran de résultat a déjà son propre rôle status.
   const status = el('p', {});
   status.setAttribute('aria-live', 'polite');
@@ -114,7 +118,7 @@ export function resultSocialBlock(
       el('p', { className: 'muted relaxed-note' }, 'Mode détendu : ce résultat n’apparaît pas dans le classement, mais il compte pour votre série de jours.'),
     );
   }
-  box.append(board, streakEl);
+  box.append(board, streakEl, badgeEl);
 
   /** Puzzle du jour changé (minuit UTC passé onglet ouvert) : message clair et rechargement sur le nouveau jour. */
   const showDayChanged = (): void => {
@@ -127,10 +131,14 @@ export function resultSocialBlock(
     // Le jour UTC a changé depuis le chargement : le résultat ne peut plus être soumis pour le puzzle du jour.
     if (isStaleDay(ctx.today)) return showDayChanged();
     try {
+      // Badges avant et après l'envoi : un échec ici ne doit jamais gêner le classement.
+      const before = await backend.getBadges().catch(() => null);
       await backend.submitResult({ gameId: game.id, date: ctx.today, ...result, player: me });
       const [entries, streaks] = await Promise.all([backend.getLeaderboard(game.id, ctx.today), backend.getStreaks()]);
       board.replaceChildren(leaderboardList(entries, me));
       streakEl.textContent = `Série : ${streaks.current} jour(s) · meilleure : ${streaks.best}`;
+      const after = before ? await backend.getBadges().catch(() => null) : null;
+      if (before && after) badgeEl.textContent = newBadgesAnnouncement(newBadges(before.me.badges, after.me.badges));
     } catch (e) {
       if (isNoStartError(e) || isStaleDay(ctx.today)) showDayChanged();
       else board.replaceChildren(el('p', { className: 'muted' }, 'Classement indisponible.'));
@@ -220,12 +228,23 @@ export function showTeamScreen(ctx: SocialContext): void {
   const name = el('input', { type: 'text', maxLength: MAX_NAME, value: me.displayName, readOnly: true });
 
   const streakEl = el('p', {}, 'Série : …');
+  const seasonBox = el('div', {}, el('p', { className: 'muted' }, 'Chargement…'));
+  const badgesBox = el('div', {}, el('p', { className: 'muted' }, 'Chargement…'));
   const boards = el('div', {});
   const feed = el('ul', { className: 'feed' });
   const challenges = el('ul', { className: 'challenges' });
   const more = button('Voir plus');
   more.hidden = true;
   const challengesBox = el('div', {}, challenges, more);
+
+  void backend.getSeason().then(
+    (season) => seasonBox.replaceChildren(...seasonSection(season, me)),
+    () => seasonBox.replaceChildren(el('p', { className: 'muted' }, 'Saison indisponible pour le moment.')),
+  );
+  void backend.getBadges('team').then(
+    (badges) => badgesBox.replaceChildren(...badgesSection(badges)),
+    () => badgesBox.replaceChildren(el('p', { className: 'muted' }, 'Badges indisponibles pour le moment.')),
+  );
 
   void (async () => {
     try {
@@ -265,7 +284,54 @@ export function showTeamScreen(ctx: SocialContext): void {
     }
   })();
 
-  render(ctx, home, name, streakEl, boards, feed, challengesBox, accountSection(ctx));
+  render(ctx, home, name, streakEl, seasonBox, badgesBox, boards, feed, challengesBox, accountSection(ctx));
+}
+
+function seasonSection(s: Season, me: Player): Node[] {
+  const nodes: Node[] = [el('p', {}, el('strong', {}, seasonHeading(s.season))), el('p', { className: 'muted' }, scoringText(s.scoring))];
+  if (s.standings.length === 0) return [...nodes, el('p', { className: 'muted' }, 'Aucun point pour le moment : la saison commence avec le prochain résultat classé.')];
+  const list = el('ol', { className: 'board season-board' });
+  list.setAttribute('aria-label', 'Classement de la saison');
+  for (const e of s.standings) {
+    const mine = e.player.id === me.id;
+    const li = el(
+      'li',
+      { className: mine ? 'me' : '' },
+      el('strong', {}, e.player.displayName),
+      ` — ${e.points} pts · ${e.wins} victoire(s) · ${e.solved} jeu(x) résolu(s)`,
+      mine ? ' (vous)' : '',
+    );
+    // Rang partagé en cas d'égalité parfaite : la valeur explicite évite une numérotation trompeuse.
+    li.value = e.rank;
+    list.append(li);
+  }
+  return [...nodes, list];
+}
+
+function badgesSection({ me, team }: Badges): Node[] {
+  const mine = el('ul', { className: 'badges' });
+  mine.setAttribute('aria-label', 'Mes badges');
+  for (const id of BADGE_ORDER) {
+    const earned = me.badges.find((b) => b.id === id);
+    mine.append(
+      el(
+        'li',
+        { className: earned ? 'badge earned' : 'badge locked' },
+        el('strong', {}, BADGE_INFO[id].label),
+        earned ? ` : obtenu le ${earned.earnedOn}` : ' : pas encore obtenu',
+        el('span', { className: 'muted' }, ` (${BADGE_INFO[id].hint})`),
+      ),
+    );
+  }
+  const nodes: Node[] = [mine];
+  const mates = team.filter((m) => m.badges.length > 0);
+  if (mates.length > 0) {
+    const list = el('ul', { className: 'badges mates' });
+    list.setAttribute('aria-label', 'Badges de l’équipe');
+    for (const m of mates) list.append(el('li', {}, el('strong', {}, m.player.displayName), ` : ${memberBadgesText(m)}`));
+    nodes.push(el('h3', {}, 'Dans l’équipe'), list);
+  }
+  return nodes;
 }
 
 function challengeLabel(ctx: SocialContext, c: Challenge): string {
@@ -279,6 +345,8 @@ function render(
   home: HTMLElement,
   name: HTMLInputElement,
   streakEl: HTMLElement,
+  season: HTMLElement,
+  badges: HTMLElement,
   boards: HTMLElement,
   feed: HTMLElement,
   challenges: HTMLElement,
@@ -292,6 +360,10 @@ function render(
     fieldRow('Nom', name),
     el('h2', {}, 'Séries de jours'),
     streakEl,
+    el('h2', {}, 'Saison'),
+    season,
+    el('h2', {}, 'Badges'),
+    badges,
     el('h2', {}, 'Classement du jour'),
     boards,
     el('h2', {}, 'Espace d’équipe'),

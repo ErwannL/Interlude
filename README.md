@@ -77,10 +77,12 @@ Le serveur sert aussi `dist/` (résolution de chemin sûre, CSP `default-src 'se
 | `POST /api/session` / `DELETE /api/session` | Connexion (`{ orqeaToken }`, jeton validé côté serveur : `[A-Za-z0-9._~+/=-]`, 1 à 8192 caractères, sinon 400) / déconnexion |
 | `GET /api/me` | `{ user, team, consent: { version, accepted } }` ou 401 (`POST /api/session` renvoie aussi `consent`) |
 | `POST /api/consent` | `{ version }` : enregistre l'acceptation de la notice d'information ; `409 notice_version_mismatch` si la version n'est pas la courante. Tant qu'elle manque, les autres routes (hors session, `/api/me`, export) répondent `403 consent_required` |
-| `GET /api/me/export` / `DELETE /api/me` | RGPD : export JSON (résultats, départs, fil, défis, acceptation de la notice et sessions : équipe, nom affiché, dates ; jamais le jeton Orqea scellé ni l'empreinte du cookie), suppression des données et sessions |
+| `GET /api/me/export` / `DELETE /api/me` | RGPD : export JSON (résultats, badges et points de saison calculés, départs, fil, défis, acceptation de la notice et sessions : équipe, nom affiché, dates ; jamais le jeton Orqea scellé ni l'empreinte du cookie), suppression des données et sessions |
 | `POST /api/results` | `{ gameId, date, timeMs, moves, solved, mode? }` : un résultat par joueur, jeu et jour (le premier compte). `mode` : `normal` (défaut) ou `relaxed` (mode détendu, Cadence et Sprint seulement, sinon 422 `invalid_mode` ; autre valeur : 400) : un résultat détendu est vérifié avec les règles du mode, n'est **jamais classé** (absent de `GET /api/leaderboard`, impossible à utiliser comme score de défi : 422 `relaxed_result`) mais compte pour les séries |
 | `GET /api/leaderboard?game&date` | Classement d'équipe |
 | `GET /api/streaks` | `{ current, best }` |
+| `GET /api/season?month` | Saison de l'équipe : `{ season: { id, start, end, daysLeft, current }, scoring, standings: [{ rank, player, points, wins, solved }], me }`. `month` (`YYYY-MM`, optionnel, défaut le mois UTC courant ; mois invalide ou futur : 400). Voir « Saisons et badges » |
+| `GET /api/badges?scope` | `{ definitions, me: { player, badges: [{ id, earnedOn }] }, team: [...] }`. `scope` : `me` (défaut) ou `team` (ajoute les coéquipiers qui ont au moins un badge ; jamais une autre équipe) ; autre valeur : 400. Voir « Saisons et badges » |
 | `GET /api/feed`, `POST /api/feed` | Fil d'équipe (280 caractères, 50 derniers) |
 | `GET /api/challenges?cursor&limit`, `POST /api/challenges`, `POST /api/challenges/:id/respond` | Défis d'équipe. Le `GET` est paginé : `limit` de 1 à 50 (20 par défaut), réponse `{ items, nextCursor }` triée par `createdAt` puis `id` décroissants ; `nextCursor` est opaque (`null` en fin de liste) et un curseur falsifié donne 400. Les pages restent limitées à l'équipe de la session. `POST` : la cible est le résultat résolu de l'auteur (`422 no_result` sinon). `POST /api/challenges/:id/start` et `/respond` : voir « Défis vérifiés » ci-dessous. |
 | `GET /api/agents` | Proxy validé vers Orqea : `{ tasks, done }` |
@@ -112,6 +114,20 @@ Le classement ne repose plus sur le temps déclaré par le navigateur (le tablea
 
    Une reprise de partie (sauvegarde locale) rejoue aussi le journal ; une sauvegarde sans journal valide, par exemple écrite avant ce changement, est ignorée et la partie repart de zéro.
 4. **Refus** (422) : `no_start` (aucun départ pour ce jeu et ce jour), `invalid_solution`, `too_fast` (temps mesuré inférieur au plancher ci-dessous). Rejeu : une seconde soumission du même joueur pour le même jeu et jour répond `200 { accepted: false }` sans rien modifier ; renvoyer le corps d'un autre joueur ne change rien pour lui (chaque joueur est classé avec son propre départ). Une partie « ratée » (`solved: false`) n'a pas d'état final à vérifier mais exige un départ.
+
+### Saisons et badges
+
+**Décisions provisoires** (Fable, carte 261), implémentées dans `server/src/season.ts`. Tout est **calculé à la demande** à partir des résultats déjà stockés : aucune table, aucune donnée nouvelle (le garde-fou RGPD reste vert). `GET /api/season` et `GET /api/badges` exigent session et consentement, comme les autres routes de jeu ; les paramètres sont validés par zod et l'équipe vient toujours de la session.
+
+- **Saison** = mois calendaire UTC, rattaché à la **date du puzzle** (un puzzle du 30 novembre joué le 1er décembre compte en novembre). Le classement de l'équipe est le cumul des points du mois et repart de zéro au changement de mois (minuit UTC). `daysLeft` = jours restants après aujourd'hui (0 le dernier jour).
+- **Points**, par jeu et par jour, d'après le classement du jour de l'équipe (`GET /api/leaderboard`) : 1er **10**, 2e **7**, 3e **5**, tout autre joueur ayant résolu **2**, partie non résolue **0**. Égalité de points : plus de premières places, puis plus de parties résolues, puis rang partagé. Les résultats **détendus sont exclus** (comme du classement du jour).
+- **Badges** (`id`, jour d'obtention `earnedOn`) :
+  - `streak-7`, `streak-30` : 7 ou 30 jours UTC consécutifs avec au moins un jeu résolu ; le mode détendu **compte** (comme pour les séries) ; la série n'a pas à être en cours (le badge reste acquis).
+  - `all-games` : les 10 jeux résolus le même jour ; le mode détendu **compte**.
+  - `first-of-team` : 1er du classement du jour d'au moins un jeu où **au moins 2 membres ont résolu** (hors détendu). Un classement à un seul joueur ne donne rien. Le badge se recalcule : si ce résultat est supprimé, il disparaît.
+- **RGPD** : `GET /api/me/export` ajoute `badges` (`teamId`, `id`, `earnedOn`) et `seasons` (`teamId`, `month`, `rank`, `points`, `wins`, `solved`), calculés pour le joueur sans aucune donnée d'un autre joueur. La suppression du compte efface les résultats, donc points et badges.
+- **Front** : l'écran Équipe affiche la saison (mois, jours restants, barème, classement) et les badges (les 4, obtenus ou non, avec date), plus ceux des coéquipiers. L'écran de résultat compare les badges avant et après l'envoi et annonce un badge nouvellement obtenu dans une région `aria-live="polite"`.
+- Coût : le calcul lit les résultats de l'équipe (plafond 200 000 lignes) à chaque appel, sous la limite de débit par utilisateur ; ajouter un cache si une équipe dépasse quelques centaines de membres.
 
 #### Défis vérifiés
 
