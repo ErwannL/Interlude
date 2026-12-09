@@ -22,8 +22,8 @@ export async function playEntracteToVictory(page: Page, opts: { day?: string; op
     if (puzzle.cells[i] !== -1) continue;
     // Vide -> ☀ (1 clic) -> ☾ (2 clics).
     const clicks = solution[i] === 0 ? 1 : 2;
-    // dispatchEvent : sur mobile (360 px), l'overlay des agents recouvre le bas de la grille et intercepterait un vrai clic.
-    for (let c = 0; c < clicks; c++) await cells.nth(i).dispatchEvent('click');
+    // Vrais clics (y compris à 360 px) : le panneau des agents est dans le flux, sous la grille, et ne la recouvre pas.
+    for (let c = 0; c < clicks; c++) await cells.nth(i).click();
   }
   // En défi, l'écran final est le verdict du défi (et non « Bravo »).
   if (!opts.challenge) await expect(page.getByRole('heading', { name: /Bravo/ })).toBeVisible();

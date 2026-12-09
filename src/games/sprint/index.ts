@@ -29,13 +29,18 @@ function mount(
   callbacks: GameCallbacks,
   options?: MountOptions,
 ): GameInstance {
+  const relaxed = options?.mode === 'relaxed';
+  const penaltySeconds = relaxed ? 0 : PENALTY_SECONDS;
   const state = restore(puzzle, options?.resume);
   let selectedId: number | null = null;
 
   const root = document.createElement('div');
   root.className = 'sprint';
   const intro = document.createElement('p');
-  intro.textContent = `Rangez chaque carte dans la bonne colonne : cliquez une carte puis une colonne, glissez-la, ou utilisez les touches 1, 2, 3 pour la carte en cours. Chaque erreur coûte ${PENALTY_SECONDS} s.`;
+  const how = 'Rangez chaque carte dans la bonne colonne : cliquez une carte puis une colonne, glissez-la, ou utilisez les touches 1, 2, 3 pour la carte en cours.';
+  intro.textContent = relaxed
+    ? `Mode détendu : ${how} Prenez votre temps : une erreur ne coûte aucune pénalité. Ce résultat ne sera pas classé.`
+    : `${how} Chaque erreur coûte ${PENALTY_SECONDS} s.`;
   const queue = document.createElement('ul');
   queue.className = 'sprint-queue';
   queue.setAttribute('aria-label', 'Cartes à ranger');
@@ -137,9 +142,9 @@ function mount(
     state.log.push([card.id, COLUMNS.findIndex((c) => c.id === columnId)]);
     if (card.column !== columnId) {
       state.errors++;
-      callbacks.onPenalty?.(PENALTY_SECONDS * 1000);
+      if (penaltySeconds > 0) callbacks.onPenalty?.(penaltySeconds * 1000);
       const col = COLUMNS.find((c) => c.id === columnId);
-      message.textContent = `Raté : ce n’est pas « ${col?.label} ». +${PENALTY_SECONDS} s (${state.errors} erreur${state.errors > 1 ? 's' : ''}).`;
+      message.textContent = `Raté : ce n’est pas « ${col?.label} ».${relaxed ? ' Sans pénalité.' : ` +${PENALTY_SECONDS} s`} (${state.errors} erreur${state.errors > 1 ? 's' : ''}).`;
       message.classList.add('is-error');
       render();
       queue.querySelector(`[data-id="${card.id}"]`)?.classList.add('is-bounce');

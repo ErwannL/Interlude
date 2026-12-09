@@ -1,5 +1,6 @@
 /** Contrat commun que tous les jeux Interlude implémentent. */
 
+import type { PlayMode } from './play-mode';
 import type { Rng } from './seed';
 
 export interface GameCallbacks {
@@ -23,6 +24,8 @@ export interface GameInstance {
 export interface MountOptions {
   /** État de reprise précédemment émis via onState. */
   resume?: unknown;
+  /** Mode de jeu (défaut `normal`) : seuls Cadence et Sprint ont un mode détendu. */
+  mode?: PlayMode;
 }
 
 export interface GameDefinition<Puzzle, State = unknown> {

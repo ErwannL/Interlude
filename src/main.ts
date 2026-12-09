@@ -8,18 +8,24 @@ import { dailySeed, createRng, dayKey } from './core/seed';
 import {
   defaultStore,
   getStreak,
+  isRelaxedPreferred,
+  loadMode,
   loadProgress,
   loadSolution,
   recordSolvedDay,
+  saveMode,
   saveSolution,
   saveProgress,
+  setRelaxedPreferred,
 } from './core/storage';
+import { type PlayMode, RELAXED_EXPLANATION, supportsRelaxed } from './core/play-mode';
 import { watchGameFinished } from './core/crosstab';
 import { watchStorage } from './core/sync';
 import { createProgressSession } from './core/session';
 import { createTimer, formatDuration } from './core/timer';
 import { isSoundEnabled, playSound, setSoundEnabled } from './core/sound';
 import { gameIcon, logo } from './ui/icons';
+import { setPageTitle } from './ui/title';
 import { findLegal, legalPages } from './ui/legal';
 import { startAgentsPoller, type AgentsPoller } from './orqea/agents';
 import { api } from './orqea/api';
@@ -70,6 +76,7 @@ function render(...nodes: Node[]): void {
 }
 
 function showHome(): void {
+  setPageTitle();
   const streak = getStreak(today, store);
   const list = el('ul', { className: 'game-list' });
   for (const game of games) {
@@ -92,6 +99,7 @@ function showHome(): void {
   const about = buildPresentation(games, document, gameIcon);
   render(
     soundToggle(),
+    relaxedOption(),
     el('div', { className: 'hero' }, logo(), el('h1', {}, 'Interlude')),
     el('p', { className: 'tagline lead' }, 'Détendez-vous pendant que vos agents traitent vos tâches.'),
     el(
@@ -109,11 +117,16 @@ function showHome(): void {
   homeShown = true;
 }
 
+/** Bouton à bascule : libellé fixe « Sons », l'état n'est porté que par `aria-pressed` (l'état affiché est masqué aux lecteurs d'écran). */
 function soundToggle(): HTMLElement {
   const btn = el('button', { type: 'button', className: 'btn' });
+  const label = el('span', {}, 'Sons');
+  const state = el('span', { className: 'toggle-state' });
+  state.setAttribute('aria-hidden', 'true');
+  btn.append(label, ' ', state);
   const sync = (): void => {
     const on = isSoundEnabled(store);
-    btn.textContent = on ? 'Sons : activés' : 'Sons : désactivés';
+    state.textContent = on ? '· activés' : '· désactivés';
     btn.setAttribute('aria-pressed', String(on));
   };
   btn.addEventListener('click', () => {
@@ -123,6 +136,19 @@ function soundToggle(): HTMLElement {
   });
   sync();
   return el('div', { className: 'toolbar' }, btn);
+}
+
+/** Mode détendu (WCAG 2.2.1) : préférence pour Cadence et Sprint, appliquée aux parties pas encore commencées. */
+function relaxedOption(): HTMLElement {
+  const input = el('input', { type: 'checkbox', id: 'relaxed-mode', checked: isRelaxedPreferred(store) });
+  input.setAttribute('aria-describedby', 'relaxed-help');
+  input.addEventListener('change', () => setRelaxedPreferred(input.checked, store));
+  return el(
+    'div',
+    { className: 'relaxed-option' },
+    el('label', { htmlFor: 'relaxed-mode' }, input, ' Mode détendu (Cadence et Sprint)'),
+    el('p', { className: 'muted', id: 'relaxed-help' }, `${RELAXED_EXPLANATION} Il s’applique aux parties pas encore commencées.`),
+  );
 }
 
 function footer(): HTMLElement {
@@ -136,6 +162,7 @@ function showLegal(slug: string): void {
     showHome();
     return;
   }
+  setPageTitle(page.title);
   const sections = page.sections.flatMap((s) => [el('h2', {}, s.heading), el('p', {}, s.text)]);
   const back = el('a', { href: '#/' }, '← Accueil');
   render(
@@ -157,6 +184,7 @@ const socialCtx: SocialContext = {
 
 /** Session perdue en cours d'usage : écran de repli, aucun jeu ni progression locale (sans session, le serveur ne sert pas ce front). */
 function showGate(): void {
+  setPageTitle('Interlude s’ouvre depuis Orqea');
   render(
     el('div', { className: 'hero' }, logo(), el('h2', {}, 'Interlude')),
     el('p', { className: 'tagline lead' }, TAGLINE),
@@ -189,10 +217,12 @@ function showConsent(): void {
       });
     },
   });
+  setPageTitle('Avant de jouer');
   render(el('div', { className: 'hero' }, logo(), el('h2', {}, 'Interlude')), ...view.nodes, footer());
 }
 
 function showPending(): void {
+  setPageTitle();
   render(el('p', { role: 'status' }, 'Connexion à Orqea…'));
 }
 
@@ -216,11 +246,16 @@ function startGame(game: AnyGame): void {
     return;
   }
   const puzzle: unknown = game.generate(createRng(dailySeed(game.id, today)));
+  // Mode détendu : verrouillé au premier coup d'une partie ; sinon, la préférence du joueur (Cadence et Sprint seulement).
+  const wanted: PlayMode = loadMode(game.id, today, store) ?? (!saved && isRelaxedPreferred(store) ? 'relaxed' : 'normal');
+  const mode: PlayMode = supportsRelaxed(game.id) ? wanted : 'normal';
   let moves = saved?.moves ?? 0;
   const timer = createTimer(undefined, saved?.timeMs ?? 0);
   timer.start();
 
   const timerEl = el('span', { className: 'timer', role: 'timer' }, formatDuration(timer.elapsed()));
+  // Mode détendu : le chrono n'est pas affiché (aucune pression du temps) ; le temps reste mesuré.
+  timerEl.hidden = mode === 'relaxed';
   const back = el('button', { type: 'button', className: 'btn' }, '← Accueil');
   const stage = el('div', { className: 'stage' });
   const session = createProgressSession(saved);
@@ -264,6 +299,7 @@ function startGame(game: AnyGame): void {
     showHome();
   });
 
+  setPageTitle(game.name);
   render(
     el('div', { className: 'bar' }, back, timerEl),
     el('h1', {}, gameIcon(game.id), game.name),
@@ -277,6 +313,7 @@ function startGame(game: AnyGame): void {
     {
       onMove: () => {
         moves += 1;
+        if (supportsRelaxed(game.id)) saveMode(game.id, today, mode, store);
       },
       onPenalty: (ms) => timer.addPenalty(ms),
       onState: (state) => {
@@ -301,7 +338,7 @@ function startGame(game: AnyGame): void {
         resultTimer = window.setTimeout(() => showResult(game, { failed: true, timeMs }), 2500);
       },
     },
-    saved?.state === undefined ? undefined : { resume: saved.state },
+    { ...(saved?.state === undefined ? {} : { resume: saved.state }), mode },
   );
 }
 
@@ -309,12 +346,15 @@ function startGame(game: AnyGame): void {
 function showResult(game: AnyGame, outcome?: { failed: boolean; timeMs: number }): void {
   const progress = loadProgress(game.id, today, store);
   const failed = outcome ? outcome.failed : progress?.failed === true && !progress.solved;
+  const mode: PlayMode = supportsRelaxed(game.id) ? (loadMode(game.id, today, store) ?? 'normal') : 'normal';
+  setPageTitle(`${failed ? 'Raté' : 'Résultat'} ${game.name}`);
   const text = formatResult({
     gameName: game.name,
     day: today,
     timeMs: outcome ? outcome.timeMs : (progress?.timeMs ?? 0),
     streak: getStreak(today, store),
     failed,
+    relaxed: mode === 'relaxed',
   });
   const status = el('p', { role: 'status' });
   const copy = el('button', { type: 'button', className: 'btn primary' }, 'Copier le résultat');
@@ -339,6 +379,7 @@ function showResult(game: AnyGame, outcome?: { failed: boolean; timeMs: number }
         timeMs: outcome ? outcome.timeMs : (progress?.timeMs ?? 0),
         moves: progress?.moves ?? 0,
         solution: failed ? undefined : loadSolution(game.id, today, store),
+        mode,
       },
       text,
     ),

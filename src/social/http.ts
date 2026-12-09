@@ -43,6 +43,7 @@ export class HttpTeamBackend implements TeamBackend {
       timeMs: Math.round(r.timeMs),
       moves: r.moves,
       solved: r.solved,
+      mode: r.mode ?? 'normal',
     };
     if (r.solved && r.solution !== undefined) body['solution'] = r.solution;
     await this.api.request('POST', '/api/results', resultAckSchema, { body });

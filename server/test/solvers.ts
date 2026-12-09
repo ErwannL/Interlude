@@ -1,5 +1,6 @@
+import type { PlayMode } from '../../src/core/play-mode.js';
 /** Solveurs de test : produisent l'état final (tel qu'émis par `onState`) qui résout le puzzle d'un jeu. */
-import { beatTimes, type CadencePuzzle } from '../../src/games/cadence/logic.js';
+import { LEAD_IN, beatTimes, timingFor, type CadencePuzzle } from '../../src/games/cadence/logic.js';
 import { solveOne, type EntractePuzzle } from '../../src/games/entracte/logic.js';
 import { solveOne as solveEsquisse, type EsquissePuzzle } from '../../src/games/esquisse/logic.js';
 import type { FocusPuzzle } from '../../src/games/focus/logic.js';
@@ -92,7 +93,7 @@ function solveRelais(p: RelaisPuzzle): { chain: string[] } {
 }
 
 /** État final qui résout `puzzle` pour `gameId`. */
-export function solutionFor(gameId: string, puzzle: unknown): unknown {
+export function solutionFor(gameId: string, puzzle: unknown, mode: PlayMode = 'normal'): unknown {
   switch (gameId) {
     case 'entracte': {
       const cells = solveOne(puzzle as EntractePuzzle);
@@ -130,7 +131,7 @@ export function solutionFor(gameId: string, puzzle: unknown): unknown {
     case 'sprint':
       return { log: (puzzle as SprintPuzzle).cards.map((c) => [c.id, COLUMNS.findIndex((k) => k.id === c.column)]) };
     case 'cadence':
-      return { outcome: 'solved', taps: beatTimes(puzzle as CadencePuzzle) };
+      return { outcome: 'solved', taps: beatTimes(puzzle as CadencePuzzle, LEAD_IN, timingFor(mode).scale) };
     default:
       throw new Error(`jeu inconnu : ${gameId}`);
   }

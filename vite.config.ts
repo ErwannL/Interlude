@@ -10,5 +10,16 @@ export default defineConfig({
     environment: 'node',
     // Les suites d'unicité (365 graines par jeu) peuvent dépasser 5 s sur une machine chargée.
     testTimeout: 60_000,
+    // Couverture (npm run test:coverage) : code applicatif du front et du serveur ; main.ts et les écrans DOM sont
+    // surtout couverts par les e2e Playwright, qui ne sont pas comptés ici.
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.ts', 'server/src/**/*.ts'],
+      exclude: ['**/*.test.ts', '**/*.d.ts', 'src/vite-env.d.ts'],
+      reporter: ['text-summary', 'json-summary', 'lcov'],
+      reportsDirectory: 'coverage',
+      // Seuils légèrement sous la couverture mesurée (carte 275) : la CI échoue si elle régresse.
+      thresholds: { statements: 82, branches: 77, functions: 75, lines: 83 },
+    },
   },
 });

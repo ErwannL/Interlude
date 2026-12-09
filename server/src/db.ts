@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
+import type { PlayMode } from '../../src/core/play-mode.js';
 import { compareResults } from './ranking.js';
 
 export interface Player {
@@ -75,6 +76,7 @@ CREATE TABLE IF NOT EXISTS results (
   moves INTEGER NOT NULL,
   solved INTEGER NOT NULL,
   created_at TEXT NOT NULL,
+  relaxed INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (team_id, user_id, game_id, date)
 );
 CREATE TABLE IF NOT EXISTS starts (
@@ -149,6 +151,11 @@ export class Store {
     if (!cols.includes('last_validated_at')) {
       this.db.exec('ALTER TABLE sessions ADD COLUMN last_validated_at INTEGER NOT NULL DEFAULT 0');
     }
+    // Migration : mode détendu (résultat non classé). Les résultats existants sont classés (0).
+    const resultCols = this.all('PRAGMA table_info(results)').map((c) => str(c['name']));
+    if (!resultCols.includes('relaxed')) {
+      this.db.exec('ALTER TABLE results ADD COLUMN relaxed INTEGER NOT NULL DEFAULT 0');
+    }
   }
 
   close(): void {
@@ -213,10 +220,10 @@ export class Store {
   // --- Résultats ------------------------------------------------------------
 
   /** Insère un résultat ; renvoie false si le joueur en a déjà un pour ce jeu et ce jour (le premier compte). */
-  submitResult(p: Player, teamId: string, r: { gameId: string; date: string; timeMs: number; moves: number; solved: boolean }, nowIso: string): boolean {
+  submitResult(p: Player, teamId: string, r: { gameId: string; date: string; timeMs: number; moves: number; solved: boolean; mode?: PlayMode }, nowIso: string): boolean {
     const changes = this.run(
-      'INSERT OR IGNORE INTO results (team_id, user_id, display_name, game_id, date, time_ms, moves, solved, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      teamId, p.id, p.displayName, r.gameId, r.date, r.timeMs, r.moves, r.solved ? 1 : 0, nowIso,
+      'INSERT OR IGNORE INTO results (team_id, user_id, display_name, game_id, date, time_ms, moves, solved, created_at, relaxed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      teamId, p.id, p.displayName, r.gameId, r.date, r.timeMs, r.moves, r.solved ? 1 : 0, nowIso, r.mode === 'relaxed' ? 1 : 0,
     );
     return changes === 1;
   }
@@ -227,9 +234,9 @@ export class Store {
   }
 
   /** Résultat du joueur pour ce jeu et ce jour, ou null. */
-  getResult(teamId: string, userId: string, gameId: string, date: string): { timeMs: number; moves: number; solved: boolean } | null {
-    const r = this.get('SELECT time_ms, moves, solved FROM results WHERE team_id = ? AND user_id = ? AND game_id = ? AND date = ?', teamId, userId, gameId, date);
-    return r ? { timeMs: num(r['time_ms']), moves: num(r['moves']), solved: num(r['solved']) === 1 } : null;
+  getResult(teamId: string, userId: string, gameId: string, date: string): { timeMs: number; moves: number; solved: boolean; relaxed: boolean } | null {
+    const r = this.get('SELECT time_ms, moves, solved, relaxed FROM results WHERE team_id = ? AND user_id = ? AND game_id = ? AND date = ?', teamId, userId, gameId, date);
+    return r ? { timeMs: num(r['time_ms']), moves: num(r['moves']), solved: num(r['solved']) === 1, relaxed: num(r['relaxed']) === 1 } : null;
   }
 
   /** Enregistre le départ (ms) d'un puzzle ; le premier départ fait foi. Renvoie l'instant retenu. */
@@ -250,7 +257,8 @@ export class Store {
 
   leaderboard(teamId: string, gameId: string, date: string): Entry[] {
     const rows = this.all(
-      'SELECT user_id, display_name, time_ms, moves, solved FROM results WHERE team_id = ? AND game_id = ? AND date = ? LIMIT ?',
+      // Les résultats en mode détendu ne sont jamais classés.
+      'SELECT user_id, display_name, time_ms, moves, solved FROM results WHERE team_id = ? AND game_id = ? AND date = ? AND relaxed = 0 LIMIT ?',
       teamId, gameId, date, MAX_BOARD,
     );
     const entries: Entry[] = rows.map((r) => ({
@@ -453,9 +461,9 @@ export class Store {
         lastValidatedAt: num(r['lastValidatedAt']) > 0 ? new Date(num(r['lastValidatedAt'])).toISOString() : null,
       })),
       results: this.all(
-        'SELECT team_id AS teamId, game_id AS gameId, date, time_ms AS timeMs, moves, solved, created_at AS createdAt FROM results WHERE user_id = ? ORDER BY date, game_id, team_id',
+        'SELECT team_id AS teamId, game_id AS gameId, date, time_ms AS timeMs, moves, solved, relaxed, created_at AS createdAt FROM results WHERE user_id = ? ORDER BY date, game_id, team_id',
         userId,
-      ).map((r) => ({ ...r, solved: num(r['solved']) === 1 })),
+      ).map((r) => ({ ...r, solved: num(r['solved']) === 1, relaxed: num(r['relaxed']) === 1 })),
       starts: this.all(
         'SELECT team_id AS teamId, game_id AS gameId, date, started_at AS startedAt FROM starts WHERE user_id = ? ORDER BY date, game_id, team_id',
         userId,

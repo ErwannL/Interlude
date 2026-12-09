@@ -20,6 +20,7 @@ Pour tester la connexion Orqea en local, construire puis lancer le serveur (voir
 | `npm run dev` | Serveur de développement Vite (front seul : sans session Orqea, page « Interlude s'ouvre depuis Orqea ») |
 | `npm run lint` | ESLint (flat config, typescript-eslint) |
 | `npm run typecheck` | `tsc --noEmit` pour le front puis pour le serveur |
+| `npm run test:coverage` | Tests unitaires et serveur avec couverture (`@vitest/coverage-v8`, rapport dans `coverage/`). Les seuils minimaux de `vite.config.ts` font échouer la commande (et la CI) si la couverture baisse. |
 | `npm test` | Tests unitaires et serveur (Vitest). `UNIQUENESS_DAYS=<n>` règle le nombre de jours d'unicité des solutions testés par jeu (365 par défaut, à partir du 2026-12-08, soit jusqu'au 2027-12-07). |
 | `npm run test:e2e` | Tests e2e (Playwright), voir ci-dessous |
 | `npm run build` | Typecheck puis build du front dans `dist/` |
@@ -77,7 +78,7 @@ Le serveur sert aussi `dist/` (résolution de chemin sûre, CSP `default-src 'se
 | `GET /api/me` | `{ user, team, consent: { version, accepted } }` ou 401 (`POST /api/session` renvoie aussi `consent`) |
 | `POST /api/consent` | `{ version }` : enregistre l'acceptation de la notice d'information ; `409 notice_version_mismatch` si la version n'est pas la courante. Tant qu'elle manque, les autres routes (hors session, `/api/me`, export) répondent `403 consent_required` |
 | `GET /api/me/export` / `DELETE /api/me` | RGPD : export JSON (résultats, départs, fil, défis, acceptation de la notice et sessions : équipe, nom affiché, dates ; jamais le jeton Orqea scellé ni l'empreinte du cookie), suppression des données et sessions |
-| `POST /api/results` | `{ gameId, date, timeMs, moves, solved }` : un résultat par joueur, jeu et jour (le premier compte) |
+| `POST /api/results` | `{ gameId, date, timeMs, moves, solved, mode? }` : un résultat par joueur, jeu et jour (le premier compte). `mode` : `normal` (défaut) ou `relaxed` (mode détendu, Cadence et Sprint seulement, sinon 422 `invalid_mode` ; autre valeur : 400) : un résultat détendu est vérifié avec les règles du mode, n'est **jamais classé** (absent de `GET /api/leaderboard`, impossible à utiliser comme score de défi : 422 `relaxed_result`) mais compte pour les séries |
 | `GET /api/leaderboard?game&date` | Classement d'équipe |
 | `GET /api/streaks` | `{ current, best }` |
 | `GET /api/feed`, `POST /api/feed` | Fil d'équipe (280 caractères, 50 derniers) |
@@ -265,4 +266,7 @@ Il n'y a plus de jeu gabarit dans le registre : l'ancien jeu « Demo » (un nomb
 - Charte : `src/theme.css` (jetons clair/sombre, contrastes AA vérifiés par `src/theme.test.ts`).
 - Logo : `src/assets/logo.svg`, favicon `public/favicon.svg`, icônes de jeux `src/ui/icons.ts`.
 - Sons doux (WebAudio, sans fichier) : désactivés par défaut, préférence dans `localStorage` (`interlude:v1:sound`).
+- Accessibilité (AA) : `e2e/accessibilite.spec.ts` (états initiaux) et `e2e/accessibilite-jeu.spec.ts` (axe, clair et sombre, 1280 et 360 px, sur les 10 jeux après quelques coups, les écrans « Raté », le mode détendu, les écrans de défi), `e2e/serveur.spec.ts` (overlay des agents et toasts) ; le titre du document suit l'écran (« Pausa · Interlude ») ; le bouton « Sons » garde un libellé fixe, seul `aria-pressed` change. Avec `prefers-reduced-motion: reduce`, aucune animation ni transition ne tourne (testé en e2e).
+- **Mode détendu (WCAG 2.2.1, réglage du délai)** : case « Mode détendu » de l'accueil, pour les deux épreuves chronométrées. Cadence : rythme ralenti (calendrier ×2) et fenêtres de réussite de 300 ms au lieu de 140 ms ; Sprint : aucune pénalité par erreur. Le chrono n'est pas affiché. Le mode est choisi avant la première partie du jour et verrouillé dès le premier coup (`interlude:v1:mode:<jeu>:<jour>`) ; la préférence est dans `interlude:v1:relaxed`. Le client envoie `mode` avec le résultat, le serveur (zod) rejuge la solution avec les règles du mode, stocke `relaxed = 1`, exclut ces résultats du classement mais les compte pour les séries ; ils sont signalés « détendu » dans le texte partagé et ne peuvent pas servir de défi.
+- Panneau « Agents Orqea » : dans le flux de la page, sous la zone de jeu (il ne la recouvre jamais, même à 360 px), replié par défaut sur petit écran (≤ 40 rem) avec un résumé d'une ligne ; flottant en bas à droite seulement au-delà de 90 rem. Les toasts ne captent pas les clics.
 - Pages légales (provisoires) : `#/mentions-legales`, `#/confidentialite`, `#/cgu`.

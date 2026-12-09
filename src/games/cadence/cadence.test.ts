@@ -85,3 +85,29 @@ describe('score', () => {
     expect(TOLERANCE * 2).toBeLessThanOrEqual(MIN_INTERVAL);
   });
 });
+
+describe('Cadence mode détendu', () => {
+  it('calendrier ralenti et fenêtre élargie ; fenêtres jamais chevauchées', async () => {
+    const { RELAXED_SLOWDOWN, RELAXED_TOLERANCE, TOLERANCE, beatTimes, timingFor, endGrace, LEAD_IN, MIN_INTERVAL } = await import('./logic');
+    expect(timingFor('normal')).toEqual({ scale: 1, tolerance: TOLERANCE });
+    expect(timingFor('relaxed')).toEqual({ scale: RELAXED_SLOWDOWN, tolerance: RELAXED_TOLERANCE });
+    expect(RELAXED_TOLERANCE).toBeGreaterThan(TOLERANCE);
+    expect(2 * RELAXED_TOLERANCE).toBeLessThanOrEqual(MIN_INTERVAL * RELAXED_SLOWDOWN);
+    const p = generate(createRng(7));
+    const normal = beatTimes(p);
+    const slow = beatTimes(p, LEAD_IN, RELAXED_SLOWDOWN);
+    expect(slow[0]).toBe(normal[0]! * 2);
+    expect(slow.at(-1)).toBe(normal.at(-1)! * 2);
+    expect(endGrace('relaxed')).toBe(RELAXED_TOLERANCE + 250);
+  });
+
+  it('evaluateTaps : le mode détendu pardonne 250 ms d’écart, pas le mode normal', async () => {
+    const { evaluateTaps, beatTimes, LEAD_IN, RELAXED_SLOWDOWN } = await import('./logic');
+    const p = generate(createRng(7));
+    const loose = beatTimes(p, LEAD_IN, RELAXED_SLOWDOWN).map((t) => t + 250);
+    expect(evaluateTaps(p, loose, 'relaxed').passed).toBe(true);
+    expect(evaluateTaps(p, beatTimes(p).map((t) => t + 250)).passed).toBe(false);
+    // Les taps du calendrier normal ne passent pas dans le calendrier ralenti.
+    expect(evaluateTaps(p, beatTimes(p), 'relaxed').passed).toBe(false);
+  });
+});

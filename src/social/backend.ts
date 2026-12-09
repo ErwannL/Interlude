@@ -1,5 +1,7 @@
 /** Contrat du backend d'équipe. Le backend réel viendra plus tard ; l'adaptateur local est dans local.ts. */
 
+import type { PlayMode } from '../core/play-mode';
+
 export interface Player {
   id: string;
   displayName: string;
@@ -14,6 +16,8 @@ export interface ResultSubmission {
   solved: boolean;
   /** État final du jeu (tel qu'émis par `onState`) : le serveur le rejoue pour valider un résultat « résolu ». */
   solution?: unknown;
+  /** Mode de jeu : un résultat détendu n'est pas classé (le serveur l'exclut du classement) mais compte pour les séries. */
+  mode?: PlayMode;
   player: Player;
 }
 

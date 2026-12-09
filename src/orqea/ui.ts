@@ -8,6 +8,8 @@ interface Task {
 }
 
 const TOAST_MS = 6000;
+/** Écrans étroits : panneau des agents replié au départ. */
+const COMPACT_QUERY = '(max-width: 40rem)';
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -33,11 +35,17 @@ export function mountOrqeaUi(host: HTMLElement = document.body, onNotify?: () =>
 
   const list = el('ul', { className: 'orqea-tasks' });
   const summary = el('span', { className: 'orqea-summary' });
-  const live = el('div', { className: 'orqea-live' }, summary, list);
+  summary.setAttribute('aria-live', 'polite');
+  const live = el('div', { className: 'orqea-live' }, list);
   live.setAttribute('aria-live', 'polite');
   const toggle = el('button', { type: 'button', className: 'btn orqea-toggle' }, 'Agents Orqea');
-  toggle.setAttribute('aria-expanded', 'true');
-  const overlay = el('aside', { className: 'orqea-overlay', hidden: true }, toggle, live);
+  // Petit écran : replié par défaut (une ligne compacte). Le panneau est dans le flux de la page, sous le jeu :
+  // il ne recouvre jamais la zone de jeu (voir style.css pour les grands écrans).
+  const compact = typeof window.matchMedia === 'function' && window.matchMedia(COMPACT_QUERY).matches;
+  toggle.setAttribute('aria-expanded', String(!compact));
+  live.hidden = compact;
+  const head = el('div', { className: 'orqea-head' }, toggle, summary);
+  const overlay = el('aside', { className: 'orqea-overlay', hidden: true }, head, live);
   overlay.setAttribute('aria-label', 'Progression des agents Orqea');
   toggle.addEventListener('click', () => {
     const open = toggle.getAttribute('aria-expanded') !== 'true';

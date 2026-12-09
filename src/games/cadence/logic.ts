@@ -1,5 +1,6 @@
 /** Logique pure du jeu Cadence (réflexe et rythme) : aucune dépendance au DOM ni à l'horloge. */
 
+import type { PlayMode } from '../../core/play-mode.js';
 import type { Rng } from '../../core/seed.js';
 
 export interface CadencePuzzle {
@@ -15,6 +16,22 @@ export const MIN_INTERVAL = 300;
 export const MAX_INTERVAL = 1200;
 /** Demi-largeur de la fenêtre de réussite (ms) autour de chaque balise. */
 export const TOLERANCE = 140;
+/**
+ * Mode détendu (WCAG 2.2.1) : rythme ralenti (calendrier multiplié par 2) et fenêtre élargie à 300 ms de chaque côté
+ * (fenêtres de 600 ms pour un intervalle d'au moins 600 ms après ralentissement : deux fenêtres ne se chevauchent jamais).
+ */
+export const RELAXED_SLOWDOWN = 2;
+export const RELAXED_TOLERANCE = 300;
+
+export interface Timing {
+  /** Facteur appliqué au délai initial et à chaque intervalle. */
+  scale: number;
+  tolerance: number;
+}
+
+export function timingFor(mode: PlayMode = 'normal'): Timing {
+  return mode === 'relaxed' ? { scale: RELAXED_SLOWDOWN, tolerance: RELAXED_TOLERANCE } : { scale: 1, tolerance: TOLERANCE };
+}
 /** Part minimale de balises réussies pour gagner. */
 export const PASS_RATIO = 0.7;
 /** Délai (ms) avant la première balise, après le début de la partie. */
@@ -59,9 +76,9 @@ export function solve(puzzle: CadencePuzzle, limit = 2): number {
 }
 
 /** Instants (ms, depuis le début de la partie) de chaque balise. */
-export function beatTimes(puzzle: CadencePuzzle, leadIn: number = LEAD_IN): number[] {
-  const times = [leadIn];
-  for (const gap of puzzle.intervals) times.push((times[times.length - 1] as number) + gap);
+export function beatTimes(puzzle: CadencePuzzle, leadIn: number = LEAD_IN, scale = 1): number[] {
+  const times = [leadIn * scale];
+  for (const gap of puzzle.intervals) times.push((times[times.length - 1] as number) + gap * scale);
   return times;
 }
 
@@ -123,6 +140,11 @@ export function markerPosition(t: number, times: readonly number[]): number {
 /** Délai (ms) après la dernière balise pendant lequel la partie reste ouverte aux taps. */
 export const END_GRACE = TOLERANCE + 250;
 
+/** Délai de grâce de fin de partie selon le mode. */
+export function endGrace(mode: PlayMode = 'normal'): number {
+  return timingFor(mode).tolerance + 250;
+}
+
 export interface TapEvaluation {
   hits: number;
   strays: number;
@@ -134,17 +156,18 @@ export interface TapEvaluation {
  * Rejoue un journal de taps (ms depuis le premier tap, ordre chronologique) avec le même juge que le jeu :
  * un tap avant la première balise n'est pas puni, un tap hors fenêtre ensuite compte comme parasite.
  */
-export function evaluateTaps(puzzle: CadencePuzzle, taps: readonly number[]): TapEvaluation {
-  const times = beatTimes(puzzle);
+export function evaluateTaps(puzzle: CadencePuzzle, taps: readonly number[], mode: PlayMode = 'normal'): TapEvaluation {
+  const { scale, tolerance } = timingFor(mode);
+  const times = beatTimes(puzzle, LEAD_IN, scale);
   const used = new Set<number>();
   let hits = 0;
   let strays = 0;
   for (const t of taps) {
-    const j = judge(t, times, TOLERANCE, used);
+    const j = judge(t, times, tolerance, used);
     if (j.hit) {
       used.add(j.index);
       hits++;
-    } else if (t >= LEAD_IN - TOLERANCE) {
+    } else if (t >= LEAD_IN * scale - tolerance) {
       strays++;
     }
   }

@@ -4,8 +4,9 @@
  * Le serveur ne croit jamais le temps du client : voir `minSolveMs` (plancher de plausibilité) et app.ts (temps mesuré).
  */
 import { z } from 'zod';
+import type { PlayMode } from '../../src/core/play-mode.js';
 import { createRng, dailySeed } from '../../src/core/seed.js';
-import { END_GRACE, beatTimes, evaluateTaps, generate as generateCadence } from '../../src/games/cadence/logic.js';
+import { LEAD_IN, beatTimes, endGrace, evaluateTaps, generate as generateCadence, timingFor } from '../../src/games/cadence/logic.js';
 import { MAX_CLICKS as ESQUISSE_MAX_CLICKS, generate as generateEsquisse, isSolved as esquisseSolved, replayClicks as replayEsquisse } from '../../src/games/esquisse/logic.js';
 import { MAX_CLICKS as ENTRACTE_MAX_CLICKS, generate as generateEntracte, isSolved as entracteSolved, replayClicks as replayEntracte } from '../../src/games/entracte/logic.js';
 import { MAX_FLIPS, generate as generateFocus, replayFlips } from '../../src/games/focus/logic.js';
@@ -101,7 +102,7 @@ const SCHEMAS = {
  * Vérifie l'état final `solution` pour le puzzle `(gameId, date)`. Renvoie null si l'état n'est pas une solution.
  * Les coups sont toujours déduits du journal de coups (le compteur du client n'est jamais lu).
  */
-export function verifySolution(gameId: GameId, date: string, solution: unknown): Verified | null {
+export function verifySolution(gameId: GameId, date: string, solution: unknown, mode: PlayMode = 'normal'): Verified | null {
   const parsed = SCHEMAS[gameId].safeParse(solution);
   if (!parsed.success) return null;
   const data: unknown = parsed.data;
@@ -178,7 +179,8 @@ export function verifySolution(gameId: GameId, date: string, solution: unknown):
       if (!end || end.placed.length !== p.cards.length) return null;
       return {
         moves: log.length,
-        penaltyMs: end.errors * PENALTY_SECONDS * 1000,
+        // Mode détendu : aucune pénalité de temps (le résultat n'est de toute façon pas classé).
+        penaltyMs: mode === 'relaxed' ? 0 : end.errors * PENALTY_SECONDS * 1000,
         minMs: base * end.placed.length,
       };
     }
@@ -186,10 +188,11 @@ export function verifySolution(gameId: GameId, date: string, solution: unknown):
       const p = puzzle as ReturnType<typeof generateCadence>;
       const { outcome, taps } = data as z.infer<typeof SCHEMAS.cadence>;
       if (outcome !== 'solved') return null;
-      const times = beatTimes(p);
-      const endAt = (times[times.length - 1] as number) + END_GRACE;
+      // Le mode détendu rejuge les taps contre le calendrier ralenti et la fenêtre élargie.
+      const times = beatTimes(p, LEAD_IN, timingFor(mode).scale);
+      const endAt = (times[times.length - 1] as number) + endGrace(mode);
       if (taps.some((t, i) => t > endAt || (i > 0 && t < (taps[i - 1] as number)))) return null;
-      if (!evaluateTaps(p, taps).passed) return null;
+      if (!evaluateTaps(p, taps, mode).passed) return null;
       // La partie ne se termine qu'à la fin de la séquence (dernière balise + délai de grâce), après le démarrage.
       const minMs = Math.max(base, endAt);
       return { moves: taps.length, penaltyMs: 0, minMs };

@@ -36,3 +36,10 @@ describe('copyText', () => {
     expect(await copyText('x', undefined, undefined)).toBe('failed');
   });
 });
+
+describe('résultat en mode détendu', () => {
+  it('le texte partagé le signale', () => {
+    expect(formatResult({ gameName: 'Sprint', day: '2026-12-09', timeMs: 61_000, streak: 2, relaxed: true })).toBe('Interlude · Sprint · 2026-12-09 · 1:01 · détendu · 🔥2');
+    expect(formatResult({ gameName: 'Cadence', day: '2026-12-09', timeMs: 0, failed: true, relaxed: true })).toBe('Interlude · Cadence · 2026-12-09 · ✕ · détendu');
+  });
+});
