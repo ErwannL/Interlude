@@ -1,0 +1,63 @@
+# Remise d'Interlude (carte 292)
+
+État au 9 décembre 2026, commit `587aab8` de la branche `claude/epic-tesla-fsj06j`. CI verte sur ce commit : [run 48421301417](https://github.com/ErwannL/Interlude/actions/runs/48421301417) (workflow [`ci.yml`](../.github/workflows/ci.yml) : lint, typecheck, tests avec couverture, build, taille, e2e, image Docker). Recette indépendante du même commit, en local : lint propre, 815 tests unitaires et serveur verts, build et `check:size` OK (0,38 Mo pour 5 Mo), 120 e2e verts en environnement isolé (sans réseau), plus 28 e2e mobiles dont 390 px.
+
+## 1. Livré
+
+| Sujet (cartes) | Contenu | Preuve |
+|---|---|---|
+| Socle (180) | graine quotidienne UTC, chrono, sauvegarde de reprise, résultat partageable | [`src/core/`](../src/core) |
+| 10 jeux (181, 184, 260, 301) | Pausa, Respire, Entracte, Sidequest, Sprint, Relais, Focus, Cadence, Esquisse, Passerelles. Générateur et solveur par jeu ; unicité de la solution testée sur **365 graines consécutives** (du 2026-12-08 au 2027-12-07) pour chacun | [`src/games/`](../src/games), [`uniqueness-days.ts`](../src/core/uniqueness-days.ts) |
+| Quatre jeux réinventés (301) | Pausa (pupitres d'orchestre), Entracte (partition ♩/♪), Respire (souffle avec pauses et virages), Sidequest (température alphabétique) ; solveurs et tests d'unicité refaits | [`pausa`](../src/games/pausa), [`entracte`](../src/games/entracte), [`respire`](../src/games/respire), [`sidequest`](../src/games/sidequest) |
+| Direction artistique « Entracte » (300, 290, 310) | thème **sombre par défaut** (clair par bouton), police Fraunces, programme du jour, emblèmes, pièces en SVG, plateaux en relief, reflet de victoire. Contrastes AA testés sur chaque paire de jetons, clair et sombre | [`theme.css`](../src/theme.css), [`theme.test.ts`](../src/theme.test.ts) |
+| Français / anglais (289) | FR par défaut, détection du navigateur, bascule FR/EN ; la **notice d'information et les pages légales restent en français** (résumé anglais en tête) ; guides FR et EN | [`src/i18n/`](../src/i18n), [`guide-utilisateur.md`](guide-utilisateur.md), [`user-guide.md`](user-guide.md) |
+| Saisons et badges (261) | saison = mois UTC, points 10/7/5/2, 4 badges, calculés à la demande (aucune table) | [`server/src/season.ts`](../server/src/season.ts), [README](../README.md#saisons-et-badges) |
+| Serveur (218, 230 à 233) | sessions, API d'équipe, SQLite, classement vérifié (solution rejouée, temps mesuré par le serveur), défis vérifiés, compte Orqea obligatoire | [`server/`](../server), [README](../README.md#classement-vérifié) |
+| RGPD (276) | notice acceptée à la première connexion (version 2), export, suppression, purge à 12 mois, garde-fou par table | [`consent.ts`](../server/src/consent.ts), [`rgpd-tables.test.ts`](../server/test/rgpd-tables.test.ts) |
+| Accessibilité (236, 275) | axe (clair et sombre, 1280 et 360 px, en jeu), clavier, mouvement réduit, mode détendu Cadence et Sprint | [`e2e/accessibilite*.spec.ts`](../e2e) |
+| Mobile (recette) | aucun défilement horizontal sur tous les écrans à 360 et 390 px | [`e2e/recette.spec.ts`](../e2e/recette.spec.ts) |
+| Rien de public (270) | voir §5 | [`gate.ts`](../server/src/gate.ts), [`gate.test.ts`](../server/test/gate.test.ts) |
+| Déploiement (231) | image Docker, `compose.yaml`, guide de mise en service | [README](../README.md#guide-de-mise-en-service), [`Dockerfile`](../Dockerfile) |
+| Démo (253, 291) | parcours vidéo et captures, **lancement manuel** | [`demo/DEMO.md`](../demo/DEMO.md), [`demo.yml`](../.github/workflows/demo.yml) |
+| Audit (256) | aucun point bloquant ; 10 points Important, traités sauf ceux de §2 | [`audit-phase2.md`](audit-phase2.md) |
+
+## 2. Ne fonctionne pas encore
+
+- **Pages légales incomplètes** : adresse, contact et hébergeur valent « À compléter » ; les CGU sont « provisoires » ([`legal.ts`](../src/ui/legal.ts)). Bloque toute ouverture au public.
+- **Solution du jour calculable** : puzzles générés côté client à partir d'une graine publique, donc quiconque lit le code peut calculer la solution ; seul un plancher de temps limite la triche ([audit §6.3](audit-phase2.md), [`verify.ts`](../server/src/verify.ts)). Arbitrage de Fable attendu.
+- **Notification de fin de tâche** : simple toast dans la page, suspendu quand l'onglet est caché ; pas de notification du navigateur.
+- **Limiteur de débit en mémoire** : une seule instance ; sans `TRUST_PROXY=true` derrière le reverse proxy, tous les joueurs partagent un seau d'IP.
+- Mode iframe : optionnel, inactif, non retenu par le contrat.
+
+## 3. Jamais essayé pour de vrai
+
+**Tout le côté Orqea est simulé.** Aucun Orqea réel n'a jamais appelé ni été appelé par Interlude : les e2e et la démo utilisent un faux Orqea ([`fake-orqea-server.mjs`](../e2e/fake-orqea-server.mjs), [`fake-orqea.ts`](../server/test/fake-orqea.ts)) bâti d'après [`CONTRAT_ORQEA.md`](../CONTRAT_ORQEA.md). Donc non éprouvés : la liaison par jeton `#orqea_token`, la portée `interlude`, `/me` et `/agents` réels, le choix de l'équipe (= tableau, provisoire), la révocation de jeton. Jamais tentés non plus : un déploiement réel (Docker testé en CI seulement : build et `/health`), HTTPS et reverse proxy réels, une charge réelle, Safari et Firefox (e2e sur Chromium uniquement), la démo vidéo en CI.
+
+## 4. État de la branche
+
+- Branche par défaut du dépôt : `claude/epic-tesla-fsj06j` ; **il n'existe pas de branche `main`**. 46 branches distantes (lots fusionnés, pas encore nettoyées).
+- `lot/292-remise` (locale, non poussée) = `587aab8` plus cette remise et le test mobile 390 px ; rien n'est publié. Workflows : seulement `ci.yml` (push et PR) et `demo.yml` (`workflow_dispatch`). Aucun déploiement ni publication.
+
+## 5. Rien de public (vérifié)
+
+[`.github/workflows`](../.github/workflows) ne contient que `ci.yml` et `demo.yml` ; aucune occurrence de pages, deploy ou publish. `X-Robots-Tag: noindex, nofollow` sur toute réponse, `<meta name="robots">` sur toute page ([`index.html`](../index.html), [`gate.ts`](../server/src/gate.ts)), [`robots.txt`](../public/robots.txt) = `Disallow: /`. Sans session : écran « Interlude s'ouvre depuis Orqea » (200 sur `/`, 401 ailleurs), plus `/mentions-legales`, `/confidentialite`, `/cgu`, `/robots.txt`, `/health` ; toute route d'API répond 401 ([`gate.test.ts`](../server/test/gate.test.ts), [`sans-session.spec.ts`](../e2e/sans-session.spec.ts)).
+
+## 6. À faire, dans l'ordre
+
+1. **Agent Orqea** : implémenter la checklist du [§8 de `CONTRAT_ORQEA.md`](../CONTRAT_ORQEA.md) (entrée de catalogue, portée `interlude`, routes `/me` et `/agents`, règle de choix de l'équipe, droits, tuile, `INTERLUDE_PUBLIC_URL`).
+2. **Erwann** : approuver la création de la branche `main` (depuis `claude/epic-tesla-fsj06j`), puis la définir comme branche par défaut dans GitHub (Settings, Branches) ; supprimer ensuite les branches de lots fusionnées.
+3. **Erwann** : fournir les informations légales (adresse, contact, hébergeur, contact RGPD), à reporter dans [`legal.ts`](../src/ui/legal.ts) ; relire les CGU. Si le fond de la notice change, incrémenter `NOTICE_VERSION`.
+4. **Erwann et agent Orqea** : héberger Interlude à côté d'Orqea ([guide](../README.md#guide-de-mise-en-service) : `SESSION_SECRET`, `COOKIE_SECURE=true`, `TRUST_PROXY=true`, `ORQEA_API_URL`, `ORQEA_APP_URL`), puis tester **une vraie liaison** de bout en bout.
+5. **Fable** : trancher la solution du jour calculable (§2) et confirmer l'équipe = tableau.
+6. Essais manuels sur Safari et Firefox et sur un vrai téléphone.
+
+## 7. Décisions prises
+
+- Interlude est un module interne : compte Orqea obligatoire, aucune page publique, aucune indexation (carte 270, 233).
+- Équipe = tableau Orqea (`board.id`) : **provisoire** ([contrat §4](../CONTRAT_ORQEA.md)).
+- Thème sombre par défaut pour tous ; clair uniquement par bouton.
+- Français de référence ; anglais en option ; notice d'information et pages légales toujours en français.
+- Saison = mois UTC rattaché à la date du puzzle ; points 10/7/5/2 ; résultats détendus jamais classés (carte 261, provisoire).
+- Classement sans confiance envers le navigateur : solution rejouée, temps mesuré par le serveur.
+- Purge des comptes inactifs à 12 mois (provisoire) ; jeu Demo retiré de la production.
+- Démo et workflows : manuels uniquement, rien ne se publie seul.

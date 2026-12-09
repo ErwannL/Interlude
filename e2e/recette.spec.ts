@@ -6,8 +6,8 @@ const ROUTES = ['/', '/#/equipe', '/#/pausa', '/#/entracte', '/#/sidequest', '/#
 const overflows = (page: Page): Promise<boolean> =>
   page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth || document.body.scrollWidth > window.innerWidth);
 
-test.describe('mobile 360 px : aucun défilement horizontal', () => {
-  test.use({ viewport: { width: 360, height: 640 } });
+for (const width of [360, 390]) test.describe(`mobile ${width} px : aucun défilement horizontal`, () => {
+  test.use({ viewport: { width, height: width === 390 ? 844 : 640 } });
 
   test('page « Interlude s’ouvre depuis Orqea » (sans session)', async ({ page }) => {
     await page.goto('/');
