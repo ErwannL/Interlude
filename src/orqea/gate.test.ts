@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { buildGate, gateContent, parseOrqeaAppUrl } from './gate';
+import { GAME_BLURBS, TAGLINE, buildGate, gateContent, parseOrqeaAppUrl, presentedGames } from './gate';
 
 describe('parseOrqeaAppUrl', () => {
   it('accepte http et https, normalise', () => {
@@ -29,5 +29,48 @@ describe('page « Interlude s’ouvre depuis Orqea »', () => {
     const nodes = buildGate(undefined);
     expect(nodes).toHaveLength(2);
     expect(nodes.some((n) => n.querySelector('a, button'))).toBe(false);
+  });
+});
+
+describe('page de présentation publique', () => {
+  const registry = [
+    { id: 'demo', name: 'Demo' },
+    ...Object.keys(GAME_BLURBS).map((id) => ({ id, name: id[0]?.toUpperCase() + id.slice(1) })),
+  ];
+  const build = (): HTMLElement[] =>
+    buildGate('https://app.orqea.example', document, registry, (id) => {
+      const s = document.createElement('span');
+      s.className = 'icon';
+      s.dataset.icon = id;
+      return s;
+    });
+
+  it('liste les 8 jeux (sans la démo), avec nom, icône et description', () => {
+    expect(presentedGames(registry)).toHaveLength(8);
+    const items = build().flatMap((n) => [...n.querySelectorAll('li.presentation-game')]);
+    expect(items).toHaveLength(8);
+    expect(items.map((li) => li.querySelector('h3')?.textContent)).not.toContain('Demo');
+    for (const li of items) {
+      expect(li.querySelector('.icon')).not.toBeNull();
+      expect(li.querySelector('p')?.textContent?.length).toBeGreaterThan(20);
+    }
+  });
+  it('explique le principe et garde le lien « Ouvrir Orqea »', () => {
+    const nodes = build();
+    const text = nodes.map((n) => n.textContent).join(' ');
+    expect(text).toContain('2 à 5 minutes');
+    expect(text).toMatch(/classement d’équipe/);
+    expect(text).toMatch(/série/);
+    expect(text).toMatch(/défis/);
+    expect(TAGLINE).toBe('Détendez-vous pendant que vos agents traitent vos tâches.');
+    const links = nodes.flatMap((n) => [...n.querySelectorAll('a')]);
+    expect(links).toHaveLength(1);
+    expect(links[0]?.getAttribute('href')).toBe('https://app.orqea.example/');
+    expect(links[0]?.textContent).toBe('Ouvrir Orqea');
+  });
+  it('ne monte aucun jeu : ni bouton, ni canvas, ni chrono', () => {
+    const host = document.createElement('div');
+    host.append(...build());
+    expect(host.querySelector('button, canvas, [role="timer"], input')).toBeNull();
   });
 });

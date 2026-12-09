@@ -23,7 +23,7 @@ import { gameIcon, logo } from './ui/icons';
 import { findLegal, legalPages } from './ui/legal';
 import { startAgentsPoller, type AgentsPoller } from './orqea/agents';
 import { api } from './orqea/api';
-import { buildGate } from './orqea/gate';
+import { TAGLINE, buildGate } from './orqea/gate';
 import { beginPuzzle } from './orqea/puzzle-start';
 import { getParentWindow, parseAllowedOrigins, startBridge } from './orqea/bridge';
 import { type Connection, getConnection, hasServerSession, onConnectionChange, setConnection } from './orqea/connection';
@@ -156,8 +156,8 @@ const socialCtx: SocialContext = {
 function showGate(): void {
   render(
     el('div', { className: 'hero' }, logo(), el('h2', {}, 'Interlude')),
-    el('p', { className: 'tagline lead' }, 'Détendez-vous pendant que vos agents traitent vos tâches.'),
-    ...buildGate(import.meta.env.VITE_ORQEA_APP_URL),
+    el('p', { className: 'tagline lead' }, TAGLINE),
+    ...buildGate(import.meta.env.VITE_ORQEA_APP_URL, document, games, gameIcon),
     footer(),
   );
 }

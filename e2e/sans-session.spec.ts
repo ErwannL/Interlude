@@ -29,6 +29,36 @@ test('sans session Orqea, aucun jeu ni API accessible : page Orqea', async ({ pa
   expect(await localKeys(page)).toEqual([]);
 });
 
+test('présentation publique : contenu, 8 jeux listés, aucun jeu jouable', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByText('Détendez-vous pendant que vos agents traitent vos tâches.')).toBeVisible();
+  await expect(page.getByText(/2 à 5 minutes/)).toBeVisible();
+  const items = page.locator('li.presentation-game');
+  await expect(items).toHaveCount(8);
+  for (const name of ['Pausa', 'Respire', 'Entracte', 'Sidequest', 'Sprint', 'Relais', 'Focus', 'Cadence']) {
+    await expect(page.getByRole('heading', { name, level: 3 })).toBeVisible();
+  }
+  await expect(page.getByRole('heading', { name: 'Demo', level: 3 })).toHaveCount(0);
+  await expect(items.first().locator('svg')).toBeVisible();
+  // Rien de jouable : pas de bouton, de canvas, de chrono ni de champ de saisie dans la page.
+  await expect(page.locator('main button, main canvas, main input, main [role="timer"]')).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Informations légales' }).getByRole('link')).toHaveCount(3);
+  // Clavier : « Ouvrir Orqea » est atteignable à la tabulation, avant les jeux et le pied de page.
+  const cta = page.getByRole('link', { name: 'Ouvrir Orqea' });
+  for (let i = 0; i < 4 && !(await cta.evaluate((a) => a === document.activeElement)); i++) await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Ouvrir Orqea' })).toBeFocused();
+  expect(await localKeys(page)).toEqual([]);
+});
+
+test('présentation publique à 360 px : pas de défilement horizontal, CTA visible', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/');
+  await expect(page.locator('li.presentation-game')).toHaveCount(8);
+  await expect(page.getByRole('link', { name: 'Ouvrir Orqea' })).toBeVisible();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
 test('sans cookie, chaque route de l’API répond 401 (sauf /health et POST /api/session)', async ({ request }) => {
   const h = { 'X-Interlude': '1' };
   const routes: [string, string][] = [

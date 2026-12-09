@@ -76,3 +76,14 @@ h1 .icon { margin-right: var(--space-2); color: var(--accent); }
 .link-field { width: 100%; }
 .feed, .challenges { padding-left: 1.25rem; }
 .verdict { font-size: 1.25rem; font-weight: 600; }
+
+/* Présentation publique (sans session Orqea) */
+.presentation { margin-top: var(--space-6); }
+.presentation h2 { font-size: 1.25rem; margin-top: var(--space-6); }
+.presentation > h2:first-child { margin-top: 0; }
+.presentation-games { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--space-3); }
+.presentation-game { background: var(--card); border: 2px solid var(--border); border-radius: var(--radius); padding: var(--space-3) var(--space-4); }
+.presentation-game h3 { margin: 0 0 var(--space-2); font-size: 1.1rem; display: flex; align-items: center; gap: var(--space-2); }
+.presentation-game .icon { font-size: 1.75rem; color: var(--accent); }
+.presentation-game p { margin: 0; overflow-wrap: anywhere; }
+@media (min-width: 52rem) { body:has(.presentation) main { max-width: 52rem; } }
