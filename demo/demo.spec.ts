@@ -346,12 +346,18 @@ test('parcours guidé d’Interlude (vidéo + captures)', async ({ browser, requ
   });
   const page = await context.newPage();
 
-  // 1. Sans session : Interlude ne s'ouvre que depuis Orqea.
+  // 1. Sans session : Interlude ne s'ouvre que depuis Orqea (carte 270 : rien de public, aucun jeu présenté).
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Interlude s’ouvre depuis Orqea' })).toBeVisible();
+  expect(await page.locator('body').innerText()).not.toMatch(/Pausa|Sprint|Esquisse/);
   await beat(page, 2000);
   await shot(page, 'sans-session');
   await shot(page, 'sans-session-pleine-page', true);
+  // Les pages légales restent lisibles sans session.
+  await page.getByRole('link', { name: 'Confidentialité' }).click();
+  await expect(page.getByRole('heading', { name: 'Confidentialité', level: 1 })).toBeVisible();
+  await beat(page, 1500);
+  await shot(page, 'sans-session-confidentialite');
 
   // 2. Arrivée depuis Orqea simulé : `#orqea_token=…`, nom et équipe fournis par le faux Orqea.
   const alice = await registerUser(request, 'Alice Martin', TEAM);
@@ -368,6 +374,8 @@ test('parcours guidé d’Interlude (vidéo + captures)', async ({ browser, requ
   await page.goto(`/#orqea_token=${alice.token}`);
   await expect(page.getByText('Connecté via Orqea : Alice Martin')).toBeVisible();
   await expect(page.getByRole('button', { name: /Pausa/ })).toBeVisible();
+  await page.getByText('À propos d’Interlude').click(); // présentation des jeux : derrière la session seulement
+  await expect(page.locator('li.presentation-game').first()).toBeVisible();
   await expect(page.locator('.orqea-tasks li')).toHaveCount(2, { timeout: 15_000 });
   await beat(page, 2500);
   await shot(page, 'arrivee-orqea-accueil');
@@ -406,7 +414,7 @@ test('parcours guidé d’Interlude (vidéo + captures)', async ({ browser, requ
   await page.getByRole('link', { name: 'Équipe' }).click();
   await expect(page.getByRole('heading', { name: 'Équipe', level: 1 })).toBeVisible();
   await expect(page.getByText(/Série en cours/)).toContainText(/[1-9]/);
-  await expect(page.locator('main h3')).toHaveCount(GAMES.length + 1); // + Demo
+  await expect.poll(() => page.locator('main h3').count()).toBeGreaterThanOrEqual(GAMES.length + 1); // + Demo (et les jeux que la démo ne joue pas)
   await expect(page.locator('.feed')).toContainText('Interlude');
   await beat(page, 2500);
   await shot(page, 'equipe-classement-serie');
@@ -415,13 +423,15 @@ test('parcours guidé d’Interlude (vidéo + captures)', async ({ browser, requ
   await beat(page, 1500);
   await shot(page, 'equipe-defis');
 
-  // 5. Pages légales (publiques), puis déconnexion : retour à la page « s'ouvre depuis Orqea ».
+  // 5. Pages légales, puis déconnexion : après rechargement, le serveur ne sert plus que la page « s'ouvre depuis Orqea ».
   await page.goto('/#/mentions-legales');
   await expect(page.getByRole('heading', { name: 'Mentions légales', level: 1 })).toBeVisible();
   await beat(page, 1800);
   await shot(page, 'mentions-legales');
   await page.goto('/#/equipe');
   await page.getByRole('button', { name: 'Se déconnecter' }).click();
+  await expect(page.getByRole('heading', { name: 'Interlude s’ouvre depuis Orqea' })).toBeVisible();
+  await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Interlude s’ouvre depuis Orqea' })).toBeVisible();
   await beat(page, 2500);
   await shot(page, 'deconnecte-sans-session');

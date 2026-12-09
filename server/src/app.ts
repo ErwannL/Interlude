@@ -7,6 +7,7 @@ import { GAME_IDS, MAX_MOVES, MAX_NAME, MAX_TEXT, MAX_TIME_MS } from './games.js
 import type { OrqeaClient } from './orqea.js';
 import { RateLimiter } from './ratelimit.js';
 import { computeStreaks, judge } from './ranking.js';
+import { ROBOTS_TAG, ROBOTS_TXT, findLegalByPath, gateCsp, renderGate, renderLegal } from './gate.js';
 import { serveStatic } from './static.js';
 import { verifySolution } from './verify.js';
 
@@ -484,10 +485,22 @@ export function createApp(deps: AppDeps): App {
     throw new HttpError(404, 'not_found');
   }
 
+  function sendText(req: IncomingMessage, res: ServerResponse, status: number, type: string, body: string, extra: Record<string, string> = {}): void {
+    res.writeHead(status, { 'Content-Type': type, 'Content-Length': Buffer.byteLength(body), 'Cache-Control': 'no-store', ...extra });
+    res.end(req.method === 'HEAD' ? undefined : body);
+  }
+
+  const gateCspValue = gateCsp(config.frameAncestors);
+  function sendGatePage(req: IncomingMessage, res: ServerResponse, status: number, html: string): void {
+    res.setHeader('Content-Security-Policy', gateCspValue);
+    sendText(req, res, status, 'text/html; charset=utf-8', html);
+  }
+
   const server = createServer((req, res) => {
     const started = req.url ?? '/';
     const rawPath = started.split('?')[0] ?? '/';
     res.setHeader('Content-Security-Policy', csp);
+    res.setHeader('X-Robots-Tag', ROBOTS_TAG);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
@@ -507,6 +520,12 @@ export function createApp(deps: AppDeps): App {
         if (req.method !== 'GET' && req.method !== 'HEAD') {
           throw new HttpError(405, 'method_not_allowed', { Allow: 'GET, HEAD' });
         }
+        if (rawPath === '/robots.txt') return sendText(req, res, 200, 'text/plain; charset=utf-8', ROBOTS_TXT);
+        // Pages légales : toujours lisibles, depuis la même source que le front, sans fichier du build.
+        const legal = findLegalByPath(rawPath);
+        if (legal) return sendGatePage(req, res, 200, renderLegal(legal));
+        // Sans session valide : rien du front ni des jeux, seulement l'écran « Interlude s'ouvre depuis Orqea ».
+        if (!authenticate(req)) return sendGatePage(req, res, rawPath === '/' ? 200 : 401, renderGate(config.orqeaAppUrl));
         await serveStatic(config.staticDir, rawPath, req, res);
       } catch (e) {
         if (res.headersSent) {

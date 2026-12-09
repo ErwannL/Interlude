@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { GAME_BLURBS, TAGLINE, buildGate, gateContent, parseOrqeaAppUrl, presentedGames } from './gate';
+import { GAME_BLURBS, TAGLINE, buildGate, buildPresentation, gateContent, parseOrqeaAppUrl, presentedGames } from './gate';
 
 describe('parseOrqeaAppUrl', () => {
   it('accepte http et https, normalise', () => {
@@ -32,22 +32,34 @@ describe('page « Interlude s’ouvre depuis Orqea »', () => {
   });
 });
 
-describe('page de présentation publique', () => {
+describe('écran de repli : aucune présentation, aucun jeu', () => {
+  it('ne contient ni liste de jeux ni section de présentation', () => {
+    const host = document.createElement('div');
+    host.append(...buildGate('https://app.orqea.example'));
+    expect(host.querySelector('li, section, .presentation, button, canvas, [role="timer"], input')).toBeNull();
+    expect(host.textContent).not.toMatch(/Pausa|Sprint|Esquisse|2 à 5 minutes/);
+  });
+});
+
+describe('présentation de l’accueil (derrière la session)', () => {
   const registry = [
     { id: 'demo', name: 'Demo' },
     ...Object.keys(GAME_BLURBS).map((id) => ({ id, name: id[0]?.toUpperCase() + id.slice(1) })),
   ];
-  const build = (): HTMLElement[] =>
-    buildGate('https://app.orqea.example', document, registry, (id) => {
+  const build = (): HTMLElement => {
+    const n = buildPresentation(registry, document, (id) => {
       const s = document.createElement('span');
       s.className = 'icon';
       s.dataset.icon = id;
       return s;
     });
+    if (!n) throw new Error('présentation absente');
+    return n;
+  };
 
-  it('liste les 8 jeux (sans la démo), avec nom, icône et description', () => {
+  it('liste les jeux (sans la démo), avec nom, icône et description', () => {
     expect(presentedGames(registry)).toHaveLength(9);
-    const items = build().flatMap((n) => [...n.querySelectorAll('li.presentation-game')]);
+    const items = [...build().querySelectorAll('li.presentation-game')];
     expect(items).toHaveLength(9);
     expect(items.map((li) => li.querySelector('h3')?.textContent)).not.toContain('Demo');
     for (const li of items) {
@@ -55,22 +67,16 @@ describe('page de présentation publique', () => {
       expect(li.querySelector('p')?.textContent?.length).toBeGreaterThan(20);
     }
   });
-  it('explique le principe et garde le lien « Ouvrir Orqea »', () => {
-    const nodes = build();
-    const text = nodes.map((n) => n.textContent).join(' ');
+  it('explique le principe', () => {
+    const text = build().textContent ?? '';
     expect(text).toContain('2 à 5 minutes');
     expect(text).toMatch(/classement d’équipe/);
     expect(text).toMatch(/série/);
     expect(text).toMatch(/défis/);
     expect(TAGLINE).toBe('Détendez-vous pendant que vos agents traitent vos tâches.');
-    const links = nodes.flatMap((n) => [...n.querySelectorAll('a')]);
-    expect(links).toHaveLength(1);
-    expect(links[0]?.getAttribute('href')).toBe('https://app.orqea.example/');
-    expect(links[0]?.textContent).toBe('Ouvrir Orqea');
   });
-  it('ne monte aucun jeu : ni bouton, ni canvas, ni chrono', () => {
-    const host = document.createElement('div');
-    host.append(...build());
-    expect(host.querySelector('button, canvas, [role="timer"], input')).toBeNull();
+  it('rien à présenter sans jeu décrit ; ne monte aucun jeu', () => {
+    expect(buildPresentation([{ id: 'demo', name: 'Demo' }])).toBeNull();
+    expect(build().querySelector('button, canvas, [role="timer"], input')).toBeNull();
   });
 });

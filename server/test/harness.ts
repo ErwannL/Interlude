@@ -59,6 +59,7 @@ export async function startHarness(overrides: Partial<Config> = {}): Promise<Har
     cookieSecure: false,
     frameAncestors: "'self' https://app.orqea.example",
     staticDir,
+    orqeaAppUrl: 'https://app.orqea.example/',
     trustProxy: false,
     sessionTtlMs: 12 * 3_600_000,
     orqeaTimeoutMs: 5000,

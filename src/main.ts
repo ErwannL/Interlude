@@ -23,7 +23,7 @@ import { gameIcon, logo } from './ui/icons';
 import { findLegal, legalPages } from './ui/legal';
 import { startAgentsPoller, type AgentsPoller } from './orqea/agents';
 import { api } from './orqea/api';
-import { TAGLINE, buildGate } from './orqea/gate';
+import { TAGLINE, buildGate, buildPresentation } from './orqea/gate';
 import { beginPuzzle } from './orqea/puzzle-start';
 import { getParentWindow, parseAllowedOrigins, startBridge } from './orqea/bridge';
 import { type Connection, getConnection, hasServerSession, onConnectionChange, setConnection } from './orqea/connection';
@@ -88,6 +88,7 @@ function showHome(): void {
     card.addEventListener('click', () => (finished ? showResult(game) : startGame(game)));
     list.append(el('li', {}, card));
   }
+  const about = buildPresentation(games, document, gameIcon);
   render(
     soundToggle(),
     el('div', { className: 'hero' }, logo(), el('h1', {}, 'Interlude')),
@@ -100,6 +101,7 @@ function showHome(): void {
     el('p', { className: 'muted' }, `${today}${streak > 0 ? ` · 🔥 ${streak}` : ''}`),
     el('h2', {}, 'Les jeux du jour'),
     list,
+    ...(about ? [el('details', { className: 'about' }, el('summary', {}, 'À propos d’Interlude'), about)] : []),
     el('p', {}, el('a', { href: '#/equipe', className: 'btn' }, 'Équipe')),
     footer(),
   );
@@ -152,12 +154,12 @@ const socialCtx: SocialContext = {
   showHome,
 };
 
-/** Sans session Orqea : page d'invitation, aucun jeu ni progression locale. Les pages légales restent publiques. */
+/** Session perdue en cours d'usage : écran de repli, aucun jeu ni progression locale (sans session, le serveur ne sert pas ce front). */
 function showGate(): void {
   render(
     el('div', { className: 'hero' }, logo(), el('h2', {}, 'Interlude')),
     el('p', { className: 'tagline lead' }, TAGLINE),
-    ...buildGate(import.meta.env.VITE_ORQEA_APP_URL, document, games, gameIcon),
+    ...buildGate(import.meta.env.VITE_ORQEA_APP_URL),
     footer(),
   );
 }

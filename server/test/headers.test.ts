@@ -28,21 +28,21 @@ function expectCommonHeaders(headers: Headers, csp: string = CSP): void {
 
 describe('en-têtes de sécurité posés par l\'application', () => {
   it('page HTML', async () => {
-    const r = await h.req('GET', '/');
+    const r = await h.req('GET', '/', { cookie });
     expect(r.status).toBe(200);
     expect(r.headers.get('content-type')).toMatch(/^text\/html/);
     expectCommonHeaders(r.headers);
   });
 
   it('ressource statique (JS immuable)', async () => {
-    const r = await h.req('GET', '/assets/app-abcdef12.js');
+    const r = await h.req('GET', '/assets/app-abcdef12.js', { cookie });
     expect(r.status).toBe(200);
     expect(r.headers.get('content-type')).toMatch(/^text\/javascript/);
     expectCommonHeaders(r.headers);
   });
 
   it('réponse statique 404', async () => {
-    const r = await h.req('GET', '/absent.css');
+    const r = await h.req('GET', '/absent.css', { cookie });
     expect(r.status).toBe(404);
     expectCommonHeaders(r.headers);
   });
@@ -65,14 +65,14 @@ describe('en-têtes de sécurité posés par l\'application', () => {
   it('frame-ancestors suit la configuration (défaut \'self\')', async () => {
     const lone = await startHarness({ frameAncestors: "'self'" });
     try {
-      const r = await lone.req('GET', '/');
+      const r = await lone.req('GET', '/', { cookie: await lone.login('tok-alice') });
       expect(r.headers.get('content-security-policy')).toBe(CSP.replace("frame-ancestors 'self' https://app.orqea.example", "frame-ancestors 'self'"));
     } finally {
       await lone.close();
     }
     const multi = await startHarness({ frameAncestors: 'https://a.example https://b.example' });
     try {
-      const r = await multi.req('GET', '/assets/app-abcdef12.js');
+      const r = await multi.req('GET', '/assets/app-abcdef12.js', { cookie: await multi.login('tok-alice') });
       expect(r.headers.get('content-security-policy')).toMatch(/; frame-ancestors https:\/\/a\.example https:\/\/b\.example$/);
     } finally {
       await multi.close();

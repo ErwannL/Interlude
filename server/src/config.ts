@@ -9,6 +9,8 @@ export interface Config {
   cookieSecure: boolean;
   frameAncestors: string;
   staticDir: string;
+  /** URL d'Orqea (cible du bouton « Ouvrir Orqea » de l'écran sans session) ; null si absente ou invalide. */
+  orqeaAppUrl: string | null;
   trustProxy: boolean;
   sessionTtlMs: number;
   orqeaTimeoutMs: number;
@@ -45,6 +47,19 @@ export function parseFrameAncestors(v: string | undefined): string {
   return tokens.join(' ');
 }
 
+/** URL http(s) sans identifiants, normalisée ; null sinon. */
+export function parseAppUrl(raw: string | undefined): string | null {
+  const value = raw?.trim();
+  if (!value) return null;
+  try {
+    const u = new URL(value);
+    if ((u.protocol !== 'https:' && u.protocol !== 'http:') || u.username || u.password) return null;
+    return u.href;
+  } catch {
+    return null;
+  }
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const sessionSecret = env['SESSION_SECRET'] ?? '';
   if (sessionSecret.length < 32) throw new Error('SESSION_SECRET manquant ou trop court (32 caractères minimum)');
@@ -67,6 +82,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     cookieSecure: bool(env['COOKIE_SECURE'], true),
     frameAncestors: parseFrameAncestors(env['FRAME_ANCESTORS']),
     staticDir: path.resolve(env['STATIC_DIR'] ?? 'dist'),
+    // VITE_ORQEA_APP_URL (déjà dans .env en production) sert de repli : une seule variable à renseigner.
+    orqeaAppUrl: parseAppUrl(env['ORQEA_APP_URL'] ?? env['VITE_ORQEA_APP_URL']),
     trustProxy: bool(env['TRUST_PROXY'], false),
     sessionTtlMs: 12 * 3_600_000,
     orqeaTimeoutMs: 5000,

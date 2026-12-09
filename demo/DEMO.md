@@ -27,11 +27,12 @@ Onglet Actions, workflow **Démo**, « Run workflow » (déclenchement manuel un
 
 ## Contenu des captures et de la vidéo
 
-La vidéo suit le parcours dans l'ordre : page sans session, arrivée depuis Orqea, les 8 jeux, partage, défi, équipe, pages légales, déconnexion.
+La vidéo suit le parcours dans l'ordre : écran sans session, arrivée depuis Orqea, les 8 jeux, partage, défi, équipe, pages légales, déconnexion.
 
 | Capture (dans `demo/out/screenshots/`) | Ce qu'elle montre |
 |---|---|
-| `sans-session`, `sans-session-pleine-page` | Page « Interlude s'ouvre depuis Orqea » : visiteur sans session, présentation des 8 jeux, aucun jeu jouable |
+| `sans-session`, `sans-session-pleine-page` | Écran « Interlude s'ouvre depuis Orqea » (carte 270) : visiteur sans session, nom, une phrase, bouton « Ouvrir Orqea », liens légaux ; aucun jeu, aucune présentation |
+| `sans-session-confidentialite` | Page légale lisible sans session |
 | `arrivee-orqea-accueil` | Arrivée par `#orqea_token=…` : « Connecté via Orqea », nom et équipe venus d'Orqea, liste des jeux, overlay de progression des agents |
 | `jeu-<jeu>-initial` | Écran de départ de chacun des 8 jeux : Pausa, Respire, Entracte, Sidequest, Sprint, Relais, Focus, Cadence |
 | `jeu-<jeu>-en-cours` | Partie en cours, résolue pas à pas par le solveur |
@@ -42,7 +43,7 @@ La vidéo suit le parcours dans l'ordre : page sans session, arrivée depuis Orq
 | `accueil-8-jeux-resolus` | Accueil avec les jeux terminés |
 | `equipe-classement-serie`, `equipe-pleine-page`, `equipe-defis` | Espace Équipe : classement du jour par jeu, série de jours, fil d'équipe, défis |
 | `mentions-legales` | Page légale publique (provisoire) |
-| `deconnecte-sans-session` | Après « Se déconnecter » : retour à la page Orqea |
+| `deconnecte-sans-session` | Après « Se déconnecter » et rechargement : l'écran sans session servi par le serveur |
 
 Le préfixe numérique (`01-`, `02-`…) donne l'ordre d'apparition.
 

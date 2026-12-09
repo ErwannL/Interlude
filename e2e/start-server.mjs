@@ -16,6 +16,7 @@ Object.assign(process.env, {
   LISTEN_PORT: '4173',
   HOST: 'localhost',
   STATIC_DIR: 'dist',
+  ORQEA_APP_URL: 'https://app.orqea.example',
   // Tous les tests partagent la même IP : limites relevées pour éviter des 429 parasites.
   RATE_LIMIT_PER_MIN: '100000',
   USER_RATE_LIMIT_PER_MIN: '100000',

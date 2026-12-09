@@ -79,7 +79,9 @@ main:focus-visible { outline: none; }
 .verdict { font-size: 1.25rem; font-weight: 600; }
 
 /* Présentation publique (sans session Orqea) */
-.presentation { margin-top: var(--space-6); }
+.about { margin-top: var(--space-4); }
+.about summary { cursor: pointer; padding: var(--space-2) 0; font-weight: 600; }
+.presentation { margin-top: var(--space-4); }
 .presentation h2 { font-size: 1.25rem; margin-top: var(--space-6); }
 .presentation > h2:first-child { margin-top: 0; }
 .presentation-games { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--space-3); }

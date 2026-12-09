@@ -39,7 +39,7 @@ describe('santé, en-têtes et statique', () => {
   });
 
   it('pose les en-têtes de sécurité', async () => {
-    const r = await h.req('GET', '/');
+    const r = await h.req('GET', '/', { cookie: alice });
     expect(r.status).toBe(200);
     expect(r.text).toContain('Interlude');
     const csp = r.headers.get('content-security-policy') ?? '';
@@ -53,18 +53,18 @@ describe('santé, en-têtes et statique', () => {
   });
 
   it('sert les assets avec le bon type et un cache long', async () => {
-    const r = await h.req('GET', '/assets/app-abcdef12.js');
+    const r = await h.req('GET', '/assets/app-abcdef12.js', { cookie: alice });
     expect(r.status).toBe(200);
     expect(r.headers.get('content-type')).toContain('text/javascript');
     expect(r.headers.get('cache-control')).toContain('immutable');
-    expect((await h.req('GET', '/nope.js')).status).toBe(404);
+    expect((await h.req('GET', '/nope.js', { cookie: alice })).status).toBe(404);
     expect((await h.req('POST', '/', { body: {} })).status).toBe(405);
   });
 
   function raw(p: string): Promise<{ status: number; body: string }> {
     return new Promise((resolve, reject) => {
       const u = new URL(h.base);
-      const r = request({ host: u.hostname, port: u.port, path: p, method: 'GET' }, (res) => {
+      const r = request({ host: u.hostname, port: u.port, path: p, method: 'GET', headers: { Cookie: alice } }, (res) => {
         let body = '';
         res.on('data', (c: Buffer) => (body += c.toString()));
         res.on('end', () => resolve({ status: res.statusCode ?? 0, body }));

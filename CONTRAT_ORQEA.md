@@ -31,7 +31,7 @@ https://<interlude>/#orqea_token=<PAT>
 
 - Le PAT a la forme `orqea_pat_<64 hex>` ; Orqea n'en conserve que le SHA-256. Il est présenté en `Authorization: Bearer <PAT>`.
 - Le jeton est dans le **fragment** (`#`), jamais dans la query : il n'est donc ni envoyé au serveur d'Interlude à l'ouverture, ni dans les journaux de proxy, ni dans `Referer`. Le nom du paramètre est exactement `orqea_token`.
-- Le navigateur d'Interlude lit le fragment, l'efface aussitôt de l'URL (`history.replaceState`), puis l'envoie une fois à `POST /api/session` (corps JSON `{ "orqeaToken": "<jeton>" }`).
+- Sans session, le serveur d'Interlude ne sert que l'écran « Interlude s'ouvre depuis Orqea » (voir §7), dont un petit script en ligne lit le fragment, l'efface aussitôt de l'URL (`history.replaceState`), l'envoie une fois à `POST /api/session` (en-tête `X-Interlude: 1`, corps JSON `{ "orqeaToken": "<jeton>" }`), puis recharge la page : avec le cookie de session, le serveur sert alors l'application. Le flux côté Orqea ne change pas (même redirection `#orqea_token=`).
 - Le serveur d'Interlude valide le jeton auprès d'Orqea (§3), crée sa propre session (cookie `HttpOnly`, 12 h) et conserve le jeton **scellé** (AES-256-GCM, jamais renvoyé ni journalisé) pour appeler `/agents`.
 - Format toléré par Interlude : `[A-Za-z0-9._~+/=-]`, 8192 caractères maximum (le PAT Orqea y entre largement).
 
@@ -98,18 +98,19 @@ Côté Interlude (voir `.env.example`) :
 |---|---|
 | `ORQEA_API_URL` | URL de base de l'API Orqea (HTTPS en production) |
 | `FRAME_ANCESTORS` | `'self'` (défaut) : Interlude est ouvert dans le même onglet, pas en iframe |
-| `VITE_ORQEA_APP_URL` (build du front) | URL d'Orqea, cible du lien de la page « Interlude s'ouvre depuis Orqea » (visiteur sans session). À donner par l'agent Orqea : l'URL publique d'Orqea. |
+| `ORQEA_APP_URL` (serveur ; repli : `VITE_ORQEA_APP_URL`, déjà dans `.env`) | URL d'Orqea, cible du bouton « Ouvrir Orqea » de l'écran « Interlude s'ouvre depuis Orqea » (visiteur sans session). À donner par l'agent Orqea : l'URL publique d'Orqea. |
 | `SESSION_SECRET`, `COOKIE_SECURE`, `DB_PATH`, `PORT`, `TRUST_PROXY` | propres à Interlude, sans lien avec Orqea |
 
 Côté Orqea (à définir par son agent) : `INTERLUDE_PUBLIC_URL` (URL publique d'Interlude, utilisée par le catalogue et pour la redirection `#orqea_token=`). Aucun réglage de durée : le PAT est révoqué, pas expiré.
 
 ## 7. Sécurité et RGPD
 
-- **Compte Orqea obligatoire** (décision produit, carte 233) : aucun visiteur anonyme, aucun mode invité ni pseudonyme local. Toute route de l'API exige la session issue de la liaison Orqea (sinon `401`), sauf `GET /health` et `POST /api/session` (qui exige un jeton Orqea valide). Sans session, le navigateur n'affiche que la page « Interlude s'ouvre depuis Orqea » (lien `VITE_ORQEA_APP_URL`) et les pages légales ; aucune progression n'est écrite.
+- **Compte Orqea obligatoire** (décision produit, carte 233) : aucun visiteur anonyme, aucun mode invité ni pseudonyme local. Toute route de l'API exige la session issue de la liaison Orqea (sinon `401`), sauf `GET /health` et `POST /api/session` (qui exige un jeton Orqea valide). Sans session, **toute URL** (pages, jeux, ressources du build) ne renvoie que l'écran « Interlude s'ouvre depuis Orqea » (nom, une phrase, bouton « Ouvrir Orqea », liens légaux ; `200` sur `/`, `401` ailleurs), servi par le serveur sans aucun fichier du build ni nom de jeu ; seuls restent atteignables `/mentions-legales`, `/confidentialite`, `/cgu`, `/robots.txt` et `GET /health`. La présentation d'Interlude (principe, jeux) n'existe qu'une fois connecté. Aucune progression n'est écrite.
+- **Module interne, rien de public** (décision produit, carte 270) : aucune indexation. `X-Robots-Tag: noindex, nofollow` sur toute réponse, `<meta name="robots" content="noindex, nofollow">` sur toute page HTML, `robots.txt` = `User-agent: *` / `Disallow: /`.
 - Interlude n'envoie à Orqea que le jeton ; Orqea ne reçoit aucun résultat de jeu.
 - Données conservées par Interlude : identifiant et nom affiché Orqea, résultats, messages du fil, défis. Export (`GET /api/me/export`) et suppression (`DELETE /api/me`) disponibles pour l'utilisateur connecté.
 - CORS : non nécessaire, tous les appels vers Orqea partent du serveur d'Interlude.
-- CSP d'Interlude : `default-src 'self'`, aucune requête du navigateur vers Orqea.
+- CSP d'Interlude : `default-src 'self'`, aucune requête du navigateur vers Orqea. L'écran sans session ajoute `script-src` et `style-src` limités aux empreintes SHA-256 de son script et de son CSS en ligne (pas de `unsafe-inline`).
 
 ## 8. À créer côté Orqea (checklist pour l'agent Orqea)
 

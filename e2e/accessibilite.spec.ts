@@ -25,12 +25,12 @@ for (const theme of THEMES) {
     test.describe(`axe, thème ${theme}, ${vp.label}`, () => {
       test.use({ viewport: { width: vp.width, height: vp.height }, colorScheme: theme });
 
-      test('sans session : présentation et pages légales', async ({ page }) => {
+      test('sans session : écran et pages légales', async ({ page }) => {
         await page.goto('/');
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-        await audit(page, 'présentation');
+        await audit(page, 'écran sans session');
         for (const slug of ['mentions-legales', 'confidentialite', 'cgu']) {
-          await page.goto(`/#/${slug}`);
+          await page.goto(`/${slug}`);
           await expect(page.locator('article.legal h1')).toBeVisible();
           await audit(page, `légal ${slug}`);
         }
