@@ -25,13 +25,19 @@
 
 - **Pages légales incomplètes** : adresse, contact et hébergeur valent « À compléter » ; les CGU sont « provisoires » ([`legal.ts`](../src/ui/legal.ts)). Bloque toute ouverture au public.
 - **Solution du jour calculable** : puzzles générés côté client à partir d'une graine publique, donc quiconque lit le code peut calculer la solution ; seul un plancher de temps limite la triche ([audit §6.3](audit-phase2.md), [`verify.ts`](../server/src/verify.ts)). Arbitrage de Fable attendu.
-- **Notification de fin de tâche** : toast dans la page, plus (en option, case « Me prévenir même si l'onglet est en arrière-plan » dans le panneau des agents) notification système du navigateur quand l'onglet est caché, carillon doux si les sons sont activés, et pastille « (n) » dans le titre jusqu'au retour sur l'onglet ([`notifications.ts`](../src/orqea/notifications.ts)). Limites : permission demandée au seul clic sur la case, choix gardé en localStorage ; sans API Notification ou si refusée, seule la pastille reste ; en mode jeton l'interrogation des agents continue onglet caché (et seulement alors) ; en mode iframe, tout dépend des messages de l'hôte. Non éprouvé sur Safari, Firefox ni mobile (e2e Chromium seul), ni avec un vrai Orqea.
+- **Notification de fin de tâche** : toast dans la page, plus (en option, case « Me prévenir même si l'onglet est en arrière-plan » dans le panneau des agents) notification système du navigateur quand l'onglet est caché, carillon doux si les sons sont activés, et pastille « (n) » dans le titre jusqu'au retour sur l'onglet ([`notifications.ts`](../src/orqea/notifications.ts)). Limites : permission demandée au seul clic sur la case, choix gardé en localStorage ; sans API Notification ou si refusée, seule la pastille reste ; en mode jeton l'interrogation des agents continue onglet caché (et seulement alors) ; en mode iframe, tout dépend des messages de l'hôte. Éprouvé en CI sur Firefox et WebKit (sous-ensemble de fumée) mais ni sur un vrai Safari, ni sur un vrai téléphone, ni avec un vrai Orqea.
 - **Limiteur de débit en mémoire** : une seule instance ; sans `TRUST_PROXY=true` derrière le reverse proxy, tous les joueurs partagent un seau d'IP.
 - Mode iframe : optionnel, inactif, non retenu par le contrat.
 
 ## 3. Jamais essayé pour de vrai
 
-**Tout le côté Orqea est simulé.** Aucun Orqea réel n'a jamais appelé ni été appelé par Interlude : les e2e et la démo utilisent un faux Orqea ([`fake-orqea-server.mjs`](../e2e/fake-orqea-server.mjs), [`fake-orqea.ts`](../server/test/fake-orqea.ts)) bâti d'après [`CONTRAT_ORQEA.md`](../CONTRAT_ORQEA.md). Donc non éprouvés : la liaison par jeton `#orqea_token`, la portée `interlude`, `/me` et `/agents` réels, le choix de l'équipe (= tableau, provisoire), la révocation de jeton. Jamais tentés non plus : un déploiement réel (Docker testé en CI seulement : build et `/health`), HTTPS et reverse proxy réels, une charge réelle, Safari et Firefox (e2e sur Chromium uniquement), la démo vidéo en CI.
+**Tout le côté Orqea est simulé.** Aucun Orqea réel n'a jamais appelé ni été appelé par Interlude : les e2e et la démo utilisent un faux Orqea ([`fake-orqea-server.mjs`](../e2e/fake-orqea-server.mjs), [`fake-orqea.ts`](../server/test/fake-orqea.ts)) bâti d'après [`CONTRAT_ORQEA.md`](../CONTRAT_ORQEA.md). Donc non éprouvés : la liaison par jeton `#orqea_token`, la portée `interlude`, `/me` et `/agents` réels, le choix de l'équipe (= tableau, provisoire), la révocation de jeton. Jamais tentés non plus : un déploiement réel (Docker testé en CI seulement : build et `/health`), HTTPS et reverse proxy réels, une charge réelle, un vrai Safari et un vrai iPhone (Firefox et WebKit ne tournent qu'en CI, sur le sous-ensemble de fumée `@multi`), la démo vidéo en CI.
+
+### Navigateurs (carte 340)
+
+- Le job CI `e2e-navigateurs` ([`ci.yml`](../.github/workflows/ci.yml)) installe Firefox et WebKit puis exécute, sur les projets Playwright `firefox`, `webkit` et `webkit-mobile` (iPhone 13), seulement les tests marqués `@multi` : accueil, ouverture des 10 jeux, Pausa et Respire au clavier, partie d'Entracte et résultat, Équipe, consentement, bascule FR/EN ([`navigateurs.spec.ts`](../e2e/navigateurs.spec.ts) et parcours balisés). La suite complète reste sur Chromium (`npm run test:e2e`). Ces projets n'ont pas pu être lancés en local (seul Chromium y est installé) : leur premier passage aura lieu en CI.
+- Replis ajoutés ([`compat.ts`](../src/core/compat.ts), CSS) : `webkitAudioContext`, `AbortSignal.timeout`, `Object.hasOwn`, `Notification.requestPermission` à rappel (Safari avant 15.4), `:has()` remplacé par une classe (Firefox avant 121), `color-mix()` avec valeurs de repli.
+- **Toujours non testés** : un vrai Safari (macOS), un vrai iPhone (WebKit de Playwright n'est pas Safari : barre d'adresse, audio, notifications, PWA).
 
 ## 4. État de la branche
 
@@ -49,7 +55,7 @@
 3. **Erwann** : fournir les informations légales (adresse, contact, hébergeur, contact RGPD), à reporter dans [`legal.ts`](../src/ui/legal.ts) ; relire les CGU. Si le fond de la notice change, incrémenter `NOTICE_VERSION`.
 4. **Erwann et agent Orqea** : héberger Interlude à côté d'Orqea ([guide](../README.md#guide-de-mise-en-service) : `SESSION_SECRET`, `COOKIE_SECURE=true`, `TRUST_PROXY=true`, `ORQEA_API_URL`, `ORQEA_APP_URL`), puis tester **une vraie liaison** de bout en bout.
 5. **Fable** : trancher la solution du jour calculable (§2) et confirmer l'équipe = tableau.
-6. Essais manuels sur Safari et Firefox et sur un vrai téléphone.
+6. Essais manuels sur un vrai Safari et sur un vrai iPhone (Firefox et WebKit sont déjà couverts en CI par la fumée).
 
 ## 7. Décisions prises
 

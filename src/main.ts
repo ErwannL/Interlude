@@ -87,6 +87,8 @@ function render(...nodes: Node[]): void {
   app.classList.remove('lever');
   void app.offsetWidth;
   app.classList.add('lever');
+  // Écran large (présentation de l'accueil) : classe plutôt que :has(), absent de Firefox avant 121.
+  app.classList.toggle('wide', nodes.some((n) => n instanceof Element && (n.matches('.presentation') || n.querySelector('.presentation') !== null)));
   app.focus();
 }
 

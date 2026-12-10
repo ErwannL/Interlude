@@ -1,4 +1,5 @@
 /** Icônes SVG originales (24x24, trait currentColor), une par jeu. Contenu statique et sûr. */
+import { hasOwn } from '../core/compat';
 
 const W = '<g fill="currentColor" fill-opacity=".2" stroke="none">';
 
@@ -28,7 +29,7 @@ const ICONS: Readonly<Record<string, string>> = {
 const FALLBACK = '<circle cx="12" cy="12" r="8"/>';
 
 export function hasIcon(gameId: string): boolean {
-  return Object.hasOwn(ICONS, gameId);
+  return hasOwn(ICONS, gameId);
 }
 
 /** Élément <span aria-hidden> contenant l'icône du jeu. Le nom du jeu reste en texte à côté. */

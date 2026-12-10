@@ -4,6 +4,8 @@
  * l'intitulé accessible reste porté par l'aria-label de la case ou du bouton. Contenu statique et sûr (aucun attribut style : la CSP les refuse).
  */
 
+import { hasOwn } from '../core/compat';
+
 const F = '<g fill="currentColor" fill-opacity=".22" stroke="none">';
 
 const PIECES: Readonly<Record<string, string>> = {
@@ -65,7 +67,7 @@ export function piece(id: string, className = ''): HTMLSpanElement {
   const span = document.createElement('span');
   span.className = `pc pc-${id}${className ? ` ${className}` : ''}`;
   span.setAttribute('aria-hidden', 'true');
-  span.innerHTML = svg(Object.hasOwn(PIECES, id) ? (PIECES[id] ?? FALLBACK) : FALLBACK);
+  span.innerHTML = svg(hasOwn(PIECES, id) ? (PIECES[id] ?? FALLBACK) : FALLBACK);
   return span;
 }
 

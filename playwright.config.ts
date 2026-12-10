@@ -9,6 +9,9 @@ const executablePath =
   process.env['PW_CHROMIUM_PATH'] ??
   (!process.env['CI'] && existsSync(CLOUD_CHROMIUM) ? CLOUD_CHROMIUM : undefined);
 
+/** Sous-ensemble de fumée exécuté sur Firefox et WebKit. */
+const MULTI = /@multi/;
+
 export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
@@ -29,6 +32,11 @@ export default defineConfig({
         ...(executablePath ? { launchOptions: { executablePath } } : {}),
       },
     },
+    // Fumée multi-navigateurs : seuls les tests marqués @multi (voir e2e/navigateurs.spec.ts et les parcours clés balisés).
+    // Chromium garde la suite complète. Ces projets utilisent les navigateurs de `npx playwright install firefox webkit`.
+    { name: 'firefox', grep: MULTI, use: { ...devices['Desktop Firefox'] } },
+    { name: 'webkit', grep: MULTI, use: { ...devices['Desktop Safari'] } },
+    { name: 'webkit-mobile', grep: MULTI, use: { ...devices['iPhone 13'] } },
   ],
   // Tous les serveurs démarrent en parallèle ; chacun n'est « prêt » que lorsque son URL répond
   // (le build précède le démarrage dans la même commande, il n'y a donc pas de course sur le port).

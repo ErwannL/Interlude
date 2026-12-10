@@ -3,7 +3,7 @@ import { login, registerUser } from './orqea-login';
 
 // Information et accord à la première connexion (RGPD) : la notice suit l'ouverture de la session Orqea.
 
-test('première connexion : notice, accord, puis jeu ; l’accord est conservé au rechargement', async ({ page }) => {
+test('première connexion : notice, accord, puis jeu ; l’accord est conservé au rechargement @multi', async ({ page }) => {
   const { name } = await login(page, { acceptNotice: false });
   await expect(page.getByRole('heading', { name: 'Avant de jouer : vos données dans Interlude' })).toBeVisible();
   // Aucun jeu, ni overlay Orqea, tant que la notice n'est pas acceptée ; le serveur refuse aussi.

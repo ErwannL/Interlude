@@ -5,6 +5,7 @@
  * La présentation (principe, jeux) n'existe que derrière la session : voir buildPresentation.
  */
 
+import { hasOwn } from '../core/compat';
 import { t } from '../i18n';
 
 /** URL d'Orqea valide (http ou https, sans identifiants), normalisée ; `null` si absente ou refusée. */
@@ -59,7 +60,7 @@ export const explanation = (): string => t('presentation.text');
 
 /** Jeux présentés : ceux du registre qui ont une description (donc sans le jeu de démonstration). */
 export function presentedGames(games: readonly GameMeta[]): GameMeta[] {
-  return games.filter((g) => Object.hasOwn(GAME_BLURBS, g.id));
+  return games.filter((g) => hasOwn(GAME_BLURBS, g.id));
 }
 
 /** Nœuds de l'écran de repli (sans logo ni pied de page, ajoutés par l'appelant) : titre, message, lien vers Orqea. */

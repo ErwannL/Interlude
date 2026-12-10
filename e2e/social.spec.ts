@@ -10,7 +10,7 @@ async function playSolvedEntracte(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { name: /Bravo/ })).toBeVisible();
 }
 
-test('un résultat soumis apparaît dans le classement du jour et dans l’espace d’équipe', async ({ page }) => {
+test('un résultat soumis apparaît dans le classement du jour et dans l’espace d’équipe @multi', async ({ page }) => {
   await login(page, { name: 'Léa Social' });
   await playSolvedEntracte(page);
   const block = page.locator('.social-block');

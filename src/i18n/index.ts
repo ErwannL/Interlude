@@ -4,6 +4,7 @@
  * (anglais si elle commence par « en »), sinon du français. Les textes sont lus au moment de l'affichage : changer de
  * langue recharge la page (voir `toggleLang` dans main.ts).
  */
+import { hasOwn } from '../core/compat.js';
 import { en } from './en.js';
 import { fr, type MessageKey } from './fr.js';
 
@@ -74,7 +75,7 @@ export type Params = Readonly<Record<string, string | number>>;
 
 function fill(template: string, params?: Params): string {
   if (!params) return template;
-  return template.replace(/\{(\w+)\}/g, (m, name: string) => (Object.hasOwn(params, name) ? String(params[name]) : m));
+  return template.replace(/\{(\w+)\}/g, (m, name: string) => (hasOwn(params, name) ? String(params[name]) : m));
 }
 
 /** Texte traduit dans une langue donnée (serveur : la langue vient de la requête, jamais d'un état global). */
@@ -89,7 +90,7 @@ export function t(key: MessageKey, params?: Params): string {
 
 /** Vrai si `key` est une clé de dictionnaire (pour les clés construites : genre d'un jeu, section d'orchestre…). */
 export function hasKey(key: string): key is MessageKey {
-  return Object.hasOwn(fr, key);
+  return hasOwn(fr, key);
 }
 
 type PluralBase = MessageKey extends infer K ? (K extends `${infer B}.one` ? B : never) : never;

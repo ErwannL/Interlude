@@ -3,6 +3,7 @@
  * Toute réponse est validée avec zod : une réponse hors schéma est une erreur, jamais une donnée.
  */
 import { z } from 'zod';
+import { timeoutSignal } from '../core/compat';
 
 const id = z.string().min(1).max(200);
 const name = z.string().min(1).max(200);
@@ -107,7 +108,7 @@ export class ApiClient {
     }
     let res: Response;
     try {
-      res = await this.fetchImpl(path, { ...init, signal: AbortSignal.timeout(this.timeoutMs) });
+      res = await this.fetchImpl(path, { ...init, signal: timeoutSignal(this.timeoutMs) });
     } catch {
       throw new ApiError(0, 'network');
     }

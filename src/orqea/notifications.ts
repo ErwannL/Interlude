@@ -3,6 +3,7 @@
  * lui-même (la permission n'est demandée qu'à ce clic). Aussi : pastille « (n) » dans le titre tant que
  * des fins de tâche n'ont pas été vues. Tout se dégrade sans erreur si l'API est absente ou refusée.
  */
+import { requestNotificationPermission } from '../core/compat';
 import { t } from '../i18n';
 import { type KeyValueStore, defaultStore } from '../core/storage';
 import { APP_TITLE, setTitleBadge } from '../ui/title';
@@ -80,7 +81,7 @@ export function createNotifier(o: NotifierOptions = {}): OrqeaNotifier {
     async enable() {
       if (!api) return 'unsupported';
       try {
-        const permission = api.permission === 'default' ? await api.requestPermission() : api.permission;
+        const permission = api.permission === 'default' ? await requestNotificationPermission(api) : api.permission;
         remember(permission === 'granted');
       } catch {
         remember(false);

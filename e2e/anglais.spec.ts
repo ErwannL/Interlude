@@ -26,7 +26,7 @@ test('sans session : l’écran est en anglais, avec un lien vers le français',
   await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
 });
 
-test('parcours en anglais : notice, accueil, jeu, résultat, équipe, légal, bascule en français', async ({ page, request }) => {
+test('parcours en anglais : notice, accueil, jeu, résultat, équipe, légal, bascule en français @multi', async ({ page, request }) => {
   const { token } = await registerUser(request, 'Alice Martin');
   await page.goto(`/#orqea_token=${token}`);
 

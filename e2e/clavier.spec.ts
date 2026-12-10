@@ -32,7 +32,7 @@ async function arrowTo(page: Page, cls: string, n: number, target: number): Prom
   expect(await activeIndex(page, cls)).toBe(target);
 }
 
-test('Pausa : grille résolue au clavier seul', async ({ page }) => {
+test('Pausa : grille résolue au clavier seul @multi', async ({ page }) => {
   const puzzle = generatePausa(createRng(dailySeed('pausa', dayKey())));
   const solution = solvePausa(puzzle);
   if (!solution) throw new Error('pausa : aucune solution');
@@ -51,7 +51,7 @@ test('Pausa : grille résolue au clavier seul', async ({ page }) => {
   await expect(page.getByRole('heading', { name: /Bravo/ })).toBeVisible();
 });
 
-test('Respire : tracé complet aux flèches, du 1 au dernier numéro', async ({ page }) => {
+test('Respire : tracé complet aux flèches, du 1 au dernier numéro @multi', async ({ page }) => {
   const puzzle = generateRespire(createRng(dailySeed('respire', dayKey())));
   const path = solveRespire(puzzle);
   if (!path) throw new Error('respire : aucune solution');

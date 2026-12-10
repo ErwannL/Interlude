@@ -45,6 +45,7 @@
 .pausa-cell.conflict {
   outline: 3px solid var(--danger);
   outline-offset: -3px;
+  background-image: repeating-linear-gradient(45deg, var(--danger) 0 1px, transparent 1px 8px); /* repli sans color-mix */
   background-image: repeating-linear-gradient(45deg, color-mix(in srgb, var(--danger) 40%, transparent) 0 4px, transparent 4px 8px);
 }
 .pausa-cell:focus-visible {

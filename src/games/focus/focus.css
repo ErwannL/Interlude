@@ -2,6 +2,7 @@
 .focus-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; margin: 1rem auto; width: min(100%, 26rem); padding: 0.6rem; box-sizing: border-box; }
 .focus-card {
   aspect-ratio: 1; padding: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: clamp(1.6rem, 8vw, 2.4rem);
+  background: linear-gradient(160deg, var(--raise), var(--card)); /* repli sans color-mix : sans quadrillé */
   background:
     radial-gradient(circle, color-mix(in srgb, var(--brass) 38%, transparent) 0 1.4px, transparent 2px) 0 0 / 12px 12px,
     linear-gradient(160deg, var(--raise), var(--card));

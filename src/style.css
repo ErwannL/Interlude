@@ -200,7 +200,8 @@ main:focus-visible { outline: none; }
 .presentation-game h3 { margin: 0 0 var(--space-2); font-size: 1.15rem; display: flex; align-items: center; gap: var(--space-2); }
 .presentation-game .icon { font-size: 1.75rem; color: var(--mv, var(--accent)); }
 .presentation-game p { margin: 0; overflow-wrap: anywhere; }
-@media (min-width: 52rem) { body:has(.presentation) main { max-width: 52rem; } }
+/* Classe `wide` posée par main.ts (render) plutôt qu'un sélecteur parent, qui manque à Firefox avant 121. */
+@media (min-width: 52rem) { main.wide { max-width: 52rem; } }
 @media (max-width: 26rem) {
   .game-card { grid-template-columns: 1.8rem 1.8rem minmax(0, 1fr) auto; column-gap: var(--space-2); padding-left: 0; padding-right: 0; }
   .game-name { font-size: 1.2rem; }
@@ -237,6 +238,7 @@ main:focus-visible { outline: none; }
 @media (prefers-reduced-motion: no-preference) {
   .settle { animation: settle 0.26s cubic-bezier(0.3, 1.3, 0.5, 1); }
 }
+/* Sans color-mix (avant Chrome 111, Firefox 113, Safari 16.2) : pas de halo ni de reflet, le cerclage de laiton reste. */
 /* Rappel : à la victoire, un reflet de laiton traverse le plateau, qui reste ensuite cerclé de laiton. */
 .stage { position: relative; isolation: isolate; }
 .stage.is-solved { border-top-color: var(--brass); box-shadow: inset 0 1px 0 var(--glint), 0 0 0 1px var(--rule), var(--shadow); }
@@ -250,6 +252,7 @@ main:focus-visible { outline: none; }
   .stage.is-solved { animation: curtain 1.4s ease-out both; }
   .stage.is-solved::after {
     content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none; border-radius: inherit;
+    /* décoratif : sans color-mix, pas de reflet (repli sans color-mix = aucun) */
     background: linear-gradient(105deg, transparent 32%, color-mix(in srgb, var(--brass) 45%, transparent) 50%, transparent 68%);
     background-size: 260% 100%; background-position: 135% 0; animation: shimmer 1.3s ease-out both;
   }

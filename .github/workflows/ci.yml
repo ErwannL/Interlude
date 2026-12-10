@@ -32,6 +32,28 @@ jobs:
             test-results/
           retention-days: 7
 
+  # Fumée multi-navigateurs (Firefox, WebKit, iPhone 13) : sous-ensemble @multi seulement ; la suite complète reste sur Chromium.
+  e2e-navigateurs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps firefox webkit
+      - run: npm run test:e2e:multi
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report-navigateurs
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
   docker:
     runs-on: ubuntu-latest
     timeout-minutes: 15

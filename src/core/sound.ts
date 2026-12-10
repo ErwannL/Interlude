@@ -1,5 +1,6 @@
 /** Sons doux synthétisés (WebAudio, aucun fichier). Désactivés par défaut, préférence persistée. */
 
+import { audioContextCtor } from './compat';
 import { type KeyValueStore, defaultStore } from './storage';
 
 export const SOUND_KEY = 'interlude:v1:sound';
@@ -35,7 +36,7 @@ let ctx: AudioContext | null = null;
 export function playSound(kind: SoundKind, store: KeyValueStore = defaultStore()): void {
   if (!isSoundEnabled(store)) return;
   try {
-    const Ctor = (globalThis as { AudioContext?: typeof AudioContext }).AudioContext;
+    const Ctor = audioContextCtor<typeof AudioContext>();
     if (!Ctor) return;
     ctx ??= new Ctor();
     const audio = ctx;
