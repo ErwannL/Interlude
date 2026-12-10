@@ -14,7 +14,7 @@
 | Saisons et badges (261) | saison = mois UTC, points 10/7/5/2, 4 badges, calculés à la demande (aucune table) | [`server/src/season.ts`](../server/src/season.ts), [README](../README.md#saisons-et-badges) |
 | Serveur (218, 230 à 233) | sessions, API d'équipe, SQLite, classement vérifié (solution rejouée, temps mesuré par le serveur), défis vérifiés, compte Orqea obligatoire | [`server/`](../server), [README](../README.md#classement-vérifié) |
 | RGPD (276) | notice acceptée à la première connexion (version 2), export, suppression, purge à 12 mois, garde-fou par table | [`consent.ts`](../server/src/consent.ts), [`rgpd-tables.test.ts`](../server/test/rgpd-tables.test.ts) |
-| Accessibilité (236, 275) | axe (clair et sombre, 1280 et 360 px, en jeu), clavier, mouvement réduit, mode détendu Cadence et Sprint | [`e2e/accessibilite*.spec.ts`](../e2e) |
+| Accessibilité (236, 275) | axe (clair et sombre, 1280 et 360 px, en jeu), clavier, parcours complets au clavier seul (Pausa, Respire, Sidequest : [`clavier.spec.ts`](../e2e/clavier.spec.ts)), mouvement réduit, mode détendu Cadence et Sprint | [`e2e/accessibilite*.spec.ts`](../e2e) |
 | Mobile (recette) | aucun défilement horizontal sur tous les écrans à 360 et 390 px | [`e2e/recette.spec.ts`](../e2e/recette.spec.ts) |
 | Rien de public (270) | voir §5 | [`gate.ts`](../server/src/gate.ts), [`gate.test.ts`](../server/test/gate.test.ts) |
 | Déploiement (231) | image Docker, `compose.yaml`, guide de mise en service | [README](../README.md#guide-de-mise-en-service), [`Dockerfile`](../Dockerfile) |
