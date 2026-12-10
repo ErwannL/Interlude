@@ -35,6 +35,8 @@
 
 ### Navigateurs (carte 340)
 
+- Limite connue : en CI, les projets WebKit tournent en mouvement réduit (`reducedMotion: reduce`), car avec les animations un élément du parcours anglais ne devenait jamais « stable » pour Playwright. Les animations sous Safari restent à vérifier sur un vrai appareil.
+
 - Le job CI `e2e-navigateurs` ([`ci.yml`](../.github/workflows/ci.yml)) installe Firefox et WebKit puis exécute, sur les projets Playwright `firefox`, `webkit` et `webkit-mobile` (iPhone 13), seulement les tests marqués `@multi` : accueil, ouverture des 10 jeux, Pausa et Respire au clavier, partie d'Entracte et résultat, Équipe, consentement, bascule FR/EN ([`navigateurs.spec.ts`](../e2e/navigateurs.spec.ts) et parcours balisés). La suite complète reste sur Chromium (`npm run test:e2e`). Ces projets n'ont pas pu être lancés en local (seul Chromium y est installé) : leur premier passage aura lieu en CI.
 - Replis ajoutés ([`compat.ts`](../src/core/compat.ts), CSS) : `webkitAudioContext`, `AbortSignal.timeout`, `Object.hasOwn`, `Notification.requestPermission` à rappel (Safari avant 15.4), `:has()` remplacé par une classe (Firefox avant 121), `color-mix()` avec valeurs de repli.
 - **Toujours non testés** : un vrai Safari (macOS), un vrai iPhone (WebKit de Playwright n'est pas Safari : barre d'adresse, audio, notifications, PWA).

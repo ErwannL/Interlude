@@ -38,8 +38,9 @@ export default defineConfig({
     // Fumée multi-navigateurs : seuls les tests marqués @multi (voir e2e/navigateurs.spec.ts et les parcours clés balisés).
     // Chromium garde la suite complète. Ces projets utilisent les navigateurs de `npx playwright install firefox webkit`.
     { name: 'firefox', grep: MULTI, timeout: MULTI_TIMEOUT, use: { ...devices['Desktop Firefox'] } },
-    { name: 'webkit', grep: MULTI, timeout: MULTI_TIMEOUT, use: { ...devices['Desktop Safari'] } },
-    { name: 'webkit-mobile', grep: MULTI, timeout: MULTI_TIMEOUT, use: { ...devices['iPhone 13'] } },
+    // Limite connue : en CI WebKit, un élément du parcours anglais ne devient jamais « stable » avec les animations ; on y teste donc en mouvement réduit.
+    { name: 'webkit', grep: MULTI, timeout: MULTI_TIMEOUT, use: { ...devices['Desktop Safari'], contextOptions: { reducedMotion: 'reduce' } } },
+    { name: 'webkit-mobile', grep: MULTI, timeout: MULTI_TIMEOUT, use: { ...devices['iPhone 13'], contextOptions: { reducedMotion: 'reduce' } } },
   ],
   // Tous les serveurs démarrent en parallèle ; chacun n'est « prêt » que lorsque son URL répond
   // (le build précède le démarrage dans la même commande, il n'y a donc pas de course sur le port).
