@@ -1,6 +1,6 @@
-# Remise d'Interlude (carte 292)
+# Remise d'Interlude (cartes 292 puis 297)
 
-État au 9 décembre 2026, commit `587aab8` de la branche `claude/epic-tesla-fsj06j`. CI verte sur ce commit : [run 48421301417](https://github.com/ErwannL/Interlude/actions/runs/48421301417) (workflow [`ci.yml`](../.github/workflows/ci.yml) : lint, typecheck, tests avec couverture, build, taille, e2e, image Docker). Recette indépendante du même commit, en local : lint propre, 815 tests unitaires et serveur verts, build et `check:size` OK (0,38 Mo pour 5 Mo), 120 e2e verts en environnement isolé (sans réseau), plus 28 e2e mobiles dont 390 px.
+État au 10 décembre 2026 (carte 297, lot de clôture). Le gros de la remise date du 9 décembre, commit `587aab8` de la branche `claude/epic-tesla-fsj06j` ; les lots faits depuis sont listés au §1 bis. CI verte sur `587aab8` : [run 48421301417](https://github.com/ErwannL/Interlude/actions/runs/48421301417) (workflow [`ci.yml`](../.github/workflows/ci.yml) : lint, typecheck, tests avec couverture, build, taille, e2e, image Docker). Recette indépendante du même commit, en local : lint propre, 815 tests unitaires et serveur verts, build et `check:size` OK (0,38 Mo pour 5 Mo), 120 e2e verts en environnement isolé (sans réseau), plus 28 e2e mobiles dont 390 px.
 
 ## 1. Livré
 
@@ -14,12 +14,20 @@
 | Saisons et badges (261) | saison = mois UTC, points 10/7/5/2, 4 badges, calculés à la demande (aucune table) | [`server/src/season.ts`](../server/src/season.ts), [README](../README.md#saisons-et-badges) |
 | Serveur (218, 230 à 233) | sessions, API d'équipe, SQLite, classement vérifié (solution rejouée, temps mesuré par le serveur), défis vérifiés, compte Orqea obligatoire | [`server/`](../server), [README](../README.md#classement-vérifié) |
 | RGPD (276) | notice acceptée à la première connexion (version 2), export, suppression, purge à 12 mois, garde-fou par table | [`consent.ts`](../server/src/consent.ts), [`rgpd-tables.test.ts`](../server/test/rgpd-tables.test.ts) |
-| Accessibilité (236, 275) | axe (clair et sombre, 1280 et 360 px, en jeu), clavier, parcours complets au clavier seul (Pausa, Respire, Sidequest : [`clavier.spec.ts`](../e2e/clavier.spec.ts)), mouvement réduit, mode détendu Cadence et Sprint | [`e2e/accessibilite*.spec.ts`](../e2e) |
+| Accessibilité (236, 275) | axe (clair et sombre, 1280 et 360 px, en jeu), clavier, parcours complets au clavier seul sur les **10 jeux** ([`clavier.spec.ts`](../e2e/clavier.spec.ts), Entracte dans [`entracte.spec.ts`](../e2e/entracte.spec.ts)), mouvement réduit, mode détendu Cadence et Sprint | [`e2e/accessibilite*.spec.ts`](../e2e) |
 | Mobile (recette) | aucun défilement horizontal sur tous les écrans à 360 et 390 px | [`e2e/recette.spec.ts`](../e2e/recette.spec.ts) |
 | Rien de public (270) | voir §5 | [`gate.ts`](../server/src/gate.ts), [`gate.test.ts`](../server/test/gate.test.ts) |
 | Déploiement (231) | image Docker, `compose.yaml`, guide de mise en service | [README](../README.md#guide-de-mise-en-service), [`Dockerfile`](../Dockerfile) |
 | Démo (253, 291) | parcours vidéo et captures, **lancement manuel** | [`demo/DEMO.md`](../demo/DEMO.md), [`demo.yml`](../.github/workflows/demo.yml) |
 | Audit (256) | aucun point bloquant ; 10 points Important, traités sauf ceux de §2 | [`audit-phase2.md`](audit-phase2.md) |
+
+## 1 bis. Lots faits depuis la carte 292
+
+- **Parcours au clavier seul** : Pausa, Respire et Sidequest d'abord, puis Sprint, Relais, Focus, Cadence, Esquisse et Passerelles (carte 297). **La couverture clavier est désormais complète : 10 jeux sur 10.** Tab, flèches, Entrée, Espace et saisie seulement ; la solution vient des solveurs du dépôt et chaque test attend le plancher de temps du serveur. Cadence, jeu de réflexe, se joue en mode détendu (rythme ralenti, fenêtres élargies), avec de vrais appuis sur Espace cadencés depuis la page. Aucun défaut d'accessibilité n'a été trouvé : aucun jeu n'a eu besoin de correctif.
+- **Notifications (carte 330)** : notification système en option, carillon, pastille dans le titre (§2).
+- **Firefox et WebKit en CI (carte 340)** : job `e2e-navigateurs` sur le sous-ensemble `@multi` ; WebKit tourne en mouvement réduit, limite connue (§3).
+- **Limiteur de débit SQLite (carte 350)** : persistant, clés hachées (§2).
+- **Lot de clôture (carte 297)** : couverture clavier des 10 jeux et cette remise mise à jour.
 
 ## 2. Ne fonctionne pas encore
 
@@ -31,20 +39,20 @@
 
 ## 3. Jamais essayé pour de vrai
 
-**Tout le côté Orqea est simulé.** Aucun Orqea réel n'a jamais appelé ni été appelé par Interlude : les e2e et la démo utilisent un faux Orqea ([`fake-orqea-server.mjs`](../e2e/fake-orqea-server.mjs), [`fake-orqea.ts`](../server/test/fake-orqea.ts)) bâti d'après [`CONTRAT_ORQEA.md`](../CONTRAT_ORQEA.md). Donc non éprouvés : la liaison par jeton `#orqea_token`, la portée `interlude`, `/me` et `/agents` réels, le choix de l'équipe (= tableau, provisoire), la révocation de jeton. Jamais tentés non plus : un déploiement réel (Docker testé en CI seulement : build et `/health`), HTTPS et reverse proxy réels, une charge réelle, un vrai Safari et un vrai iPhone (Firefox et WebKit ne tournent qu'en CI, sur le sous-ensemble de fumée `@multi`), la démo vidéo en CI.
+**Rien de ceci n'a jamais été essayé pour de vrai : un vrai Orqea, un vrai Safari, un vrai iPhone.** Tout le côté Orqea est simulé. Aucun Orqea réel n'a jamais appelé ni été appelé par Interlude : les e2e et la démo utilisent un faux Orqea ([`fake-orqea-server.mjs`](../e2e/fake-orqea-server.mjs), [`fake-orqea.ts`](../server/test/fake-orqea.ts)) bâti d'après [`CONTRAT_ORQEA.md`](../CONTRAT_ORQEA.md). Donc non éprouvés : la liaison par jeton `#orqea_token`, la portée `interlude`, `/me` et `/agents` réels, le choix de l'équipe (= tableau, provisoire), la révocation de jeton. Jamais tentés non plus : un déploiement réel (Docker testé en CI seulement : build et `/health`), HTTPS et reverse proxy réels, une charge réelle, un vrai Safari et un vrai iPhone (Firefox et WebKit ne tournent qu'en CI, sur le sous-ensemble de fumée `@multi`), la démo vidéo en CI.
 
 ### Navigateurs (carte 340)
 
 - Limite connue : en CI, les projets WebKit tournent en mouvement réduit (`reducedMotion: reduce`), car avec les animations un élément du parcours anglais ne devenait jamais « stable » pour Playwright. Les animations sous Safari restent à vérifier sur un vrai appareil.
 
-- Le job CI `e2e-navigateurs` ([`ci.yml`](../.github/workflows/ci.yml)) installe Firefox et WebKit puis exécute, sur les projets Playwright `firefox`, `webkit` et `webkit-mobile` (iPhone 13), seulement les tests marqués `@multi` : accueil, ouverture des 10 jeux, Pausa et Respire au clavier, partie d'Entracte et résultat, Équipe, consentement, bascule FR/EN ([`navigateurs.spec.ts`](../e2e/navigateurs.spec.ts) et parcours balisés). La suite complète reste sur Chromium (`npm run test:e2e`). Ces projets n'ont pas pu être lancés en local (seul Chromium y est installé) : leur premier passage aura lieu en CI.
+- Le job CI `e2e-navigateurs` ([`ci.yml`](../.github/workflows/ci.yml)) installe Firefox et WebKit puis exécute, sur les projets Playwright `firefox`, `webkit` et `webkit-mobile` (iPhone 13), seulement les tests marqués `@multi` : accueil, ouverture des 10 jeux, Pausa, Respire et Focus au clavier, partie d'Entracte et résultat, Équipe, consentement, bascule FR/EN ([`navigateurs.spec.ts`](../e2e/navigateurs.spec.ts) et parcours balisés). La suite complète reste sur Chromium (`npm run test:e2e`). Ces projets n'ont pas pu être lancés en local (seul Chromium y est installé) : leur premier passage aura lieu en CI.
 - Replis ajoutés ([`compat.ts`](../src/core/compat.ts), CSS) : `webkitAudioContext`, `AbortSignal.timeout`, `Object.hasOwn`, `Notification.requestPermission` à rappel (Safari avant 15.4), `:has()` remplacé par une classe (Firefox avant 121), `color-mix()` avec valeurs de repli.
 - **Toujours non testés** : un vrai Safari (macOS), un vrai iPhone (WebKit de Playwright n'est pas Safari : barre d'adresse, audio, notifications, PWA).
 
 ## 4. État de la branche
 
-- Branche par défaut du dépôt : `claude/epic-tesla-fsj06j` ; **il n'existe pas de branche `main`**. 46 branches distantes (lots fusionnés, pas encore nettoyées).
-- `lot/292-remise` (locale, non poussée) = `587aab8` plus cette remise et le test mobile 390 px ; rien n'est publié. Workflows : seulement `ci.yml` (push et PR) et `demo.yml` (`workflow_dispatch`). Aucun déploiement ni publication.
+- **La branche `main` existe.** Elle est mise à jour à chaque lot vert et correspond actuellement à la branche de session `claude/epic-tesla-fsj06j`. Il reste à la définir comme branche par défaut dans GitHub (§6) et à nettoyer les branches de lots fusionnées (une quarantaine).
+- Les branches de lot (dont `lot/297-cloture`) sont locales et non poussées ; rien n'est publié. Workflows : seulement `ci.yml` (push et PR) et `demo.yml` (`workflow_dispatch`). Aucun déploiement ni publication.
 
 ## 5. Rien de public (vérifié)
 
@@ -53,7 +61,7 @@
 ## 6. À faire, dans l'ordre
 
 1. **Agent Orqea** : implémenter la checklist du [§8 de `CONTRAT_ORQEA.md`](../CONTRAT_ORQEA.md) (entrée de catalogue, portée `interlude`, routes `/me` et `/agents`, règle de choix de l'équipe, droits, tuile, `INTERLUDE_PUBLIC_URL`).
-2. **Erwann** : approuver la création de la branche `main` (depuis `claude/epic-tesla-fsj06j`), puis la définir comme branche par défaut dans GitHub (Settings, Branches) ; supprimer ensuite les branches de lots fusionnées.
+2. **Erwann** : définir `main` comme branche par défaut dans GitHub (Settings, Branches) ; supprimer ensuite les branches de lots fusionnées.
 3. **Erwann** : fournir les informations légales (adresse, contact, hébergeur, contact RGPD), à reporter dans [`legal.ts`](../src/ui/legal.ts) ; relire les CGU. Si le fond de la notice change, incrémenter `NOTICE_VERSION`.
 4. **Erwann et agent Orqea** : héberger Interlude à côté d'Orqea ([guide](../README.md#guide-de-mise-en-service) : `SESSION_SECRET`, `COOKIE_SECURE=true`, `TRUST_PROXY=true`, `ORQEA_API_URL`, `ORQEA_APP_URL`), puis tester **une vraie liaison** de bout en bout.
 5. **Fable** : trancher la solution du jour calculable (§2) et confirmer l'équipe = tableau.
