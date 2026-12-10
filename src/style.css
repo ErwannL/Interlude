@@ -159,7 +159,7 @@ main:focus-visible { outline: none; }
   .orqea-toast { animation: orqea-in 0.25s ease-out; }
   .orqea-tasks progress { transition: all 0.4s ease; }
 }
-@keyframes orqea-in { from { opacity: 0; transform: translateY(-0.5rem); } to { opacity: 1; transform: none; } }
+@keyframes orqea-in { from { transform: translateY(-0.5rem); } to { transform: none; } } /* sans opacité : un fondu mal échantillonné fausse le contraste (axe) */
 
 /* Équipe : les actes de la soirée, numérotés. */
 .team { counter-reset: acte; }
