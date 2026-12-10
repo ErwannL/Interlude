@@ -12,6 +12,9 @@ const executablePath =
 /** Sous-ensemble de fumée exécuté sur Firefox et WebKit. */
 const MULTI = /@multi/;
 
+/** Les parcours qui jouent Entracte (plancher serveur de 10,5 s, puis une trentaine de clics) dépassent les 30 s par défaut sur WebKit en CI. */
+const MULTI_TIMEOUT = 60_000;
+
 export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
@@ -34,9 +37,9 @@ export default defineConfig({
     },
     // Fumée multi-navigateurs : seuls les tests marqués @multi (voir e2e/navigateurs.spec.ts et les parcours clés balisés).
     // Chromium garde la suite complète. Ces projets utilisent les navigateurs de `npx playwright install firefox webkit`.
-    { name: 'firefox', grep: MULTI, use: { ...devices['Desktop Firefox'] } },
-    { name: 'webkit', grep: MULTI, use: { ...devices['Desktop Safari'] } },
-    { name: 'webkit-mobile', grep: MULTI, use: { ...devices['iPhone 13'] } },
+    { name: 'firefox', grep: MULTI, timeout: MULTI_TIMEOUT, use: { ...devices['Desktop Firefox'] } },
+    { name: 'webkit', grep: MULTI, timeout: MULTI_TIMEOUT, use: { ...devices['Desktop Safari'] } },
+    { name: 'webkit-mobile', grep: MULTI, timeout: MULTI_TIMEOUT, use: { ...devices['iPhone 13'] } },
   ],
   // Tous les serveurs démarrent en parallèle ; chacun n'est « prêt » que lorsque son URL répond
   // (le build précède le démarrage dans la même commande, il n'y a donc pas de course sur le port).
