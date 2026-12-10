@@ -11,10 +11,30 @@ const setHidden = (frame: Frame, hidden: boolean): Promise<void> =>
     document.dispatchEvent(new Event('visibilitychange'));
   }, hidden);
 
-test('réglage de notification système et pastille « (n) » dans le titre', async ({ page, context, request }) => {
-  // Chromium évalue la permission d'une iframe d'après la page hôte : on l'accorde aux deux origines.
-  await context.grantPermissions(['notifications'], { origin: APP_ORIGIN });
-  await context.grantPermissions(['notifications'], { origin: 'http://localhost:4174' });
+// Permission accordée à toutes les origines dès la création du contexte (hôte 4174 et iframe 4176 :
+// Chromium évalue celle d'une iframe d'après la page hôte).
+test.use({ permissions: ['notifications'] });
+
+test('réglage de notification système et pastille « (n) » dans le titre', async ({ page, request }) => {
+  // On n'attend jamais l'affichage d'une vraie notification (absente en CI headless) : le constructeur est enregistré, pas affiché.
+  await page.addInitScript(() => {
+    const Native = window.Notification;
+    const shown: string[] = [];
+    class Fake {
+      static get permission(): NotificationPermission {
+        return Native.permission;
+      }
+      static requestPermission(): Promise<NotificationPermission> {
+        return Native.requestPermission();
+      }
+      onclick: (() => void) | null = null;
+      constructor(_title: string, options?: NotificationOptions) {
+        shown.push(options?.body ?? '');
+      }
+      close(): void {}
+    }
+    Object.assign(window, { Notification: Fake, __shownNotifications: shown });
+  });
   const { token } = await registerUser(request, 'Alice Martin');
   await page.goto(`${HOST}?token=${token}`);
   const app = page.frameLocator('#interlude');
@@ -27,10 +47,11 @@ test('réglage de notification système et pastille « (n) » dans le titre', as
 
   // Opt-in : désactivé au départ, mémorisé après le clic.
   const toggle = app.getByRole('checkbox', { name: 'Me prévenir même si l’onglet est en arrière-plan' });
+  await expect(toggle).toBeEnabled();
   await expect(toggle).not.toBeChecked();
-  await toggle.check();
+  await toggle.click();
   await expect(toggle).toBeChecked();
-  expect(await frame.evaluate(() => localStorage.getItem('interlude:v1:notify'))).toBe('on');
+  await expect.poll(() => frame.evaluate(() => localStorage.getItem('interlude:v1:notify'))).toBe('on');
 
   // Onglet visible : pas de pastille.
   await page.getByRole('button', { name: 'Envoyer task-done' }).click();
@@ -41,12 +62,16 @@ test('réglage de notification système et pastille « (n) » dans le titre', as
   await setHidden(frame, true);
   await page.getByRole('button', { name: 'Envoyer task-done' }).click();
   await expect.poll(() => frame.title()).toBe('(1) Interlude');
+  await expect
+    .poll(() => frame.evaluate(() => (window as unknown as { __shownNotifications: string[] }).__shownNotifications))
+    .toEqual(['Tâche terminée : Rédiger le rapport']);
   await setHidden(frame, false);
   await expect.poll(() => frame.title()).toBe('Interlude');
 
   // Décochage : choix mémorisé.
-  await toggle.uncheck();
-  expect(await frame.evaluate(() => localStorage.getItem('interlude:v1:notify'))).toBe('off');
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await expect.poll(() => frame.evaluate(() => localStorage.getItem('interlude:v1:notify'))).toBe('off');
 });
 
 test('notifications refusées par le navigateur : réglage désactivé avec explication', async ({ page, request }) => {
