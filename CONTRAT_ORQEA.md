@@ -4,6 +4,12 @@ Document pour l'agent du repo Orqea. Interlude (repo séparé) est branché dans
 
 La checklist exécutable des travaux côté Orqea est au §8.
 
+> **État (10 déc. 2026) : fait côté Orqea** (`Docs/INTERLUDE.md` du dépôt Orqea). Décisions prises par l'agent Orqea :
+> - **Équipe** : le plus ancien board **partagé** (au moins une autre personne) que l'utilisateur voit (propriétaire ou membre) ; à défaut son plus ancien board ; à défaut une équipe à lui seul, `board.id = "solo-<id>"`. Un board chiffré ou géré par une autre application (Filon) n'est jamais retenu.
+> - **`/agents`** : cartes des mêmes boards visibles ; `tasks` = `queued` (progress 0) ou `running` (0,5), 50 au plus ; `done` = passées à `done` depuis 10 min (`updated_at`), 20 au plus.
+> - **Octroi** relu à chaque appel : retiré dans la console ⇒ `403 APP_ACCESS_REVOKED` (fin de session côté Interlude).
+> - **Hébergement** : à côté d'Orqea sur ses VM (`deploy/oracle/interlude.sh`) ; Interlude appelle `http://orqea_backend:5001` sur le réseau Docker privé, admis par `ORQEA_API_PRIVATE_HOSTS=orqea_backend`. Prod : `https://orqea.dev:8445` ; recette : `https://orqea-recette.unicorn-geological.ts.net:10000`.
+
 ## 1. Entrée de catalogue attendue
 
 Le catalogue d'Orqea est du code (`backend/src/apps/appCatalog.js`). Interlude y est une application « liée par jeton », comme Poche et Filon :
@@ -97,6 +103,7 @@ Côté Interlude (voir `.env.example`) :
 | Variable | Valeur |
 |---|---|
 | `ORQEA_API_URL` | URL de base de l'API Orqea (HTTPS en production) |
+| `ORQEA_API_PRIVATE_HOSTS` | Facultatif : hôtes sans point joignables en HTTP sur un réseau Docker privé (`orqea_backend` sur les VM d'Orqea) |
 | `FRAME_ANCESTORS` | `'self'` (défaut) : Interlude est ouvert dans le même onglet, pas en iframe |
 | `ORQEA_APP_URL` (serveur ; repli : `VITE_ORQEA_APP_URL`, déjà dans `.env`) | URL d'Orqea, cible du bouton « Ouvrir Orqea » de l'écran « Interlude s'ouvre depuis Orqea » (visiteur sans session). À donner par l'agent Orqea : l'URL publique d'Orqea. |
 | `SESSION_SECRET`, `COOKIE_SECURE`, `DB_PATH`, `PORT`, `TRUST_PROXY` | propres à Interlude, sans lien avec Orqea |

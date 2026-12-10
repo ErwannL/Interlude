@@ -62,17 +62,34 @@ export function parseAppUrl(raw: string | undefined): string | null {
   }
 }
 
+const HOST_RE = /^[a-z0-9]([a-z0-9_-]{0,62})$/;
+
+/**
+ * ORQEA_API_PRIVATE_HOSTS : noms d'hôtes (sans point, donc jamais un domaine public) joignables en HTTP
+ * parce qu'ils vivent sur un réseau Docker privé de la même machine (ex. `orqea_backend` sur la VM
+ * qui héberge Orqea et Interlude côte à côte). Vide par défaut : HTTPS obligatoire hors boucle locale.
+ */
+export function parsePrivateHosts(v: string | undefined): string[] {
+  const raw = (v ?? '').trim();
+  if (raw === '') return [];
+  const hosts = raw.split(/[\s,]+/).map((h) => h.toLowerCase());
+  if (!hosts.every((h) => HOST_RE.test(h))) throw new Error('ORQEA_API_PRIVATE_HOSTS invalide (noms sans point)');
+  return hosts;
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const sessionSecret = env['SESSION_SECRET'] ?? '';
   if (sessionSecret.length < 32) throw new Error('SESSION_SECRET manquant ou trop court (32 caractères minimum)');
   const orqeaApiUrl = (env['ORQEA_API_URL'] ?? '').replace(/\/+$/, '');
+  const privateHosts = parsePrivateHosts(env['ORQEA_API_PRIVATE_HOSTS']);
   try {
     const u = new URL(orqeaApiUrl);
     const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
-    // Le jeton Orqea part en Bearer : jamais en clair hors boucle locale.
-    if (u.protocol !== 'https:' && !(u.protocol === 'http:' && loopback)) throw new Error('protocole');
+    const clearOk = loopback || privateHosts.includes(u.hostname);
+    // Le jeton Orqea part en Bearer : jamais en clair hors boucle locale ou réseau privé déclaré.
+    if (u.protocol !== 'https:' && !(u.protocol === 'http:' && clearOk)) throw new Error('protocole');
   } catch {
-    throw new Error('ORQEA_API_URL manquant ou invalide (HTTPS obligatoire hors boucle locale)');
+    throw new Error('ORQEA_API_URL manquant ou invalide (HTTPS obligatoire hors boucle locale et ORQEA_API_PRIVATE_HOSTS)');
   }
   return {
     // PORT (compose) désigne le port publié sur l'hôte ; le serveur écoute sur LISTEN_PORT dans le conteneur.

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { loadConfig } from '../src/config.js';
+import { loadConfig, parsePrivateHosts } from '../src/config.js';
 import { startHarness, type Harness } from './harness.js';
 import { play } from './play.js';
 
@@ -113,5 +113,24 @@ describe('recette : configuration', () => {
     expect(() => loadConfig({ ...base, ORQEA_API_URL: 'http://127.0.0.1:4177' })).not.toThrow();
     expect(() => loadConfig({ ...base, ORQEA_API_URL: 'http://localhost:4177' })).not.toThrow();
     expect(() => loadConfig({ ...base, ORQEA_API_URL: 'https://api.orqea.example' })).not.toThrow();
+  });
+
+  it('admet HTTP vers un hôte du réseau Docker privé déclaré, et lui seul', () => {
+    const url = 'http://orqea_backend:5001';
+    expect(() => loadConfig({ ...base, ORQEA_API_URL: url })).toThrow();
+    expect(() => loadConfig({ ...base, ORQEA_API_URL: url, ORQEA_API_PRIVATE_HOSTS: 'orqea_backend' })).not.toThrow();
+    expect(() =>
+      loadConfig({ ...base, ORQEA_API_URL: url, ORQEA_API_PRIVATE_HOSTS: 'autre, Orqea_Backend' }),
+    ).not.toThrow();
+    expect(() => loadConfig({ ...base, ORQEA_API_URL: url, ORQEA_API_PRIVATE_HOSTS: 'autre' })).toThrow();
+    expect(() => loadConfig({ ...base, ORQEA_API_URL: url, ORQEA_API_PRIVATE_HOSTS: '  ' })).toThrow();
+  });
+
+  it('refuse un nom de domaine (avec un point) dans ORQEA_API_PRIVATE_HOSTS', () => {
+    expect(() =>
+      loadConfig({ ...base, ORQEA_API_URL: 'http://api.orqea.example', ORQEA_API_PRIVATE_HOSTS: 'api.orqea.example' }),
+    ).toThrow(/PRIVATE_HOSTS/);
+    expect(parsePrivateHosts(undefined)).toEqual([]);
+    expect(parsePrivateHosts('a,b c')).toEqual(['a', 'b', 'c']);
   });
 });
