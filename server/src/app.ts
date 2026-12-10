@@ -7,7 +7,7 @@ import { deriveKey, hashSessionId, newSessionId, seal, unseal } from './crypto.j
 import type { Player, SessionRow, Store } from './db.js';
 import { GAME_IDS, MAX_MOVES, MAX_NAME, MAX_TEXT, MAX_TIME_MS } from './games.js';
 import type { OrqeaClient } from './orqea.js';
-import { RateLimiter } from './ratelimit.js';
+import { SqliteRateLimiter } from './ratelimit.js';
 import { computeStreaks, judge } from './ranking.js';
 import { BADGE_IDS, POINTS, computeStandings, computeTeamBadges, isMonth, monthOf, seasonInfo } from './season.js';
 import { ROBOTS_TAG, ROBOTS_TXT, findLegalByPath, gateCsp, pickLang, renderGate, renderLegal } from './gate.js';
@@ -207,8 +207,8 @@ export function createApp(deps: AppDeps): App {
   const now = deps.now ?? Date.now;
   const log = deps.log ?? ((line: string): void => console.log(line));
   const key = deriveKey(config.sessionSecret);
-  const ipLimiter = new RateLimiter(now);
-  const userLimiter = new RateLimiter(now);
+  // Un seul limiteur partagé via SQLite ; la route distingue les seaux (session, ip, user).
+  const limiter = new SqliteRateLimiter(store, config.sessionSecret, now);
 
   const csp = `default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors ${config.frameAncestors}`;
 
@@ -320,7 +320,7 @@ export function createApp(deps: AppDeps): App {
 
     if (pathname === '/api/session') {
       if (method === 'POST') {
-        const wait = ipLimiter.hit(`session:${clientIp(req)}`, config.sessionRateLimitPerMin);
+        const wait = limiter.hit(clientIp(req), config.sessionRateLimitPerMin, 'session');
         if (wait !== null) throw new HttpError(429, 'rate_limited', { 'Retry-After': String(wait) });
         return createSession(req, res);
       }
@@ -338,7 +338,7 @@ export function createApp(deps: AppDeps): App {
     if (!first) throw new HttpError(401, 'unauthenticated');
     const session = await revalidate(first);
     if (!session) throw new HttpError(401, 'session_expired');
-    const wait = userLimiter.hit(`${session.teamId}:${session.userId}`, config.userRateLimitPerMin);
+    const wait = limiter.hit(`${session.teamId}:${session.userId}`, config.userRateLimitPerMin, 'user');
     if (wait !== null) throw new HttpError(429, 'rate_limited', { 'Retry-After': String(wait) });
     const me = playerOf(session);
     const nowIso = new Date(now()).toISOString();
@@ -590,7 +590,7 @@ export function createApp(deps: AppDeps): App {
           return sendJson(res, 200, { ok: true });
         }
         if (rawPath.startsWith('/api/')) {
-          const wait = ipLimiter.hit(`ip:${clientIp(req)}`, config.rateLimitPerMin);
+          const wait = limiter.hit(clientIp(req), config.rateLimitPerMin, 'ip');
           if (wait !== null) throw new HttpError(429, 'rate_limited', { 'Retry-After': String(wait) });
           const url = new URL(started, 'http://interlude.local');
           return await handleApi(req, res, rawPath, url);
@@ -637,8 +637,7 @@ export function createApp(deps: AppDeps): App {
   const sweeper = setInterval(() => {
     // Une erreur (p. ex. base verrouillée au-delà de busy_timeout) ne doit jamais arrêter le processus : on journalise et on réessaie au tour suivant.
     try {
-      ipLimiter.sweep();
-      userLimiter.sweep();
+      limiter.sweep();
       store.purgeExpiredSessions(now());
       store.purgeStartsBefore(dayKey(now() - (PAST_DAYS + 1) * DAY_MS));
       store.purgeOrphanChallengeStarts();
