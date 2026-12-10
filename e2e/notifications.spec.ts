@@ -1,4 +1,4 @@
-import { expect, test, type Frame } from '@playwright/test';
+import { expect, test, type Frame, type Page } from '@playwright/test';
 import { acceptNotice, registerUser } from './orqea-login';
 
 // Build « iframe » d'Interlude (4176) dans l'hôte Orqea simulé (4174). Voir orqea.spec.ts.
@@ -11,21 +11,16 @@ const setHidden = (frame: Frame, hidden: boolean): Promise<void> =>
     document.dispatchEvent(new Event('visibilitychange'));
   }, hidden);
 
-// Permission accordée à toutes les origines dès la création du contexte (hôte 4174 et iframe 4176 :
-// Chromium évalue celle d'une iframe d'après la page hôte).
-test.use({ permissions: ['notifications'] });
-
-test('réglage de notification système et pastille « (n) » dans le titre', async ({ page, request }) => {
-  // On n'attend jamais l'affichage d'une vraie notification (absente en CI headless) : le constructeur est enregistré, pas affiché.
-  await page.addInitScript(() => {
-    const Native = window.Notification;
+// Aucune permission réelle du navigateur (variable selon l'hôte, l'iframe et le CI) : window.Notification est remplacé,
+// dans toutes les frames, par une fausse classe qui enregistre les notifications construites sans rien afficher.
+async function installFakeNotification(page: Page, initial: 'default' | 'denied'): Promise<void> {
+  await page.addInitScript((initialPermission) => {
     const shown: string[] = [];
     class Fake {
-      static get permission(): NotificationPermission {
-        return Native.permission;
-      }
+      static permission: NotificationPermission = initialPermission;
       static requestPermission(): Promise<NotificationPermission> {
-        return Native.requestPermission();
+        if (Fake.permission === 'default') Fake.permission = 'granted';
+        return Promise.resolve(Fake.permission);
       }
       onclick: (() => void) | null = null;
       constructor(_title: string, options?: NotificationOptions) {
@@ -34,7 +29,11 @@ test('réglage de notification système et pastille « (n) » dans le titre', as
       close(): void {}
     }
     Object.assign(window, { Notification: Fake, __shownNotifications: shown });
-  });
+  }, initial);
+}
+
+test('réglage de notification système et pastille « (n) » dans le titre', async ({ page, request }) => {
+  await installFakeNotification(page, 'default');
   const { token } = await registerUser(request, 'Alice Martin');
   await page.goto(`${HOST}?token=${token}`);
   const app = page.frameLocator('#interlude');
@@ -47,7 +46,7 @@ test('réglage de notification système et pastille « (n) » dans le titre', as
 
   // Opt-in : désactivé au départ, mémorisé après le clic.
   const toggle = app.getByRole('checkbox', { name: 'Me prévenir même si l’onglet est en arrière-plan' });
-  await expect(toggle).toBeEnabled();
+  await expect(toggle, `case désactivée : permission = ${await frame.evaluate(() => Notification.permission)}`).toBeEnabled();
   await expect(toggle).not.toBeChecked();
   await toggle.click();
   await expect(toggle).toBeChecked();
@@ -76,9 +75,7 @@ test('réglage de notification système et pastille « (n) » dans le titre', as
 
 test('notifications refusées par le navigateur : réglage désactivé avec explication', async ({ page, request }) => {
   const { token } = await registerUser(request, 'Bob Durand');
-  await page.addInitScript(() => {
-    Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'denied' });
-  });
+  await installFakeNotification(page, 'denied');
   await page.goto(`${HOST}?token=${token}`);
   const app = page.frameLocator('#interlude');
   await acceptNotice(app);
