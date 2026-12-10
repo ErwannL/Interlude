@@ -29,6 +29,7 @@ import { setPageTitle } from './ui/title';
 import { genreOf, roman } from './ui/programme';
 import { applyTheme, effectiveTheme, saveTheme } from './ui/theme';
 import { findLegal, legalPages, legalSummary, legalTitle } from './ui/legal';
+import { createNotifier } from './orqea/notifications';
 import { startAgentsPoller, type AgentsPoller } from './orqea/agents';
 import { api } from './orqea/api';
 import { buildGate, buildPresentation, tagline } from './orqea/gate';
@@ -477,6 +478,7 @@ function adoptOwner(userId: string): void {
   full.setItem(OWNER_KEY, userId);
 }
 
+const notifier = createNotifier();
 let orqeaUi: OrqeaUi | null = null;
 let poller: AgentsPoller | null = null;
 onConnectionChange((c: Connection | null) => {
@@ -485,7 +487,7 @@ onConnectionChange((c: Connection | null) => {
   if (c) adoptOwner(c.user.id);
   // Overlay et interrogation des agents seulement une fois la notice acceptée (le serveur refuse tout avant).
   const ready = authState === 'in';
-  if (ready && !orqeaUi) orqeaUi = mountOrqeaUi(document.body, () => playSound('notify', store));
+  if (ready && !orqeaUi) orqeaUi = mountOrqeaUi(document.body, () => playSound('notify', store), notifier);
   else if (!ready && orqeaUi) {
     orqeaUi.destroy();
     orqeaUi = null;
@@ -496,6 +498,7 @@ onConnectionChange((c: Connection | null) => {
       fetchAgents: () => api.agents(),
       onTasks: (tasks) => orqeaUi?.setProgress(tasks),
       onDone: (d) => orqeaUi?.toast(d),
+      keepPollingHidden: () => notifier.state() === 'on',
       intervalMs: parsePollMs(import.meta.env.VITE_AGENTS_POLL_MS),
     });
   } else if (!ready && poller) {

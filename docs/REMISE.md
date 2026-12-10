@@ -25,7 +25,7 @@
 
 - **Pages légales incomplètes** : adresse, contact et hébergeur valent « À compléter » ; les CGU sont « provisoires » ([`legal.ts`](../src/ui/legal.ts)). Bloque toute ouverture au public.
 - **Solution du jour calculable** : puzzles générés côté client à partir d'une graine publique, donc quiconque lit le code peut calculer la solution ; seul un plancher de temps limite la triche ([audit §6.3](audit-phase2.md), [`verify.ts`](../server/src/verify.ts)). Arbitrage de Fable attendu.
-- **Notification de fin de tâche** : simple toast dans la page, suspendu quand l'onglet est caché ; pas de notification du navigateur.
+- **Notification de fin de tâche** : toast dans la page, plus (en option, case « Me prévenir même si l'onglet est en arrière-plan » dans le panneau des agents) notification système du navigateur quand l'onglet est caché, carillon doux si les sons sont activés, et pastille « (n) » dans le titre jusqu'au retour sur l'onglet ([`notifications.ts`](../src/orqea/notifications.ts)). Limites : permission demandée au seul clic sur la case, choix gardé en localStorage ; sans API Notification ou si refusée, seule la pastille reste ; en mode jeton l'interrogation des agents continue onglet caché (et seulement alors) ; en mode iframe, tout dépend des messages de l'hôte. Non éprouvé sur Safari, Firefox ni mobile (e2e Chromium seul), ni avec un vrai Orqea.
 - **Limiteur de débit en mémoire** : une seule instance ; sans `TRUST_PROXY=true` derrière le reverse proxy, tous les joueurs partagent un seau d'IP.
 - Mode iframe : optionnel, inactif, non retenu par le contrat.
 
