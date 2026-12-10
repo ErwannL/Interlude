@@ -67,6 +67,14 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE INDEX IF NOT EXISTS sessions_user ON sessions (team_id, user_id);
 CREATE INDEX IF NOT EXISTS sessions_exp ON sessions (expires_at);
+CREATE TABLE IF NOT EXISTS rate_limits (
+  key_hash TEXT NOT NULL,
+  route TEXT NOT NULL,
+  window_start INTEGER NOT NULL,
+  count INTEGER NOT NULL,
+  PRIMARY KEY (key_hash, route)
+);
+CREATE INDEX IF NOT EXISTS rate_limits_window ON rate_limits (window_start);
 CREATE TABLE IF NOT EXISTS results (
   team_id TEXT NOT NULL,
   user_id TEXT NOT NULL,
@@ -218,6 +226,29 @@ export class Store {
 
   purgeExpiredSessions(now: number): void {
     this.run('DELETE FROM sessions WHERE expires_at <= ?', now);
+  }
+
+  // --- Limiteur de débit ----------------------------------------------------
+
+  /**
+   * Compte une requête dans la fenêtre fixe de (keyHash, route), de façon atomique (un seul upsert) : plusieurs
+   * instances sur le même fichier voient le même compteur. Renvoie le début de fenêtre et le compte après incrément.
+   */
+  rateHit(keyHash: string, route: string, now: number, windowMs: number): { windowStart: number; count: number } {
+    const r = this.get(
+      `INSERT INTO rate_limits (key_hash, route, window_start, count) VALUES (?, ?, ?, 1)
+       ON CONFLICT (key_hash, route) DO UPDATE SET
+         count = CASE WHEN ? - window_start >= ? THEN 1 ELSE count + 1 END,
+         window_start = CASE WHEN ? - window_start >= ? THEN ? ELSE window_start END
+       RETURNING window_start, count`,
+      keyHash, route, now, now, windowMs, now, windowMs, now,
+    );
+    return { windowStart: num(r?.['window_start']), count: num(r?.['count']) };
+  }
+
+  /** Supprime les fenêtres expirées ; renvoie le nombre de lignes retirées. */
+  purgeRateLimits(now: number, windowMs: number): number {
+    return this.run('DELETE FROM rate_limits WHERE window_start <= ?', now - windowMs);
   }
 
   // --- Résultats ------------------------------------------------------------

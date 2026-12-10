@@ -1,8 +1,11 @@
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { parseFrameAncestors, loadConfig } from '../src/config.js';
 import { deriveKey, hashSessionId, newSessionId, seal, unseal } from '../src/crypto.js';
-import { RateLimiter } from '../src/ratelimit.js';
+import { RateLimiter, SqliteRateLimiter } from '../src/ratelimit.js';
+import { Store } from '../src/db.js';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { compareResults, computeStreaks, judge } from '../src/ranking.js';
 import { resolveSafe } from '../src/static.js';
 
@@ -70,6 +73,62 @@ describe('RateLimiter', () => {
     expect(rl.hit('autre', 2)).toBeNull();
     t = 60_000;
     expect(rl.hit('k', 2)).toBeNull();
+  });
+});
+
+describe('SqliteRateLimiter', () => {
+  const SECRET = 's'.repeat(40);
+  const dir = mkdtempSync(path.join(tmpdir(), 'rl-'));
+  const dbPath = path.join(dir, 'rl.db');
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  const count = (st: Store): number => (st as unknown as { db: { prepare(s: string): { get(): { n: number } } } }).db.prepare('SELECT COUNT(*) AS n FROM rate_limits').get().n;
+
+  it('partage les compteurs entre deux instances sur la même base, par route', () => {
+    const s1 = new Store(dbPath);
+    const s2 = new Store(dbPath);
+    const a = new SqliteRateLimiter(s1, SECRET, () => 1000);
+    const b = new SqliteRateLimiter(s2, SECRET, () => 1000);
+    expect(a.hit('ip1', 2, 'ip')).toBeNull();
+    expect(b.hit('ip1', 2, 'ip')).toBeNull();
+    expect(a.hit('ip1', 2, 'ip')).toBe(60);
+    expect(b.hit('ip1', 2, 'ip')).toBe(60);
+    expect(b.hit('ip1', 2, 'session')).toBeNull();
+    expect(b.hit('ip2', 2, 'ip')).toBeNull();
+    s1.close();
+    s2.close();
+  });
+
+  it('survit à un redémarrage, se réinitialise à la fenêtre suivante', () => {
+    let t = 5_000_000;
+    let st = new Store(dbPath);
+    let rl = new SqliteRateLimiter(st, SECRET, () => t);
+    expect(rl.hit('k', 1, 'r')).toBeNull();
+    expect(rl.hit('k', 1, 'r')).toBe(60);
+    st.close();
+    st = new Store(dbPath);
+    rl = new SqliteRateLimiter(st, SECRET, () => t);
+    t += 20_000;
+    expect(rl.hit('k', 1, 'r')).toBe(40);
+    t += 40_000;
+    expect(rl.hit('k', 1, 'r')).toBeNull();
+    expect(rl.hit('k', 1, 'r')).toBe(60);
+    st.close();
+  });
+
+  it('purge les fenêtres expirées seulement', () => {
+    let t = 9_000_000;
+    const st = new Store(':memory:');
+    const rl = new SqliteRateLimiter(st, SECRET, () => t);
+    rl.hit('vieux', 5);
+    t += 30_000;
+    rl.hit('recent', 5);
+    t += 30_000;
+    rl.sweep();
+    expect(count(st)).toBe(1);
+    t += 60_000;
+    rl.sweep();
+    expect(count(st)).toBe(0);
+    st.close();
   });
 });
 

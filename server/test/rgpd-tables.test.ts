@@ -7,12 +7,16 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { Store } from '../src/db.js';
+import { SqliteRateLimiter } from '../src/ratelimit.js';
 
 const USER = 'u-rgpd';
 const OTHER = 'u-autre';
 
 /** Tables sans donnée personnelle, exemptées de l'export et de la suppression. Chaque entrée doit être justifiée. */
-const NOT_PERSONAL: Readonly<Record<string, string>> = {};
+const NOT_PERSONAL: Readonly<Record<string, string>> = {
+  rate_limits:
+    'compteurs de limitation de débit : la clé (IP ou utilisateur) n’est stockée que sous forme de HMAC-SHA256 avec un secret serveur, jamais en clair ; lignes purgées après une minute',
+};
 
 /** Colonnes qui n'ont pas le droit de figurer dans l'export (secrets), par table. Chaque entrée doit être justifiée. */
 const SECRET_COLUMNS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
@@ -81,6 +85,20 @@ describe('RGPD : toutes les tables du schéma sont exportées et supprimées', (
         expect(why.length).toBeGreaterThan(10);
       }
     }
+  });
+
+  it('rate_limits ne contient que des clés hachées (aucune IP ni identifiant en clair)', () => {
+    expect(columns(db, 'rate_limits').map((c) => c.name).sort()).toEqual(['count', 'key_hash', 'route', 'window_start']);
+    const rl = new SqliteRateLimiter(store, 'x'.repeat(40));
+    rl.hit('203.0.113.7', 5, 'ip');
+    rl.hit('team-1:user-alice', 5, 'user');
+    const rows = db.prepare('SELECT * FROM rate_limits').all() as { key_hash: string }[];
+    expect(rows.length).toBeGreaterThanOrEqual(2);
+    const dump = JSON.stringify(rows);
+    expect(dump).not.toContain('203.0.113.7');
+    expect(dump).not.toContain('alice');
+    for (const r of rows) expect(r.key_hash).toMatch(/^[0-9a-f]{64}$/);
+    db.exec('DELETE FROM rate_limits');
   });
 
   it('chaque table non exemptée porte une colonne utilisateur (sinon : l’ajouter à NOT_PERSONAL, avec justification)', () => {

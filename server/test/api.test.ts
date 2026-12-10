@@ -1,3 +1,7 @@
+import type { AddressInfo } from 'node:net';
+import { createApp } from '../src/app.js';
+import { Store } from '../src/db.js';
+import { createOrqeaClient } from '../src/orqea.js';
 import { NOTICE_VERSION } from '../src/consent.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { request } from 'node:http';
@@ -533,6 +537,38 @@ describe('limitation de débit', () => {
       expect((await limited.req('POST', '/api/session', { body: { orqeaToken: 'mauvais' } })).status).toBe(401);
     } finally {
       await limited.close();
+    }
+  });
+
+  it('deux instances sur la même base partagent la limite (429 + Retry-After), même après redémarrage', async () => {
+    const a = await startHarness({ rateLimitPerMin: 1000, sessionRateLimitPerMin: 3 });
+    let store2 = new Store(a.dbPath);
+    let app2 = createApp({ config: a.config, store: store2, orqea: createOrqeaClient(a.orqea.url, a.config.orqeaTimeoutMs), now: () => a.clock.t, log: () => {} });
+    try {
+      await new Promise<void>((resolve) => app2.server.listen(0, '127.0.0.1', resolve));
+      const base2 = `http://127.0.0.1:${(app2.server.address() as AddressInfo).port}`;
+      const post = (base: string): Promise<Response> =>
+        fetch(`${base}/api/session`, { method: 'POST', headers: { 'X-Interlude': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ orqeaToken: 'mauvais' }) });
+      expect((await post(a.base)).status).toBe(401);
+      expect((await post(base2)).status).toBe(401);
+      expect((await post(a.base)).status).toBe(401);
+      const r = await post(base2);
+      expect(r.status).toBe(429);
+      expect(Number(r.headers.get('retry-after'))).toBeGreaterThan(0);
+      // Redémarrage de l'instance 2 : le compteur persiste.
+      await app2.close();
+      store2.close();
+      store2 = new Store(a.dbPath);
+      app2 = createApp({ config: a.config, store: store2, orqea: createOrqeaClient(a.orqea.url, a.config.orqeaTimeoutMs), now: () => a.clock.t, log: () => {} });
+      await new Promise<void>((resolve) => app2.server.listen(0, '127.0.0.1', resolve));
+      const base3 = `http://127.0.0.1:${(app2.server.address() as AddressInfo).port}`;
+      expect((await post(base3)).status).toBe(429);
+      a.clock.t += 60_000;
+      expect((await post(base3)).status).toBe(401);
+    } finally {
+      await app2.close();
+      store2.close();
+      await a.close();
     }
   });
 
