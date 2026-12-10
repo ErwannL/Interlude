@@ -93,6 +93,8 @@ export const en: Readonly<Record<MessageKey, string>> = {
   'orqea.tasks.other': '{n} tasks in progress',
   'orqea.progress': '{title}: {pct}%',
   'orqea.done': 'Task completed: {title}',
+  'orqea.notify': 'Notify me even when the tab is in the background',
+  'orqea.notifyDenied': 'Notifications are blocked in your browser settings.',
 
   // --- Game and result screens ---
   'game.back': '← Home',

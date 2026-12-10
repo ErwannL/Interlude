@@ -9,7 +9,7 @@ Interlude is Orqea’s mini-game space: *“Unwind while your agents handle your
 - **Ten games**, one puzzle per game per day, **the same for the whole team**, to solve in 2 to 5 minutes.
 - A **team ranking** per game per day, **day streaks**, a monthly **season** and **badges**.
 - A **team space** to share a result and send **challenges** to a colleague.
-- While you play, an “Orqea agents” panel shows your agents’ progress and tells you when a task is completed.
+- While you play, an “Orqea agents” panel shows your agents’ progress and tells you when a task is completed. Tick “Notify me even when the tab is in the background” in that panel to also get a browser notification (your browser then asks for permission); clicking it brings the window back. A “(1)” appears before the tab title until you have seen a finished task, and a soft chime plays if sounds are on. If notifications are blocked in your browser, the box is greyed out and only the “(1)” remains.
 
 Interlude has **no public page**: it opens from Orqea, with your Orqea account, without signing in again. If you arrive without a session, you only see an “Interlude opens from Orqea” page (with a button to open Orqea) and the legal pages.
 

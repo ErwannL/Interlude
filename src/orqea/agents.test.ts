@@ -59,6 +59,18 @@ describe('startAgentsPoller', () => {
     p.stop();
   });
 
+  it('continue d’interroger onglet caché si keepPollingHidden (notifications système)', async () => {
+    const vis = visibility();
+    const fetchAgents = vi.fn(() => Promise.resolve({ tasks: [], done: [] }));
+    const p = startAgentsPoller({ fetchAgents, onTasks: vi.fn(), onDone: vi.fn(), intervalMs: 1000, visibility: vis, keepPollingHidden: () => true });
+    await vi.advanceTimersByTimeAsync(10);
+    vis.set(true);
+    const n = fetchAgents.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(fetchAgents.mock.calls.length).toBeGreaterThan(n);
+    p.stop();
+  });
+
   it('s’arrête définitivement sur 401', async () => {
     const fetchAgents = vi.fn(() => Promise.reject(new ApiError(401, 'session_expired')));
     startAgentsPoller({ fetchAgents, onTasks: vi.fn(), onDone: vi.fn(), intervalMs: 1000, visibility: visibility() });

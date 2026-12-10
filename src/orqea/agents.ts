@@ -25,6 +25,8 @@ export interface AgentsPollerOptions {
   onDone(done: { taskId: string; title: string }): void;
   intervalMs: number;
   visibility?: Visibility;
+  /** Si vrai, on continue d'interroger même onglet caché (notifications système activées). */
+  keepPollingHidden?: () => boolean;
 }
 
 export interface AgentsPoller {
@@ -37,6 +39,7 @@ export interface AgentsPoller {
  */
 export function startAgentsPoller(o: AgentsPollerOptions): AgentsPoller {
   const visibility = o.visibility ?? documentVisibility;
+  const paused = (): boolean => visibility.hidden() && !o.keepPollingHidden?.();
   const seen = new Set<string>();
   let first = true;
   let stopped = false;
@@ -46,12 +49,12 @@ export function startAgentsPoller(o: AgentsPollerOptions): AgentsPoller {
   const schedule = (): void => {
     clearTimeout(timer);
     timer = undefined;
-    if (stopped || visibility.hidden()) return;
+    if (stopped || paused()) return;
     timer = setTimeout(() => void poll(), o.intervalMs);
   };
 
   const poll = async (): Promise<void> => {
-    if (stopped || inFlight || visibility.hidden()) return;
+    if (stopped || inFlight || paused()) return;
     inFlight = true;
     try {
       const snap = await o.fetchAgents();
@@ -74,7 +77,7 @@ export function startAgentsPoller(o: AgentsPollerOptions): AgentsPoller {
 
   const unsubscribe = visibility.subscribe(() => {
     if (stopped) return;
-    if (visibility.hidden()) {
+    if (paused()) {
       clearTimeout(timer);
       timer = undefined;
     } else {

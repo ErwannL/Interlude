@@ -14,3 +14,14 @@ describe('titre du document', () => {
     expect(document.title).toBe('Interlude');
   });
 });
+
+describe('pastille du titre', () => {
+  it('préfixe « (n) » puis la retire', async () => {
+    const { setTitleBadge } = await import('./title');
+    setPageTitle('Pausa');
+    setTitleBadge(1);
+    expect(document.title).toBe('(1) Pausa · Interlude');
+    setTitleBadge(0);
+    expect(document.title).toBe('Pausa · Interlude');
+  });
+});

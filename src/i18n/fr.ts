@@ -87,6 +87,8 @@ export const fr = {
   'orqea.tasks.other': '{n} tâches en cours',
   'orqea.progress': '{title} : {pct} %',
   'orqea.done': 'Tâche terminée : {title}',
+  'orqea.notify': 'Me prévenir même si l’onglet est en arrière-plan',
+  'orqea.notifyDenied': 'Notifications bloquées dans les réglages du navigateur.',
 
   // --- Parties : écrans de jeu et de résultat ---
   'game.back': '← Accueil',
