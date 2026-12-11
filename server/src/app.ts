@@ -4,9 +4,9 @@ import { PLAY_MODES, supportsRelaxed } from '../../src/core/play-mode.js';
 import type { Config } from './config.js';
 import { CONSENT_EXEMPT_PATHS, NOTICE_VERSION } from './consent.js';
 import { deriveKey, hashSessionId, newSessionId, seal, unseal } from './crypto.js';
-import type { Player, SessionRow, Store } from './db.js';
+import type { ChallengeOut, Player, SessionRow, Store } from './db.js';
 import { GAME_IDS, MAX_MOVES, MAX_NAME, MAX_TEXT, MAX_TIME_MS } from './games.js';
-import type { OrqeaClient } from './orqea.js';
+import { circleIds, type OrqeaClient } from './orqea.js';
 import { SqliteRateLimiter } from './ratelimit.js';
 import { computeStreaks, judge } from './ranking.js';
 import { BADGE_IDS, POINTS, computeStandings, computeTeamBadges, isMonth, monthOf, seasonInfo } from './season.js';
@@ -250,7 +250,7 @@ export function createApp(deps: AppDeps): App {
         if (r.ok) {
           if (r.data.user.id !== session.userId || r.data.board.id !== session.teamId) return false;
           const name = cleanText(r.data.user.displayName, MAX_NAME) || 'Joueur';
-          store.markSessionValidated(session.idHash, now(), name);
+          store.markSessionValidated(session.idHash, now(), name, circleIds(r.data));
           return true;
         }
         if (r.reason === 'unauthorized') return false;
@@ -269,6 +269,13 @@ export function createApp(deps: AppDeps): App {
     version: NOTICE_VERSION,
     accepted: (store.getConsentVersion(userId) ?? 0) >= NOTICE_VERSION,
   });
+
+  /** Un défi existe pour ce joueur s'il est de son équipe ET, avec un cercle, lancé par quelqu'un de son cercle. */
+  function visibleChallenge(session: SessionRow, id: string): ChallengeOut {
+    const challenge = store.getChallenge(session.teamId, id);
+    if (!challenge || (session.circle && !session.circle.includes(challenge.from.id))) throw new HttpError(404, 'not_found');
+    return challenge;
+  }
 
   const playerOf = (s: SessionRow): Player => ({ id: s.userId, displayName: s.displayName });
 
@@ -302,6 +309,7 @@ export function createApp(deps: AppDeps): App {
       sealedToken: seal(key, orqeaToken, idHash),
       expiresAt: t + config.sessionTtlMs,
       lastValidatedAt: t,
+      circle: circleIds(me.data),
     };
     store.createSession(row, t);
     sendJson(
@@ -410,7 +418,7 @@ export function createApp(deps: AppDeps): App {
       case '/api/leaderboard': {
         only('GET');
         const q = parse(leaderboardQuery, Object.fromEntries(url.searchParams));
-        return sendJson(res, 200, store.leaderboard(session.teamId, q.game, q.date));
+        return sendJson(res, 200, store.leaderboard(session.teamId, q.game, q.date, session.circle));
       }
 
       case '/api/streaks': {
@@ -425,7 +433,7 @@ export function createApp(deps: AppDeps): App {
         const month = q.month ?? current;
         // Pas de saison future.
         if (month > current) throw new HttpError(400, 'invalid_input');
-        const standings = computeStandings(store.teamResults(session.teamId, month), month).slice(0, 200);
+        const standings = computeStandings(store.teamResults(session.teamId, month, session.circle), month).slice(0, 200);
         return sendJson(res, 200, {
           season: seasonInfo(month, now()),
           scoring: POINTS,
@@ -437,7 +445,7 @@ export function createApp(deps: AppDeps): App {
       case '/api/badges': {
         only('GET');
         const q = parse(badgesQuery, Object.fromEntries(url.searchParams));
-        const rows = store.teamResults(session.teamId);
+        const rows = store.teamResults(session.teamId, undefined, session.circle);
         const earned = computeTeamBadges(rows);
         const names = new Map<string, string>();
         for (const r of rows) names.set(r.userId, r.displayName);
@@ -462,7 +470,7 @@ export function createApp(deps: AppDeps): App {
           store.addFeed(me, session.teamId, text, nowIso);
           return sendJson(res, 201, { ok: true });
         }
-        return sendJson(res, 200, store.listFeed(session.teamId));
+        return sendJson(res, 200, store.listFeed(session.teamId, session.circle));
 
       case '/api/challenges':
         only('GET', 'POST');
@@ -479,7 +487,7 @@ export function createApp(deps: AppDeps): App {
         }
         {
           const q = parse(challengesQuery, Object.fromEntries(url.searchParams));
-          const page = store.listChallenges(session.teamId, q.limit ?? CHALLENGE_PAGE_DEFAULT, q.cursor);
+          const page = store.listChallenges(session.teamId, q.limit ?? CHALLENGE_PAGE_DEFAULT, q.cursor, session.circle);
           const last = page.items[page.items.length - 1];
           return sendJson(res, 200, { items: page.items, nextCursor: page.hasMore && last ? encodeCursor({ createdAt: last.createdAt, id: last.id }) : null });
         }
@@ -517,8 +525,7 @@ export function createApp(deps: AppDeps): App {
     if (cs) {
       only('POST');
       const id = parse(challengeId, cs[1]);
-      const challenge = store.getChallenge(session.teamId, id);
-      if (!challenge) throw new HttpError(404, 'not_found');
+      const challenge = visibleChallenge(session, id);
       if (challenge.from.id === session.userId) throw new HttpError(403, 'own_challenge');
       if (challenge.status !== 'pending') throw new HttpError(409, 'already_answered');
       const at = store.recordChallengeStart(id, session.userId, now());
@@ -530,8 +537,7 @@ export function createApp(deps: AppDeps): App {
       only('POST');
       const id = parse(challengeId, m[1]);
       const resp = parse(respondBody, await readJsonBody(req));
-      const challenge = store.getChallenge(session.teamId, id);
-      if (!challenge) throw new HttpError(404, 'not_found');
+      const challenge = visibleChallenge(session, id);
       if (challenge.from.id === session.userId) throw new HttpError(403, 'own_challenge');
       if (challenge.status !== 'pending') throw new HttpError(409, 'already_answered');
       let outcome: { timeMs: number; moves: number; solved: boolean };

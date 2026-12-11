@@ -5,8 +5,8 @@ Document pour l'agent du repo Orqea. Interlude (repo séparé) est branché dans
 La checklist exécutable des travaux côté Orqea est au §8.
 
 > **État (10 déc. 2026) : fait côté Orqea** (`Docs/INTERLUDE.md` du dépôt Orqea). Décisions prises par l'agent Orqea :
-> - **Équipe** : le plus ancien board **partagé** (au moins une autre personne) que l'utilisateur voit (propriétaire ou membre) ; à défaut son plus ancien board ; à défaut une équipe à lui seul, `board.id = "solo-<id>"`. Un board chiffré ou géré par une autre application (Filon) n'est jamais retenu.
-> - **`/agents`** : cartes des mêmes boards visibles ; `tasks` = `queued` (progress 0) ou `running` (0,5), 50 au plus ; `done` = passées à `done` depuis 10 min (`updated_at`), 20 au plus.
+> - **Classement personnel** (décision du propriétaire, déc. 2026, remplace « équipe = plus ancien board partagé ») : `/me` renvoie `circle` = toute personne qui partage au moins un board Orqea avec l'utilisateur (boards chiffrés et gérés par Filon compris, seuls des ids sont lus) ET a l'accès Interlude, plus lui-même, dédoublonné, 500 au plus. `board` vaut toujours `{ id: "orqea", name: "Orqea" }`. Interlude filtre classement, saison, badges, fil et défis sur ce cercle (relu à chaque revalidation) ; chacun voit une liste différente.
+> - **`/agents`** : cartes des boards visibles de l'utilisateur, ni chiffrés ni gérés par Filon ; `tasks` = `queued` (progress 0) ou `running` (0,5), 50 au plus ; `done` = passées à `done` depuis 10 min (`updated_at`), 20 au plus.
 > - **Octroi** relu à chaque appel : retiré dans la console ⇒ `403 APP_ACCESS_REVOKED` (fin de session côté Interlude).
 > - **Hébergement** : à côté d'Orqea sur ses VM (`deploy/oracle/interlude.sh`) ; Interlude appelle `http://orqea_backend:5001` sur le réseau Docker privé, admis par `ORQEA_API_PRIVATE_HOSTS=orqea_backend`. Prod : `https://orqea.dev:8445` ; recette : `https://orqea-recette.unicorn-geological.ts.net:10000`.
 
@@ -54,13 +54,15 @@ Revalidation : Interlude rappelle `/me` avec le jeton au plus toutes les 5 min (
 ```json
 {
   "user":  { "id": "string (1..128, imprimable)", "displayName": "string (1..200)" },
-  "board": { "id": "string (1..200)", "name": "string (1..200)" }
+  "board": { "id": "string (1..200)", "name": "string (1..200)" },
+  "circle": [{ "id": "string (1..128)", "displayName": "string (1..200)" }]
 }
 ```
 
 - `user.id` : identifiant stable de l'utilisateur Orqea, 1 à 128 caractères imprimables (aucun caractère de contrôle ; au-delà, Interlude répond 502) (clé de ses résultats, séries et défis).
 - `user.displayName` : nom affiché (Interlude le nettoie et le tronque à 24 caractères).
-- `board.id` / `board.name` : l'équipe d'Interlude (voir §4). Deux utilisateurs avec le même `board.id` partagent classement, fil et défis.
+- `board.id` / `board.name` : l'espace d'Interlude (constant `orqea` aujourd'hui). Deux utilisateurs avec le même `board.id` partagent les mêmes tables.
+- `circle` (optionnel, 1000 au plus) : les personnes que l'utilisateur voit dans classement, saison, badges, fil et défis (lui-même ajouté s'il manque). Absent : tout l'espace `board.id` (ancien comportement). Un défi d'un auteur hors du cercle répond 404.
 
 ### `GET /api/apps/interlude/agents`
 
@@ -131,7 +133,8 @@ Toutes les tâches sont dans le repo Orqea ; rien n'est à changer dans Interlud
    ```json
    {
      "user":  { "id": "string, 1..128 caractères imprimables (id stable)", "displayName": "string, 1..200" },
-     "board": { "id": "string, 1..200 (stable)", "name": "string, 1..200" }
+     "board": { "id": "string, 1..200 (stable)", "name": "string, 1..200" },
+     "circle": [{ "id": "string, 1..128", "displayName": "string, 1..200" }]
    }
    ```
 

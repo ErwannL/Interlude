@@ -11,7 +11,18 @@ export const orqeaUserId = z
 export const meSchema = z.object({
   user: z.object({ id: orqeaUserId, displayName: z.string().min(1).max(200) }),
   board: z.object({ id: z.string().min(1).max(200), name: z.string().min(1).max(200) }),
+  /**
+   * Cercle personnel (facultatif) : l'utilisateur et chaque personne avec qui il partage un board Orqea et qui a accès
+   * à Interlude. Présent, il borne tout ce que le joueur voit (classement, saison, badges, fil, défis).
+   */
+  circle: z.array(z.object({ id: orqeaUserId, displayName: z.string().min(1).max(200) })).max(1000).optional(),
 });
+
+/** Identifiants du cercle, soi compris et sans doublon ; `null` si Orqea n'en donne pas. */
+export function circleIds(me: OrqeaMe): string[] | null {
+  if (!me.circle) return null;
+  return [...new Set([me.user.id, ...me.circle.map((p) => p.id)])];
+}
 
 export const agentsSchema = z.object({
   tasks: z

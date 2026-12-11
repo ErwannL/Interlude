@@ -22,6 +22,23 @@ export interface SessionRow {
   expiresAt: number;
   /** Dernière validation du jeton auprès d'Orqea (ms). */
   lastValidatedAt: number;
+  /**
+   * Cercle personnel donné par Orqea (identifiants, soi compris) : les seuls joueurs dont ce joueur voit les résultats,
+   * messages et défis. `null` : Orqea n'en donne pas, toute l'équipe est visible.
+   */
+  circle: string[] | null;
+}
+
+/** Filtre SQL `AND <col> IN (...)` sur le cercle ; rien si le cercle est absent. */
+function among(column: string, circle: readonly string[] | null | undefined): { sql: string; params: string[] } {
+  if (!circle) return { sql: '', params: [] };
+  return { sql: ` AND ${column} IN (${circle.map(() => '?').join(', ')})`, params: [...circle] };
+}
+
+function parseCircle(raw: unknown): string[] | null {
+  if (raw === null || raw === undefined) return null;
+  // Écrit par ce serveur seulement (JSON d'un tableau de chaînes).
+  return JSON.parse(String(raw)) as string[];
 }
 
 export interface Entry {
@@ -162,6 +179,10 @@ export class Store {
     if (!cols.includes('last_validated_at')) {
       this.db.exec('ALTER TABLE sessions ADD COLUMN last_validated_at INTEGER NOT NULL DEFAULT 0');
     }
+    // Migration : cercle personnel (JSON des identifiants visibles). NULL = toute l'équipe, comme avant.
+    if (!cols.includes('circle')) {
+      this.db.exec('ALTER TABLE sessions ADD COLUMN circle TEXT');
+    }
     // Migration : mode détendu (résultat non classé). Les résultats existants sont classés (0).
     const resultCols = this.all('PRAGMA table_info(results)').map((c) => str(c['name']));
     if (!resultCols.includes('relaxed')) {
@@ -189,8 +210,9 @@ export class Store {
 
   createSession(s: SessionRow, now: number): void {
     this.run(
-      'INSERT INTO sessions (id_hash, user_id, display_name, team_id, team_name, sealed_token, created_at, expires_at, last_validated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO sessions (id_hash, user_id, display_name, team_id, team_name, sealed_token, created_at, expires_at, last_validated_at, circle) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       s.idHash, s.userId, s.displayName, s.teamId, s.teamName, s.sealedToken, now, s.expiresAt, s.lastValidatedAt,
+      s.circle ? JSON.stringify(s.circle) : null,
     );
     // Le pseudonyme affiché suit celui d'Orqea.
     this.run('UPDATE results SET display_name = ? WHERE team_id = ? AND user_id = ?', s.displayName, s.teamId, s.userId);
@@ -208,14 +230,18 @@ export class Store {
       sealedToken: str(r['sealed_token']),
       expiresAt: num(r['expires_at']),
       lastValidatedAt: num(r['last_validated_at']),
+      circle: parseCircle(r['circle']),
     };
   }
 
-  /** Enregistre une validation réussie du jeton et rafraîchit le pseudonyme (session et résultats). */
-  markSessionValidated(idHash: string, at: number, displayName: string): void {
+  /** Enregistre une validation réussie du jeton et rafraîchit le pseudonyme (session et résultats) et le cercle. */
+  markSessionValidated(idHash: string, at: number, displayName: string, circle: string[] | null = null): void {
     const r = this.get('SELECT team_id, user_id FROM sessions WHERE id_hash = ?', idHash);
     if (!r) return;
-    this.run('UPDATE sessions SET last_validated_at = ?, display_name = ? WHERE id_hash = ?', at, displayName, idHash);
+    this.run(
+      'UPDATE sessions SET last_validated_at = ?, display_name = ?, circle = ? WHERE id_hash = ?',
+      at, displayName, circle ? JSON.stringify(circle) : null, idHash,
+    );
     this.run('UPDATE sessions SET display_name = ? WHERE team_id = ? AND user_id = ?', displayName, str(r['team_id']), str(r['user_id']));
     this.run('UPDATE results SET display_name = ? WHERE team_id = ? AND user_id = ?', displayName, str(r['team_id']), str(r['user_id']));
   }
@@ -289,11 +315,12 @@ export class Store {
     this.run('DELETE FROM starts WHERE date < ?', date);
   }
 
-  leaderboard(teamId: string, gameId: string, date: string): Entry[] {
+  leaderboard(teamId: string, gameId: string, date: string, circle?: readonly string[] | null): Entry[] {
+    const only = among('user_id', circle);
     const rows = this.all(
       // Les résultats en mode détendu ne sont jamais classés.
-      'SELECT user_id, display_name, time_ms, moves, solved FROM results WHERE team_id = ? AND game_id = ? AND date = ? AND relaxed = 0 LIMIT ?',
-      teamId, gameId, date, MAX_BOARD,
+      `SELECT user_id, display_name, time_ms, moves, solved FROM results WHERE team_id = ? AND game_id = ? AND date = ? AND relaxed = 0${only.sql} LIMIT ?`,
+      teamId, gameId, date, ...only.params, MAX_BOARD,
     );
     const entries: Entry[] = rows.map((r) => ({
       player: { id: str(r['user_id']), displayName: str(r['display_name']) },
@@ -318,11 +345,12 @@ export class Store {
   }
 
   /** Résultats de l'équipe, optionnellement ceux d'un mois (YYYY-MM, sur la date du puzzle). Base des saisons et des badges. */
-  teamResults(teamId: string, month?: string): ResultRow[] {
-    const sql = 'SELECT user_id, display_name, game_id, date, time_ms, moves, solved, relaxed FROM results WHERE team_id = ?';
+  teamResults(teamId: string, month?: string, circle?: readonly string[] | null): ResultRow[] {
+    const only = among('user_id', circle);
+    const sql = `SELECT user_id, display_name, game_id, date, time_ms, moves, solved, relaxed FROM results WHERE team_id = ?${only.sql}`;
     const rows = month
-      ? this.all(`${sql} AND date >= ? AND date <= ? LIMIT ?`, teamId, `${month}-01`, `${month}-31`, MAX_SEASON_ROWS)
-      : this.all(`${sql} LIMIT ?`, teamId, MAX_SEASON_ROWS);
+      ? this.all(`${sql} AND date >= ? AND date <= ? LIMIT ?`, teamId, ...only.params, `${month}-01`, `${month}-31`, MAX_SEASON_ROWS)
+      : this.all(`${sql} LIMIT ?`, teamId, ...only.params, MAX_SEASON_ROWS);
     return rows.map((r) => ({
       userId: str(r['user_id']),
       displayName: str(r['display_name']),
@@ -366,8 +394,12 @@ export class Store {
     );
   }
 
-  listFeed(teamId: string): FeedItem[] {
-    return this.all('SELECT user_id, display_name, text, at FROM feed WHERE team_id = ? ORDER BY id DESC LIMIT ?', teamId, MAX_LIST).map(
+  listFeed(teamId: string, circle?: readonly string[] | null): FeedItem[] {
+    const only = among('user_id', circle);
+    return this.all(
+      `SELECT user_id, display_name, text, at FROM feed WHERE team_id = ?${only.sql} ORDER BY id DESC LIMIT ?`,
+      teamId, ...only.params, MAX_LIST,
+    ).map(
       (r) => ({ at: str(r['at']), player: { id: str(r['user_id']), displayName: str(r['display_name']) }, text: str(r['text']) }),
     );
   }
@@ -437,13 +469,19 @@ export class Store {
    * Page de défis de l'équipe, ordre stable (created_at décroissant, id décroissant).
    * `after` est la position (createdAt, id) du dernier élément déjà reçu ; la requête reste bornée à `teamId`.
    */
-  listChallenges(teamId: string, limit: number, after?: { createdAt: string; id: string }): { items: ChallengeOut[]; hasMore: boolean } {
+  listChallenges(
+    teamId: string,
+    limit: number,
+    after?: { createdAt: string; id: string },
+    circle?: readonly string[] | null,
+  ): { items: ChallengeOut[]; hasMore: boolean } {
+    const only = among('from_user_id', circle);
     const rows = after
       ? this.all(
-          'SELECT * FROM challenges WHERE team_id = ? AND (created_at < ? OR (created_at = ? AND id < ?)) ORDER BY created_at DESC, id DESC LIMIT ?',
-          teamId, after.createdAt, after.createdAt, after.id, limit + 1,
+          `SELECT * FROM challenges WHERE team_id = ?${only.sql} AND (created_at < ? OR (created_at = ? AND id < ?)) ORDER BY created_at DESC, id DESC LIMIT ?`,
+          teamId, ...only.params, after.createdAt, after.createdAt, after.id, limit + 1,
         )
-      : this.all('SELECT * FROM challenges WHERE team_id = ? ORDER BY created_at DESC, id DESC LIMIT ?', teamId, limit + 1);
+      : this.all(`SELECT * FROM challenges WHERE team_id = ?${only.sql} ORDER BY created_at DESC, id DESC LIMIT ?`, teamId, ...only.params, limit + 1);
     return { items: rows.slice(0, limit).map((r) => this.toChallenge(r)), hasMore: rows.length > limit };
   }
 
