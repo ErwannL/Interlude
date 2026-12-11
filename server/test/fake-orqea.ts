@@ -8,6 +8,8 @@ import type { AddressInfo } from 'node:net';
 export interface FakeUser {
   user: { id: string; displayName: string };
   board: { id: string; name: string };
+  /** Cercle personnel (facultatif), comme le renvoie Orqea : soi et les collaborateurs ayant accès à Interlude. */
+  circle?: { id: string; displayName: string }[];
 }
 
 export interface FakeAgents {

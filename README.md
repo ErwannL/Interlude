@@ -69,7 +69,7 @@ Le serveur sert aussi `dist/` (résolution de chemin sûre, CSP `default-src 'se
 
 **Garde-fou RGPD** : `server/test/rgpd-tables.test.ts` lit toutes les tables de `sqlite_master` et échoue si l'une d'elles n'est pas restituée par `exportUser` et effacée par `deleteUser`. Une table sans donnée personnelle doit être ajoutée à `NOT_PERSONAL` du test, avec une justification.
 
-Équipe = membres du tableau Orqea (id d'équipe = id du tableau), choix **provisoire**, voir `CONTRAT_ORQEA.md`.
+Classement **personnel** : chacun voit lui-même et les personnes qui partagent au moins un board Orqea avec lui et ont l'accès Interlude (`circle` de `/me`, calculé par Orqea, relu à chaque revalidation). Classement, saison, badges, fil et défis sont filtrés sur ce cercle ; sans `circle`, tout l'espace `board.id`. Voir `CONTRAT_ORQEA.md`.
 
 | Route | Rôle |
 |---|---|
@@ -202,7 +202,7 @@ Liste unique, à suivre dans l'ordre, par Erwann ou par l'agent Orqea. Aucun sec
 
 **Essai local avec le faux Orqea** (sans vrai Orqea, hors production) : `node e2e/fake-orqea-server.mjs` (Node 22.18+) écoute sur `127.0.0.1:4177` (API) et `127.0.0.1:4178` (contrôle). Déclarer un jeton : `curl -XPOST 127.0.0.1:4178/users -d '{"token":"orqea_pat_test","who":{"user":{"id":"u1","displayName":"Test"},"board":{"id":"b1","name":"Equipe"}}}'`, puis mettre `ORQEA_API_URL=http://127.0.0.1:4177` et `COOKIE_SECURE=false` dans `.env`. Un conteneur en réseau `bridge` ne voit pas le `127.0.0.1` de l'hôte, et `http` n'est toléré que vers `localhost`/`127.0.0.1`/`[::1]` (donc pas `host.docker.internal`) : lancer le service avec un fichier de surcharge `compose.override.local.yaml` contenant `services: { interlude: { network_mode: host, ports: !reset [] } }` (`docker compose -f compose.yaml -f compose.override.local.yaml up -d --build`). Dans ce mode le service écoute directement sur l'hôte (`PORT` n'est plus utilisé, c'est `LISTEN_PORT`, 8787).
 
-Dépannage rapide : le conteneur s'arrête au démarrage avec `SESSION_SECRET manquant ou trop court` ou `ORQEA_API_URL manquant ou invalide` si l'étape 3 est incomplète ; `FRAME_ANCESTORS invalide` si la liste contient un caractère interdit ; `502 orqea_invalid_response` à la création de session : Orqea répond autre chose que `{ user: { id, displayName }, board: { id, name } }` ; `invalid_input` (400) : le corps doit être `{ "orqeaToken": "…" }` ; 401 `session_expired` à répétition : jeton révoqué ou lien refait depuis un autre appareil, rouvrir Interlude depuis Orqea.
+Dépannage rapide : le conteneur s'arrête au démarrage avec `SESSION_SECRET manquant ou trop court` ou `ORQEA_API_URL manquant ou invalide` si l'étape 3 est incomplète ; `FRAME_ANCESTORS invalide` si la liste contient un caractère interdit ; `502 orqea_invalid_response` à la création de session : Orqea répond autre chose que `{ user: { id, displayName }, board: { id, name }, circle? }` ; `invalid_input` (400) : le corps doit être `{ "orqeaToken": "…" }` ; 401 `session_expired` à répétition : jeton révoqué ou lien refait depuis un autre appareil, rouvrir Interlude depuis Orqea.
 
 ### Reverse proxy et en-têtes de sécurité
 
@@ -250,7 +250,7 @@ Détail complet dans [`CONTRAT_ORQEA.md`](CONTRAT_ORQEA.md). Orqea doit :
 
 - exposer une application `interlude` dans son catalogue et ouvrir `https://<interlude>/#orqea_token=<jeton>` ;
 - émettre un jeton dédié (PAT `orqea_pat_…`, portée `interlude`, lecture seule, longue durée, usage multiple, révoqué si `token_version` change : Interlude gère le `401` à tout moment) ;
-- fournir `GET /api/apps/interlude/me` (`{ user: { id, displayName }, board: { id, name } }`) et `GET /api/apps/interlude/agents` (`{ tasks, done }`), authentifiées par `Authorization: Bearer <jeton>`, appelées uniquement depuis le serveur d'Interlude ;
+- fournir `GET /api/apps/interlude/me` (`{ user: { id, displayName }, board: { id, name }, circle?: [{ id, displayName }] }`) et `GET /api/apps/interlude/agents` (`{ tasks, done }`), authentifiées par `Authorization: Bearer <jeton>`, appelées uniquement depuis le serveur d'Interlude ;
 - répondre 401/403 pour un jeton invalide, révoqué ou de mauvaise portée.
 
 Interlude n'envoie à Orqea que le jeton ; aucun résultat de jeu ne lui est transmis.
